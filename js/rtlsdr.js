@@ -1,5 +1,6 @@
 // RTL-SDR (RTL2832U + R820T/R820T2) WebUSB driver — RX-only
 
+import { correctedHz } from "./ppm.js";
 import { streamBulkIn } from "./usb-stream.js";
 
 const RX_QUEUE_DEPTH = 12; // 12 x 64 KiB in flight (~380 ms @ 1.024 MSPS)
@@ -107,6 +108,7 @@ export class RTLSDRDevice {
     this.name = "RTL-SDR (R820T/T2)";
     this.sampleRate = RTLSDR_DEFAULT_SAMPLE_RATE;
     this.frequency = 99_500_000;
+    this.ppm = 0;
     this.autoGain = true;
     this.gainDb = 28.0;
     this._r820tRegs = new Uint8Array(32);
@@ -454,11 +456,17 @@ export class RTLSDRDevice {
 
   async setFrequency(freqHz) {
     const clamped = Math.max(RTLSDR_MIN_FREQ_HZ, Math.min(RTLSDR_MAX_FREQ_HZ, Math.round(freqHz)));
+    const hw = Math.round(correctedHz(clamped, this.ppm));
     await this._setI2CRepeater(true);
-    await this._r820tSetMux(clamped + R820T_IF_FREQ);
-    await this._r820tSetPll(clamped);
+    await this._r820tSetMux(hw + R820T_IF_FREQ);
+    await this._r820tSetPll(hw);
     await this._setI2CRepeater(false);
     this.frequency = clamped;
+  }
+
+  async setPpm(ppm) {
+    this.ppm = ppm;
+    await this.setFrequency(this.frequency);
   }
 
   async setAutoGain(enabled) {

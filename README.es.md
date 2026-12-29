@@ -67,6 +67,9 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 - **Acondicionamiento de señal:** eliminación de la componente DC en I/Q y remuestreo continuo a exactamente **48.000 Hz**, además de AGC rápido, medio, lento o desactivado y silenciador (squelch) ajustable.
 - **Indicadores y sintonía:** medidor S (S1–S9+40 dB), indicadores de SNR y de saturación, VFO digital con dígitos que se ajustan con clic o con la rueda del ratón, y entrada directa de frecuencia. Arrastra los bordes del filtro o la línea del silenciador directamente sobre el espectro.
 - **Grabación de audio:** grabación WAV PCM de 16 bits, manual o activada por el silenciador. Las grabaciones permanecen en memoria hasta que las borres o cierres la página; al superar 200 MB, se eliminan las automáticas más antiguas.
+- **Grabación y reproducción de I/Q:** guarda todo lo que recibe la radio en una captura [SigMF](https://sigmf.org) (hasta 1 GB) y reprodúcela después como si fuera una radio. También se abren capturas de otros programas (`ci8`, `cu8`, `ci16_le` y `cf32_le`).
+- **Diagnóstico de la recepción:** el indicador **PERDAS** cuenta los fallos con pérdida de muestras: bloques descartados por el ordenador, huecos en la entrega USB y desbordamientos informados por el firmware del HackRF (API USB 1.06 o posterior).
+- **Corrección de frecuencia:** ajusta el error del cristal en ppm o mídelo con una emisora FM fuerte. Cada tipo de radio guarda su propio valor.
 
 ### Memorias y escáner inteligente
 
@@ -229,6 +232,9 @@ sdr-web/
 | [`js/radar-ref.js`](js/radar-ref.js) | Posición de referencia del radar |
 | [`js/settings.js`](js/settings.js) | Ajustes y último canal, guardados en el navegador |
 | [`js/recordings.js`](js/recordings.js) | Grabaciones de la sesión y límite de memoria |
+| [`js/sigmf.js`](js/sigmf.js), [`js/iq-recorder.js`](js/iq-recorder.js), [`js/replay.js`](js/replay.js) | Capturas I/Q: formato del archivo, grabación y reproducción |
+| [`js/diagnostics.js`](js/diagnostics.js) | Recuento de muestras perdidas |
+| [`js/ppm.js`](js/ppm.js) | Corrección de frecuencia y su medición |
 | [`js/ism433.js`](js/ism433.js) | Decodificador de sensores meteorológicos Nexus/Rubicson y Prologue |
 | [`js/ctcss.js`](js/ctcss.js) | Detector de señalización subaudible CTCSS y DCS |
 | [`js/sstv.js`](js/sstv.js) | Decodificador SSTV y generador de imágenes simuladas |
@@ -251,6 +257,8 @@ Ejecuta las pruebas automatizadas con Node.js (sin instalar dependencias):
 ```bash
 node --test tests/*.test.mjs
 ```
+
+Para probar los decodificadores con señales reales, añade capturas a [`tests/captures/`](tests/captures/README.md).
 
 Estas pruebas cubren DSP y demodulación, los controladores de solo recepción, las memorias, el escáner, la grabación WAV y todos los decodificadores. Las pruebas de navegador ejecutan la interfaz en modo Demo y necesitan Playwright:
 

@@ -475,6 +475,11 @@ html, body {
   color: #4ade80;
 }
 
+#metricLoss[data-loss="true"],
+.ism-note.iq-loss {
+  color: #fca5a5;
+}
+
 .zoom-controls {
   display: inline-flex;
   align-items: center;
@@ -1208,6 +1213,47 @@ button.hit-item:focus-visible {
 
 .help-details-body {
   margin-top: 8px;
+}
+
+.ppm-row {
+  display: flex;
+  gap: 8px;
+}
+
+.ppm-row input {
+  flex: 1;
+  min-width: 0;
+  background: var(--bg-1);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 6px 8px;
+  font-family: var(--mono);
+}
+
+.diag-table {
+  width: 100%;
+  margin-bottom: 8px;
+  border-collapse: collapse;
+  font-size: 11px;
+}
+
+.diag-table th,
+.diag-table td {
+  padding: 4px 0;
+  border-bottom: 1px solid var(--border);
+  text-align: left;
+  font-weight: 400;
+}
+
+.diag-table th {
+  padding-right: 8px;
+  color: var(--muted);
+}
+
+.diag-table th + td {
+  font-family: var(--mono);
+  text-align: right;
 }
 
 

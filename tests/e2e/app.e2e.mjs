@@ -350,3 +350,101 @@ test("Touch: a pinch zooms without retuning and a tap still tunes", async () => 
   await touch("touchEnd", []);
   assert.notEqual((await read())[0], 0);
 });
+
+test("A raw I/Q capture can be recorded, saved and played back to the decoders", async () => {
+  await openTab("recordings");
+  await page.click("#btnRecordIq");
+  await waitText("errorText", /Nada para gravar/);
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo · 1\.02 MSPS/);
+  await page.click("#btnRecordIq");
+  await waitText("iqStatus", /Gravando: [4-9] s/);
+  await page.click("#btnRecordIq");
+  const [download] = await Promise.all([
+    page.waitForEvent("download"),
+    page.click("#iqList a"),
+  ]);
+  assert.match(download.suggestedFilename(), /^iq_99\.500MHz_\d{8}_\d{6}\.sigmf$/);
+  const file = { name: download.suggestedFilename(), mimeType: "", buffer: await readFile(await download.path()) };
+  await page.click("#btnDisconnect");
+  await waitText("statusText", /Desconectado/);
+
+  await page.evaluate(() => window.__sdrApp.tuneToFrequency(145_000_000));
+  await page.setInputFiles("#iqFileInput", file);
+  await waitText("statusText", /Captura I\/Q/);
+  await waitText("rdsPsValue", /SDR WEB/);
+  assert.equal(await page.evaluate(() => window.__sdrApp.state.centerFreqHz), 99_500_000);
+  await page.evaluate(() => window.__sdrApp.tuneToFrequency(145_000_000));
+  await waitText("errorText", /Esta captura só cobre de 98\.988 a 100\.012 MHz/);
+  assert.equal(await page.evaluate(() => window.__sdrApp.state.centerFreqHz), 99_500_000);
+  await waitText("iqStatus", /Reprodução concluída/);
+  await waitText("statusText", /Desconectado/);
+
+  await page.setInputFiles("#iqFileInput", { name: "x.sigmf", mimeType: "", buffer: Buffer.alloc(2048, 7) });
+  await waitText("errorText", /não é um SigMF válido/);
+});
+
+test("Retuning ends the I/Q recording and keeps what was captured", async () => {
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  await openTab("recordings");
+  await page.click("#btnRecordIq");
+  await waitText("iqStatus", /Gravando: [1-9]/);
+  await page.evaluate(() => window.__sdrApp.tuneToFrequency(145_800_000));
+  await waitText("iqStatus", /a sintonia mudou/);
+  assert.equal(await page.locator("#iqList .rec-item").count(), 1);
+});
+
+test("HackRF: losses are counted, and the ppm correction is applied and remembered", async () => {
+  await page.evaluate(() => {
+    window.__freqs = [];
+    window.__overruns = 0;
+    let slow = 0;
+    const usb = {
+      opened: false,
+      deviceVersionMajor: 1,
+      deviceVersionMinor: 0,
+      deviceVersionSubminor: 7,
+      configuration: { interfaces: [{ claimed: false }] },
+      async open() { this.opened = true; },
+      async claimInterface() { this.configuration.interfaces[0].claimed = true; },
+      async controlTransferOut(setup, data) {
+        if (setup.request === 16) {
+          const v = new DataView(data.buffer);
+          window.__freqs.push(v.getUint32(0, true) * 1e6 + v.getUint32(4, true));
+        }
+        return { status: "ok" };
+      },
+      async controlTransferIn(setup, len) {
+        const view = new DataView(new ArrayBuffer(len));
+        if (setup.request === 41) view.setUint32(16, window.__overruns, true);
+        return { status: "ok", data: view };
+      },
+      transferIn: (_ep, len) =>
+        new Promise((r) => setTimeout(() => r({ status: "ok", data: new DataView(new ArrayBuffer(len)) }), 16 * (1 + (slow++ % 16)))),
+      async clearHalt() {},
+      async releaseInterface() { this.configuration.interfaces[0].claimed = false; },
+      async close() { this.opened = false; },
+    };
+    navigator.usb.requestDevice = async () => usb;
+  });
+  assert.equal(await page.locator("#ppmGroup").isVisible(), false);
+  await page.click("#btnHackrf");
+  await waitText("statusText", /HackRF One/);
+  await waitText("metricLoss", /^0$/);
+  await page.click("#rxDiagnostics summary");
+  await waitText("rxDiagTable", /Estouros no HackRFnenhum/);
+  await page.evaluate(() => (window.__overruns = 2));
+  await waitText("metricLoss", /falhas?/);
+  await waitText("rxDiagTable", /Estouros no HackRF2/);
+
+  await page.fill("#ppmInput", "10");
+  await page.press("#ppmInput", "Tab");
+  await page.waitForFunction(() => window.__freqs.at(-1) === 99_499_005);
+  assert.equal(await page.evaluate(() => window.__sdrApp.state.centerFreqHz), 99_500_000);
+  await page.waitForFunction(() => JSON.parse(localStorage.getItem("sdr-web-settings-v1") || "{}").ppmHackrf === 10);
+  await page.click("#btnDisconnect");
+  await waitText("metricLoss", /falhas?/); // the last report stays available
+  await page.reload();
+  assert.equal(await page.locator("#metricLoss").textContent(), "—");
+});

@@ -93,6 +93,7 @@
             <div class="t-item"><span class="t-lbl">SNR</span><strong id="metricSnr">0.0 dB</strong></div>
             <div class="t-item"><span class="t-lbl">SQ</span><strong id="metricSquelch" data-open="false">FECHADO</strong></div>
             <div class="t-item"><span class="t-lbl">CLIP</span><strong id="metricClip">0.0%</strong></div>
+            <div class="t-item" title="Falhas com perda de amostras desde a conexão. Detalhes em Rádio → Diagnóstico da recepção"><span class="t-lbl">PERDAS</span><strong id="metricLoss" data-loss="false">—</strong></div>
             <div class="t-item"><span class="t-lbl">MODO</span><strong id="metricMode">WFM · 180 kHz</strong></div>
             <div class="t-item t-pill hidden" id="rdsTopBadge"><span class="t-lbl">RDS</span><strong id="rdsTopPs">—</strong></div>
             <div class="t-item t-pill hidden" id="adsbTopBadge" title="Aeronaves ADS-B ativas"><span class="t-lbl">ADS-B</span><strong id="adsbTopCount">0</strong></div>
@@ -288,6 +289,26 @@
                 <input type="range" id="rtlGainSlider" min="0" max="28" step="1" value="16" disabled />
               </div>
             </div>
+
+            <div class="ctrl-group hidden" id="ppmGroup">
+              <div class="ctrl-header"><label for="ppmInput">Correção de frequência (ppm)</label></div>
+              <div class="ppm-row">
+                <input type="number" id="ppmInput" min="-200" max="200" step="0.1" value="0" />
+                <button type="button" class="btn btn-ghost btn-xs" id="btnMeasurePpm">Medir com uma FM</button>
+              </div>
+              <p class="ism-note" id="ppmStatus" role="status"></p>
+            </div>
+
+            <details class="help-details" id="rxDiagnostics">
+              <summary>Diagnóstico da recepção</summary>
+              <div class="help-details-body">
+                <table class="diag-table"><tbody id="rxDiagTable"><tr><td>Conecte um rádio ou abra o Demo.</td></tr></tbody></table>
+                <div class="btn-row-tight">
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnCopyDiag">Copiar diagnóstico</button>
+                  <span class="ism-note" id="diagCopyStatus" role="status"></span>
+                </div>
+              </div>
+            </details>
 
             <!-- Presets -->
             <div class="ctrl-group">
@@ -751,6 +772,19 @@
               <div class="recordings-list" id="recordingsList">
                 <p class="empty-msg">Nenhuma gravação ainda. Clique em ● REC ou pressione R.</p>
               </div>
+            </div>
+            <div class="ctrl-group">
+              <div class="ctrl-header"><span>Sinal bruto (I/Q)</span><span class="ctrl-hint">SigMF</span></div>
+              <p class="ism-note">Guarda tudo o que o rádio recebe, para reproduzir e analisar depois. A 2 MSPS são cerca de 4 MB por segundo, até 1 GB.</p>
+              <button type="button" class="btn btn-record btn-full" id="btnRecordIq" aria-pressed="false">● Gravar sinal bruto (I/Q)</button>
+              <button type="button" class="btn btn-ghost btn-full" id="btnOpenIq">Abrir captura…</button>
+              <input type="file" id="iqFileInput" class="hidden" accept=".sigmf,.sigmf-meta,.sigmf-data" multiple aria-label="Arquivo de captura I/Q" />
+              <label class="toggle-row">
+                <input type="checkbox" id="iqLoopToggle" />
+                <span>Repetir a reprodução</span>
+              </label>
+              <p class="ism-note" id="iqStatus"></p>
+              <div class="recordings-list" id="iqList"><p class="empty-msg">Nenhuma captura nesta sessão.</p></div>
             </div>
           </section>
 
