@@ -3,6 +3,10 @@
 // - AprsDecoder: Bell 202 AFSK 1200 baud + PLL + NRZI + HDLC + CRC-16 CCITT + AX.25
 // - RdsDecoder: FM RDS 57 kHz BPSK 1187.5 bps (IEC 62106) + CRC-10 syndrome + PI/PS/RT
 
+import { parseAprsPosition } from "./aprs-position.js";
+
+export { parseAprsPosition };
+
 const TWO_PI = Math.PI * 2;
 
 // ============================================================================
@@ -298,37 +302,6 @@ export function encodeAx25AprsFrame({ src, dst = "APRS", path = ["WIDE1-1"], inf
 }
 
 
-// Parse uncompressed APRS position payloads: !DDMM.mmN/DDDMM.mmW, =, /, @ (optional 7-char timestamp)
-export function parseAprsPosition(info) {
-  if (!info || typeof info !== "string") return null;
-  const s = info.trim();
-  // Match data type indicator (!, =, /, @), optional 7-char timestamp (DDHHMMz/h//), lat, symTable, lon, symCode, comment
-  const m = s.match(/^([!=/@])(?:(\d{6}[zh/]))?(\d{2})(\d{2}\.\d{2})([NS])(.)(\d{3})(\d{2}\.\d{2})([EW])(.)(.*)$/);
-  if (!m) return null;
-  const latDeg = parseInt(m[3], 10);
-  const latMin = parseFloat(m[4]);
-  const latHem = m[5];
-  const symTable = m[6];
-  const lonDeg = parseInt(m[7], 10);
-  const lonMin = parseFloat(m[8]);
-  const lonHem = m[9];
-  const symCode = m[10];
-  const comment = (m[11] || "").trim();
-
-  if (latDeg > 90 || lonDeg > 180 || latMin >= 60 || lonMin >= 60) return null;
-  let lat = latDeg + latMin / 60;
-  let lon = lonDeg + lonMin / 60;
-  if (latHem === "S") lat = -lat;
-  if (lonHem === "W") lon = -lon;
-
-  return {
-    lat: Number(lat.toFixed(6)),
-    lon: Number(lon.toFixed(6)),
-    symbol: symTable + symCode,
-    comment,
-  };
-}
-
 export function parseAx25Frame(bytes) {
   if (!bytes || bytes.length < 18) return null;
   const dataLen = bytes.length - 2;
@@ -353,8 +326,10 @@ export function parseAx25Frame(bytes) {
   const pid = bytes[offset++];
   const infoSlice = bytes.subarray(offset, dataLen);
   let info = "";
+  let rawInfo = "";
   for (let i = 0; i < infoSlice.length; i++) {
     const c = infoSlice[i];
+    rawInfo += String.fromCharCode(c);
     if (c >= 32 && c <= 126) info += String.fromCharCode(c);
     else if (c === 10 || c === 13) info += " ";
   }
@@ -362,7 +337,7 @@ export function parseAx25Frame(bytes) {
   const pathStr = path.length ? `,${path.join(",")}` : "";
   const raw = `${src.callsign}>${dst.callsign}${pathStr}:${info}`;
 
-  const position = parseAprsPosition(info);
+  const position = parseAprsPosition(rawInfo.replace(/[\r\n]+$/, ""), dst.callsign);
 
   return {
     src: src.callsign,

@@ -63,10 +63,10 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 
 - **DSP fuera del hilo principal:** el procesamiento de señales y la decodificación se ejecutan en un Web Worker de módulos, manteniendo la interfaz fluida.
 - **Espectro y cascada:** renderizado HiDPI, FFT seleccionable de **1024 / 2048 / 4096** puntos, retención de picos (Peak Hold), suavizado, zoom de **1×–16×** con desplazamiento y cuatro paletas (Classic, Viridis, Turbo, Magma).
-- **Seis demoduladores:** `WFM`, `NFM`, `AM`, `USB`, `LSB` y `CW`, con ancho de banda ajustable y filtro de canal **Butterworth de 4.º orden**.
+- **Seis demoduladores:** `WFM`, `NFM`, `AM`, `USB`, `LSB` y `CW`, con ancho de banda ajustable, filtro de canal **Butterworth de 4.º orden** en los modos estrechos y un filtro FIR que rechaza las emisoras vecinas.
 - **Acondicionamiento de señal:** eliminación de la componente DC en I/Q y remuestreo continuo a exactamente **48.000 Hz**, además de AGC rápido, medio, lento o desactivado y silenciador (squelch) ajustable.
 - **Indicadores y sintonía:** medidor S (S1–S9+40 dB), indicadores de SNR y de saturación, VFO digital con dígitos que se ajustan con clic o con la rueda del ratón, y entrada directa de frecuencia. Arrastra los bordes del filtro o la línea del silenciador directamente sobre el espectro.
-- **Grabación de audio:** grabación WAV PCM de 16 bits, manual o activada por el silenciador.
+- **Grabación de audio:** grabación WAV PCM de 16 bits, manual o activada por el silenciador. Las grabaciones permanecen en memoria hasta que las borres o cierres la página; al superar 200 MB, se eliminan las automáticas más antiguas.
 
 ### Memorias y escáner inteligente
 
@@ -85,16 +85,16 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 | --- | --- | --- |
 | **ADS-B** | Detecta preámbulos Mode-S y tramas PPM, verifica el CRC-24 y decodifica mensajes **DF17** con indicativo, altitud, posición CPR, velocidad, rumbo y velocidad vertical. Las aeronaves desaparecen tras 90 segundos de inactividad. | 1090 MHz, 2 MSPS |
 | **ACARS** | Demodula MSK de 2400 baudios, comprueba la paridad y el CRC-16, y extrae la matrícula de la aeronave, el vuelo, la etiqueta y el texto del mensaje. | 131,550 MHz AM |
-| **APRS** | Demodula AFSK de 1200 baudios (Bell 202), valida HDLC y CRC-16, interpreta paquetes AX.25 y muestra las estaciones en el mapa. | 144,390 MHz NFM |
+| **APRS** | Demodula AFSK de 1200 baudios (Bell 202), valida HDLC y CRC-16, interpreta paquetes AX.25 y muestra las estaciones en el mapa (posiciones sin comprimir, comprimidas y Mic-E). | 144,390 MHz NFM |
 | **RDS** | Extrae la subportadora de 57 kHz de WFM y decodifica los datos de la emisora FM: PI, nombre de la estación (PS) y RadioText (RT). | 99,500 MHz WFM |
 | **CW Morse** | Usa un filtro Goertzel de 700 Hz y un umbral adaptativo, estimando automáticamente la velocidad entre 8 y 35 PPM. | 144,100 MHz CW |
 | **ISM 433,92 MHz** | Decodifica telemetría meteorológica OOK/PPM de sensores **Nexus/Rubicson** y **Prologue**: ID, canal, temperatura, humedad y estado de la batería. Exporta en JSON o CSV. | 433,920 MHz AM |
 | **CTCSS / DCS** | Detecta **50 tonos CTCSS** (67,0–254,1 Hz) y **104 códigos DCS** (normales e invertidos) en FM de banda estrecha, antes del filtrado de voz. | 146,520 MHz (88,5 Hz), 438,950 MHz (123,0 Hz) |
 | **SSTV** | Detecta automáticamente los códigos VIS y dibuja línea a línea imágenes **Martin M1/M2**, **Scottie S1/S2**, **Robot 36** y **PD120**. Incluye selección manual de modo, corrección de inclinación y descarga en PNG. | 145,800 MHz NFM |
-| **NOAA APT** | Demodula la subportadora AM de 2400 Hz y se sincroniza con Sync A/B. Alterna entre las paletas de blanco y negro, falso color MSA e infrarrojo térmico, y descarga la imagen en PNG. | 137,100 MHz NFM ancho |
+| **NOAA APT** | Demodula la subportadora AM de 2400 Hz y se sincroniza con Sync A/B. Alterna entre las paletas de blanco y negro, falso color MSA e infrarrojo térmico, y descarga la imagen en PNG. La NOAA apagó sus satélites APT (15, 18 y 19) en 2025, por lo que funciona con la señal simulada del modo Demo. | 137,100 MHz NFM ancho (Demo) |
 
 - **Mapa radar interactivo:** alterna entre las vistas **Espectro**, **Mapa Radar** y **Dividido**. Los marcadores de aeronaves giran según su rumbo y dejan trayectorias de vuelo; la tabla adjunta muestra altitud, velocidad, rumbo y distancia, y las estaciones APRS aparecen en el mismo mapa.
-- **Dos motores de mapa:** un mapa oscuro en línea con **Leaflet** y CARTO Dark Matter, o un **radar vectorial sin conexión** integrado que no necesita internet. La referencia predeterminada es la ubicación pública del aeropuerto de Ribeirão Preto (SBRP).
+- **Dos motores de mapa:** un mapa oscuro en línea con **Leaflet** y CARTO Dark Matter, o un **radar vectorial sin conexión** integrado que no necesita internet. Usa el botón **Referência** para definir la posición de tu receptor, que se guarda solo en tu navegador; la predeterminada es la ubicación pública del aeropuerto de Ribeirão Preto (SBRP).
 - **ADS-B con un clic:** el botón **✈ Radar ADS-B** sintoniza 1090 MHz, configura 2 MSPS, aplica una ganancia de recepción alta, activa el decodificador y abre el radar (vista dividida en pantallas grandes).
 - **Exportación de decodificadores:** exporta los mensajes decodificados en TXT o JSON.
 
@@ -206,7 +206,11 @@ sdr-web/
 
 | Módulo | Responsabilidad |
 | --- | --- |
-| [`js/app.js`](js/app.js) | Controlador principal: conexiones, sintonía, estado de la interfaz e integración entre módulos |
+| [`js/app.js`](js/app.js) | Controlador principal: conexiones, sintonía e integración entre módulos |
+| `js/ui-*.js` | Paneles de la interfaz: memorias, escáner, radar, decodificadores, sensores, imágenes y grabaciones |
+| [`js/state.js`](js/state.js), [`js/dom.js`](js/dom.js) | Estado compartido de la interfaz y utilidades del DOM |
+| [`js/tuning.js`](js/tuning.js) | Decide la frecuencia central del hardware y el desplazamiento digital |
+| [`js/usb-stream.js`](js/usb-stream.js) | Lectura USB continua con varias transferencias en cola |
 | [`js/hackrf.js`](js/hackrf.js) | Controlador WebUSB de solo recepción para HackRF One |
 | [`js/rtlsdr.js`](js/rtlsdr.js) | Controlador WebUSB de solo recepción para RTL-SDR (RTL2832U + R820T/R820T2) |
 | [`js/demo.js`](js/demo.js) | Generador de señales I/Q sintéticas para el Modo Demo |
@@ -218,9 +222,12 @@ sdr-web/
 | [`js/memories.js`](js/memories.js) | Banco de memorias persistente, frecuencias predefinidas e importación y exportación JSON/CSV |
 | [`js/scanner.js`](js/scanner.js) | Escáner de memorias y de rangos, confirmación por SNR, pausas temporales e historial de señales |
 | [`js/decoders.js`](js/decoders.js) | Decodificadores de CW Morse, APRS/AX.25 y RDS de FM |
+| [`js/aprs-position.js`](js/aprs-position.js) | Formatos de posición APRS |
 | [`js/adsb.js`](js/adsb.js) | Decodificador ADS-B Mode-S, decodificación de posiciones y seguimiento de aeronaves |
 | [`js/acars.js`](js/acars.js) | Demodulador ACARS MSK e intérprete de mensajes |
 | [`js/map.js`](js/map.js) | Radar vectorial sin conexión y mapa oscuro con Leaflet |
+| [`js/radar-ref.js`](js/radar-ref.js) | Posición de referencia del radar |
+| [`js/recordings.js`](js/recordings.js) | Grabaciones de la sesión y límite de memoria |
 | [`js/ism433.js`](js/ism433.js) | Decodificador de sensores meteorológicos Nexus/Rubicson y Prologue |
 | [`js/ctcss.js`](js/ctcss.js) | Detector de señalización subaudible CTCSS y DCS |
 | [`js/sstv.js`](js/sstv.js) | Decodificador SSTV y generador de imágenes simuladas |
@@ -244,7 +251,15 @@ Ejecuta las pruebas automatizadas con Node.js (sin instalar dependencias):
 node --test tests/*.test.mjs
 ```
 
-Las **52 pruebas** cubren DSP y demodulación, el comportamiento de solo recepción de los controladores, las memorias, el escáner, la grabación WAV y todos los decodificadores.
+Estas pruebas cubren DSP y demodulación, los controladores de solo recepción, las memorias, el escáner, la grabación WAV y todos los decodificadores. Las pruebas de navegador ejecutan la interfaz en modo Demo y necesitan Playwright:
+
+```bash
+npm install --no-save playwright
+npx playwright install chromium
+node --test tests/e2e/app.e2e.mjs
+```
+
+GitHub Actions ejecuta ambas en cada pull request y en cada push a `main`.
 
 Si modificas archivos de la aplicación para publicarla, actualiza `CACHE_NAME` en [`sw.js`](sw.js) para que las PWA instaladas sustituyan sus cachés antiguas.
 
