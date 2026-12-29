@@ -147,6 +147,7 @@ const lnaValue = $("lnaValue");
 const vgaSlider = $("vgaSlider");
 const vgaValue = $("vgaValue");
 const ampToggle = $("ampToggle");
+const antennaPowerToggle = $("antennaPowerToggle");
 const rtlAgcToggle = $("rtlAgcToggle");
 const rtlGainSlider = $("rtlGainSlider");
 const rtlGainValue = $("rtlGainValue");
@@ -698,6 +699,7 @@ async function disconnectCurrent() {
   shell.classList.remove("is-connected");
   btnDisconnect.classList.add("hidden");
   gainHackrf.classList.add("hidden");
+  showAntennaPower(false);
   gainRtlsdr.classList.add("hidden");
   ppm.sync();
   updateStatusPill();
@@ -1083,6 +1085,28 @@ vgaSlider.addEventListener("input", async () => {
   state.vgaGain = v;
   vgaValue.textContent = `${v} dB`;
   if (state.deviceType === "hackrf" && state.device) await state.device.setVgaGain(v);
+});
+
+function showAntennaPower(on) {
+  antennaPowerToggle.checked = on;
+  $("antennaPowerValue").textContent = on ? "ON" : "OFF";
+}
+
+antennaPowerToggle.addEventListener("change", async () => {
+  const dev = state.device;
+  const wanted =
+    antennaPowerToggle.checked &&
+    window.confirm(
+      "Ligar 3,3 V na entrada de antena?\n\n" +
+        "Isso pode danificar equipamentos que não aceitam tensão e antenas em curto para corrente contínua. " +
+        "Confirme só se a sua antena ou amplificador precisa dessa alimentação e usa até 50 mA."
+    );
+  try {
+    await dev?.setAntennaPower?.(wanted);
+  } catch (err) {
+    showError(`Erro na alimentação de antena: ${err.message}`);
+  }
+  if (state.device === dev) showAntennaPower(Boolean(dev?.antennaPower));
 });
 
 ampToggle.addEventListener("change", async () => {

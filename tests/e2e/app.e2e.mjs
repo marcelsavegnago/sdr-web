@@ -443,6 +443,7 @@ test("HackRF: losses are counted, and the ppm correction is applied and remember
       async open() { this.opened = true; },
       async claimInterface() { this.configuration.interfaces[0].claimed = true; },
       async controlTransferOut(setup, data) {
+        if (setup.request === 23) (window.__antenna ||= []).push(setup.value);
         if (setup.request === 16) {
           const v = new DataView(data.buffer);
           window.__freqs.push(v.getUint32(0, true) * 1e6 + v.getUint32(4, true));
@@ -477,7 +478,21 @@ test("HackRF: losses are counted, and the ppm correction is applied and remember
   await page.waitForFunction(() => window.__freqs.at(-1) === 99_499_005);
   assert.equal(await page.evaluate(() => window.__sdrApp.state.centerFreqHz), 99_500_000);
   await page.waitForFunction(() => JSON.parse(localStorage.getItem("sdr-web-settings-v1") || "{}").ppmHackrf === 10);
+
+  // Antenna power: only after confirming, and off again with the radio
+  const antenna = () => page.evaluate(() => [window.__antenna?.at(-1) ?? null, document.getElementById("antennaPowerToggle").checked]);
+  assert.deepEqual(await antenna(), [null, false]);
+  page.once("dialog", (d) => d.dismiss());
+  await page.click("#antennaPowerToggle");
+  await waitText("antennaPowerValue", /OFF/);
+  assert.deepEqual(await antenna(), [0, false]);
+  page.once("dialog", (d) => d.accept());
+  await page.click("#antennaPowerToggle");
+  await waitText("antennaPowerValue", /ON/);
+  assert.deepEqual(await antenna(), [1, true]);
   await page.click("#btnDisconnect");
+  await waitText("antennaPowerValue", /OFF/);
+  assert.deepEqual(await antenna(), [0, false]);
   await waitText("metricLoss", /falhas?/); // the last report stays available
   await page.reload();
   assert.equal(await page.locator("#metricLoss").textContent(), "—");
