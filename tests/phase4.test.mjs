@@ -197,6 +197,8 @@ test("Demo device + DspEngine decode ISM weather sensors at 433.920 MHz and CTCS
   const uhf = await sim(438_950_000, "NFM", 3);
   assert.equal(uhf.sub && uhf.sub.label, "CTCSS 123.0 Hz");
   const vhf = await sim(146_520_000, "NFM", 3);
+  // Same tone in broadcast FM: there it can only be music
+  assert.equal((await sim(146_520_000, "WFM", 3)).sub, null);
   assert.equal(vhf.sub && vhf.sub.label, "CTCSS 88.5 Hz");
 
   uhf.eng.resetSquelch();

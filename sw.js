@@ -1,5 +1,5 @@
 // Service Worker for SDR Web PWA — network-first with cache fallback
-const CACHE_NAME = "sdr-web-v19";
+const CACHE_NAME = "sdr-web-v20";
 const ASSETS = [
   "./",
   "./index.html",
@@ -70,17 +70,22 @@ self.addEventListener("activate", (event) => {
   );
 });
 
+// GitHub Pages lets the browser reuse a file for 10 minutes, which would keep the old
+// version, or mix modules of two versions, after an update. So the app's own files are
+// always revalidated, and marked so that the page does not reuse them from memory either.
+async function fetchFresh(request) {
+  const own = new URL(request.url).origin === self.location.origin;
+  const res = await fetch(request, own ? { cache: "no-cache" } : undefined);
+  if (!res.ok) return res;
+  const clone = res.clone();
+  caches.open(CACHE_NAME).then((cache) => cache.put(request, clone));
+  if (!own) return res;
+  const headers = new Headers(res.headers);
+  headers.set("cache-control", "no-cache");
+  return new Response(res.body, { status: res.status, statusText: res.statusText, headers });
+}
+
 self.addEventListener("fetch", (event) => {
   if (event.request.method !== "GET") return;
-  event.respondWith(
-    fetch(event.request)
-      .then((res) => {
-        if (res && res.ok) {
-          const clone = res.clone();
-          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
-        }
-        return res;
-      })
-      .catch(() => caches.match(event.request))
-  );
+  event.respondWith(fetchFresh(event.request).catch(() => caches.match(event.request)));
 });

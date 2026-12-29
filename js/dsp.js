@@ -702,7 +702,6 @@ export class SdrDemodulator {
         const fmNorm = (dPhase * ifRate) / (twoPi * 75_000);
         fmSum += fmNorm;
         mpxOut[i] = fmNorm;
-        if (this._subBuf && this._subIdx < this._subBuf.length) this._subBuf[this._subIdx++] = fmNorm;
         acc2 += fmNorm;
         c2++;
 
@@ -1182,7 +1181,8 @@ export class DspEngine {
     const rawIq = iqInterleaved;
     iqInterleaved = this._removeIqDc(rawIq, sampleRate);
     const spec = this.fft.computeSpectrumDb(iqInterleaved, this.averaging, this.peakHold);
-    const runSubtone = this.subtoneEnabled && (this.demod.mode === "NFM" || this.demod.mode === "WFM");
+    // CTCSS and DCS only exist in narrowband FM: in broadcast FM, the bass of the music looks like tones
+    const runSubtone = this.subtoneEnabled && this.demod.mode === "NFM";
     if (runSubtone) {
       const pairs = iqInterleaved.length >>> 1;
       this.demod._subBuf = new Float32Array(pairs + 16);
@@ -1242,7 +1242,7 @@ export class DspEngine {
       this.subtoneResampler.reset();
       this._subtoneMode = this.demod.mode;
     }
-    if (runSubtone && this.demod.mode === "NFM" && subBuf && subBuf.length) {
+    if (runSubtone && subBuf && subBuf.length) {
       subBuf = this.subtoneResampler.process(subBuf, actualAudioRate, targetAudioRate);
     }
     const mode = this.demod.mode;
@@ -1289,9 +1289,7 @@ export class DspEngine {
     }
 
     if (runSubtone && subBuf && subBuf.length) {
-      // WFM tap is at the ~240 kHz IF rate; NFM tap is at the audio rate.
-      const subRate = this.demod.mode === "WFM" ? mpxRate || effAudioRate : effAudioRate;
-      subtone = this.subtoneDetector.processAudio(subBuf, subRate);
+      subtone = this.subtoneDetector.processAudio(subBuf, effAudioRate);
       if (!subtone || !subtone.type) subtone = null;
     }
 

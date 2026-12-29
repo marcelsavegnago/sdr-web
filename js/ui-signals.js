@@ -47,7 +47,7 @@ export function createSignalsPanel({
     if (value) value.textContent = locked ? sub.label : "—";
     if (snr) snr.textContent = locked && sub.type === "CTCSS" ? `SNR ${Number(sub.snrDb || 0).toFixed(1)} dB` : locked ? "Golay OK" : "SNR —";
     if (top && topVal) {
-      const show = locked && (state.mode === "NFM" || state.mode === "WFM");
+      const show = locked && state.mode === "NFM";
       top.classList.toggle("hidden", !show);
       topVal.textContent = show ? sub.label.replace("CTCSS ", "").replace("DCS ", "") : "—";
     }

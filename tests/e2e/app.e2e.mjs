@@ -310,6 +310,24 @@ test("The subtone history keeps each tone on its own channel while scanning", as
   assert.ok(history.length > 0);
 });
 
+test("The scanner options survive a reload", async () => {
+  await openTab("scanner");
+  await page.check("#scanAutoRecToggle");
+  await page.locator("#scanSnrSlider").fill("18");
+  await page.locator("#scanSnrSlider").dispatchEvent("change");
+  await page.click("#btnScanModeRange");
+  await page.fill("#scanStartMhz", "118");
+  await page.press("#scanStartMhz", "Tab");
+  await page.reload();
+  await openTab("scanner");
+  assert.equal(await page.locator("#scanAutoRecToggle").isChecked(), true);
+  assert.equal(await page.textContent("#scanSnrValue"), "18 dB");
+  assert.equal(await page.inputValue("#scanStartMhz"), "118");
+  assert.equal(await page.locator("#scanRangeOpts").isVisible(), true);
+  const config = await page.evaluate(() => window.__sdrApp.scanner.config);
+  assert.deepEqual([config.mode, config.minSnrDb, config.autoRecord], ["range", 18, true]);
+});
+
 test("The squelch is automatic until a threshold is chosen", async () => {
   assert.equal(await page.locator("#squelchAutoToggle").isChecked(), true);
   await page.locator("#squelchSlider").fill("-40");
@@ -530,4 +548,42 @@ test("HackRF: losses are counted, and the ppm correction is applied and remember
   await waitText("metricLoss", /falhas?/); // the last report stays available
   await page.reload();
   assert.equal(await page.locator("#metricLoss").textContent(), "—");
+});
+
+test("After an update, the service worker delivers the new version at once, and the app still opens offline", async () => {
+  let version = 1;
+  const site = createServer(async (req, res) => {
+    const path = new URL(req.url, "http://x").pathname;
+    try {
+      let body = await readFile(join(root, path.endsWith("/") ? path + "index.html" : path));
+      if (path === "/js/tuning.js") body = `${body}\nglobalThis.__version = ${version};`;
+      // Same caching as GitHub Pages
+      res.writeHead(200, { "content-type": TYPES[extname(path)] || "text/html", "cache-control": "max-age=600" });
+      res.end(body);
+    } catch {
+      res.writeHead(404).end();
+    }
+  });
+  await new Promise((r) => site.listen(0, "127.0.0.1", r));
+  const context = await browser.newContext();
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
+    const tab = await context.newPage();
+    const url = `http://127.0.0.1:${site.address().port}/`;
+    const open = async () => {
+      await tab.goto(url);
+      await tab.waitForFunction(() => window.__sdrApp && navigator.serviceWorker.controller);
+      return tab.evaluate(() => globalThis.__version);
+    };
+    assert.equal(await open(), 1);
+    await open(); // now every file goes through the worker
+    version = 2;
+    assert.equal(await open(), 2);
+    site.closeAllConnections();
+    await new Promise((r) => site.close(r));
+    assert.equal(await open(), 2);
+  } finally {
+    await context.close();
+    site.close();
+  }
 });

@@ -4,6 +4,12 @@ import { MODE_CONFIG, clampBandwidth } from "./dsp.js";
 import { ScannerController, validateScanRange } from "./scanner.js";
 import { state } from "./state.js";
 
+const STORAGE_KEY = "sdr-web-scanner-v1";
+const SAVED_CONTROLS = [
+  "scanGroupSelect", "scanStartMhz", "scanEndMhz", "scanStepSelect", "scanRangeModeSelect",
+  "scanDwellSlider", "scanHoldSlider", "scanSnrSlider", "scanMaxHoldSlider", "scanAutoRecToggle",
+];
+
 export function createScannerPanel({
   memoryStore,
   recorder,
@@ -257,6 +263,42 @@ export function createScannerPanel({
       scanner.configure({ maxHoldSec: v });
     });
   }
+
+  function saveControls() {
+    const saved = { mode: scanner.config.mode };
+    for (const id of SAVED_CONTROLS) saved[id] = $(id).type === "checkbox" ? $(id).checked : $(id).value;
+    try {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
+    } catch {
+      // Storage blocked: the options last until the page is closed
+    }
+  }
+
+  function restoreControls() {
+    let saved = null;
+    try {
+      saved = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    } catch {
+      // Missing or corrupted: use the defaults
+    }
+    if (!saved || typeof saved !== "object") return;
+    for (const id of SAVED_CONTROLS) {
+      const el = $(id);
+      const value = saved[id];
+      if (el.type === "checkbox") {
+        if (typeof value === "boolean") el.checked = value;
+      } else if (typeof value === "string") {
+        if (el.options && ![...el.options].some((o) => o.value === value)) continue;
+        el.value = value;
+      } else continue;
+      el.dispatchEvent(new Event(el.type === "checkbox" ? "change" : "input")); // updates the label
+    }
+    if (saved.mode === "range") setScanModeUi("range");
+  }
+
+  restoreControls();
+  for (const id of SAVED_CONTROLS) $(id).addEventListener("change", saveControls);
+  for (const btn of [btnScanModeMem, btnScanModeRange]) btn.addEventListener("click", saveControls);
 
   btnScanSkip.addEventListener("click", () => scanner.skipCurrent());
   btnScanClearSkipped.addEventListener("click", () => scanner.clearSkipped());
