@@ -200,32 +200,74 @@ test("Radar reference can be changed and survives a reload", async () => {
   await waitText("radarInfo", /SBRP/);
 });
 
-test("Unplugging the radio leaves the connected state and allows a new connection", async () => {
+test("An unplugged radio is waited for and reconnected with the same settings", async () => {
   // Minimal HackRF stand-in: reads stay pending until the cable is "pulled"
   await page.evaluate(() => {
-    const pending = [];
     const ok = (len = 1) => ({ status: "ok", data: new DataView(new ArrayBuffer(len)) });
-    const usb = {
+    const plugged = [];
+    const makeRadio = (serialNumber) => ({
+      vendorId: 0x1d50,
+      productId: 0x6089,
+      serialNumber,
+      pending: [],
+      requests: [],
       opened: false,
       configuration: { interfaces: [{ claimed: false }] },
       async open() { this.opened = true; },
       async claimInterface() { this.configuration.interfaces[0].claimed = true; },
-      async controlTransferOut() { if (!this.opened) throw new Error("gone"); return ok(); },
+      async controlTransferOut(setup) {
+        if (!this.opened) throw new Error("gone");
+        this.requests.push([setup.request, setup.value]);
+        return ok();
+      },
       async controlTransferIn() { return ok(); },
-      transferIn: () => new Promise((_, reject) => pending.push(reject)),
+      transferIn() { return new Promise((_, reject) => this.pending.push(reject)); },
       async clearHalt() {},
       async releaseInterface() { this.configuration.interfaces[0].claimed = false; },
       async close() { this.opened = false; },
-    };
-    navigator.usb.requestDevice = async () => usb;
-    window.__unplug = () => pending.splice(0).forEach((r) => r(new Error("The device was disconnected.")));
+    });
+    window.__plug = (serial) => plugged.push((window.__radio = makeRadio(serial)));
+    window.__unplug = () => plugged.splice(0).forEach((d) => {
+      d.pending.forEach((r) => r(new Error("The device was disconnected.")));
+    });
+    navigator.usb.requestDevice = async () => plugged[0];
+    navigator.usb.getDevices = async () => [...plugged];
+    window.__plug("A");
   });
+  const device = () => page.evaluate(() => window.__sdrApp.state.device?.device === window.__radio);
   await page.click("#btnHackrf");
   await waitText("statusText", /HackRF One/);
+  await page.selectOption("#sampleRateSelect", "4000000");
+  await waitText("statusText", /4 MSPS/);
+  await openTab("scanner");
+  await page.click("#btnScanToggle");
+  await waitText("btnScanToggle", /Parar Scanner/);
+
   await page.evaluate(() => window.__unplug());
+  await waitText("statusText", /Aguardando o rádio voltar/);
+  await waitText("errorText", /HackRF One desconectado às/);
+  await waitText("btnScanToggle", /Iniciar Scanner/);
+  assert.equal(await page.locator("#btnDisconnect").isVisible(), true);
+
+  await page.evaluate(() => window.__plug("B")); // another radio is not the lost one
+  await page.waitForTimeout(2500);
+  assert.match(await text("statusText"), /Aguardando/);
+  await page.evaluate(() => window.__plug("A"));
+  await waitText("statusText", /HackRF One · 4 MSPS/);
+  await waitText("btnScanToggle", /Parar Scanner/);
+  assert.equal(await device(), true);
+  assert.equal(await page.locator("#errorBanner").isVisible(), false);
+  // 23 is the antenna power request: it must never come back on by itself
+  assert.equal(await page.evaluate(() => window.__radio.requests.some(([r, v]) => r === 23 && v === 1)), false);
+
+  // "Parar" gives up waiting, and another receiver can be used
+  await page.evaluate(() => window.__unplug());
+  await waitText("statusText", /Aguardando/);
+  await page.click("#btnDisconnect");
   await waitText("statusText", /Desconectado/);
-  await waitText("errorText", /HackRF One desconectado/);
-  assert.equal(await page.locator("#btnDisconnect").isVisible(), false);
+  await page.evaluate(() => window.__plug("A"));
+  await page.waitForTimeout(2500);
+  assert.equal(await text("statusText"), "Desconectado");
   await page.click("#btnDemo");
   await waitText("statusText", /Demo/);
 });

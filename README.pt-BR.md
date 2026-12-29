@@ -71,6 +71,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 - **Medidores e sintonia:** S-meter (S1–S9+40 dB), indicadores de SNR e de saturação, VFO digital com dígitos clicáveis e ajustáveis pela rolagem, e entrada direta de frequência. Arraste as bordas do filtro ou a linha de squelch diretamente no espectro.
 - **Gravação de áudio:** gravação WAV PCM de 16 bits, manual ou acionada pelo squelch. Gravações de áudio e capturas I/Q ficam guardadas no navegador, no seu disco, até você excluí-las; acima de 1 GB, os áudios automáticos mais antigos são removidos.
 - **Gravação e reprodução de I/Q:** salve tudo o que o rádio recebe em uma captura [SigMF](https://sigmf.org) (até 1 GB) e reproduza depois como se fosse um rádio. Capturas de outros programas também abrem (`ci8`, `cu8`, `ci16_le` e `cf32_le`).
+- **Reconexão automática:** se o cabo USB soltar, a recepção volta sozinha quando o rádio reaparecer, com a mesma sintonia, taxa e scanner. A alimentação de antena volta desligada.
 - **Diagnóstico da recepção:** o indicador **PERDAS** conta as falhas com perda de amostras: blocos descartados pelo computador, lacunas na entrega USB e estouros informados pelo firmware do HackRF (API USB 1.06 ou mais nova).
 - **Correção de frequência:** ajuste o erro do cristal em ppm ou meça-o com uma emissora FM forte. Cada tipo de rádio guarda o próprio valor.
 
@@ -237,6 +238,7 @@ sdr-web/
 | [`js/radar-ref.js`](js/radar-ref.js) | Posição de referência do radar |
 | [`js/settings.js`](js/settings.js) | Ajustes e último canal, guardados no navegador |
 | [`js/recordings.js`](js/recordings.js) | Lista de gravações e limite de espaço |
+| [`js/reconnect.js`](js/reconnect.js) | Reconexão automática do rádio |
 | [`js/recording-store.js`](js/recording-store.js) | Gravações guardadas no disco pelo navegador (IndexedDB) |
 | [`js/sigmf.js`](js/sigmf.js), [`js/iq-recorder.js`](js/iq-recorder.js), [`js/replay.js`](js/replay.js) | Capturas I/Q: formato do arquivo, gravação e reprodução |
 | [`js/diagnostics.js`](js/diagnostics.js) | Contagem de amostras perdidas |
