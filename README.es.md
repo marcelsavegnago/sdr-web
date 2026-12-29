@@ -74,6 +74,7 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 - **Canales vigilados:** hasta 4 canales de voz (NFM o AM) de la misma banda se reciben junto con el sintonizado. Cada transmisión se graba y se registra, y se pueden oír a la vez.
 - **Registro de eventos:** aviones, mensajes ACARS y APRS, sensores, emisoras, subtonos, aciertos del escáner, grabaciones y caídas de la radio quedan guardados en el navegador (hasta 50 000), con búsqueda, filtros y exportación en CSV.
 - **Reconexión automática:** si el cable USB se suelta, la recepción vuelve sola cuando la radio reaparece, con la misma sintonía, tasa y escáner. La alimentación de antena vuelve apagada.
+- **Equipo despierto:** mientras la radio recibe y la página está visible, el equipo no se suspende. Se puede desactivar en la pestaña Radio.
 - **Diagnóstico de la recepción:** el indicador **PERDAS** cuenta los fallos con pérdida de muestras: bloques descartados por el ordenador, huecos en la entrega USB y desbordamientos informados por el firmware del HackRF (API USB 1.06 o posterior).
 - **Corrección de frecuencia:** ajusta el error del cristal en ppm o mídelo con una emisora FM fuerte. Cada tipo de radio guarda su propio valor.
 
@@ -244,6 +245,7 @@ sdr-web/
 | [`js/recordings.js`](js/recordings.js) | Lista de grabaciones y límite de espacio |
 | [`js/event-log.js`](js/event-log.js) | Registro consultable de eventos y exportación en CSV |
 | [`js/channels.js`](js/channels.js) | Recepción de varios canales a la vez |
+| [`js/wake-lock.js`](js/wake-lock.js) | Mantiene el equipo despierto durante la recepción |
 | [`js/reconnect.js`](js/reconnect.js) | Reconexión automática de la radio |
 | [`js/recording-store.js`](js/recording-store.js) | Grabaciones guardadas en disco por el navegador (IndexedDB) |
 | [`js/sigmf.js`](js/sigmf.js), [`js/iq-recorder.js`](js/iq-recorder.js), [`js/replay.js`](js/replay.js) | Capturas I/Q: formato del archivo, grabación y reproducción |

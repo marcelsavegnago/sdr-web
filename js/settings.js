@@ -19,6 +19,7 @@ const RULES = {
   squelchAuto: (v) => typeof v === "boolean",
   agcMode: oneOf("fast", "medium", "slow", "off"),
   stereo: (v) => typeof v === "boolean",
+  keepAwake: (v) => typeof v === "boolean",
   noiseReduction: oneOf(...Object.keys(NR_LEVELS)),
   notchMode: oneOf(...NOTCH_MODES),
   notchHz: num(NOTCH_MIN_HZ, NOTCH_MAX_HZ),

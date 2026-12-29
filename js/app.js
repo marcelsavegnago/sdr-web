@@ -15,6 +15,7 @@ import { $, formatBw, setActive } from "./dom.js";
 import { state } from "./state.js";
 import { ADSB_FREQ_HZ, isAdsbFrequency, planTuning } from "./tuning.js";
 import { Reconnector } from "./reconnect.js";
+import { WakeLock } from "./wake-lock.js";
 import { createChannelsPanel } from "./ui-channels.js";
 import { createDecodersPanel } from "./ui-decoders.js";
 import { createDiagnosticsPanel } from "./ui-diagnostics.js";
@@ -153,6 +154,8 @@ const dspEngineLabel = $("dspEngineLabel");
 const agcSelect = $("agcSelect");
 const stereoToggle = $("stereoToggle");
 const stereoStatus = $("stereoStatus");
+const keepAwakeToggle = $("keepAwakeToggle");
+const wakeLock = new WakeLock();
 const squelchSlider = $("squelchSlider");
 const squelchValue = $("squelchValue");
 const squelchAutoToggle = $("squelchAutoToggle");
@@ -339,6 +342,7 @@ function persistSettings() {
     squelchAuto: state.squelchAuto,
     agcMode: state.agcMode,
     stereo: state.stereo,
+    keepAwake: state.keepAwake,
     watch: state.watch,
     watchRecord: state.watchRecord,
     ...Object.fromEntries(NOISE_SETTINGS.map((key) => [key, state[key]])),
@@ -358,7 +362,7 @@ function applySavedSettings(s) {
   if (s.bandwidthHz) state.bandwidthHz = s.bandwidthHz;
   // Someone who had already chosen a threshold keeps it
   if (s.squelchAuto === undefined && s.squelchDb !== undefined && s.squelchDb !== -70) state.squelchAuto = false;
-  for (const key of ["squelchDb", "squelchAuto", "agcMode", "stereo", "watch", "watchRecord", ...NOISE_SETTINGS, "palette", "fftSize", "averaging", "minDb", "maxDb"]) {
+  for (const key of ["squelchDb", "squelchAuto", "agcMode", "stereo", "keepAwake", "watch", "watchRecord", ...NOISE_SETTINGS, "palette", "fftSize", "averaging", "minDb", "maxDb"]) {
     if (s[key] !== undefined) state[key] = s[key];
   }
   if (s.volume !== undefined) {
@@ -371,6 +375,7 @@ function applySavedSettings(s) {
   agcSelect.value = state.agcMode;
   noise.sync();
   stereoToggle.checked = state.stereo;
+  keepAwakeToggle.checked = state.keepAwake;
   channels.sync();
   paletteSelect.value = state.palette;
   fftSizeSelect.value = String(state.fftSize);
@@ -504,6 +509,8 @@ function getTunedFreqHz() {
 }
 
 function updateStatusPill() {
+  const radio = state.device ? state.deviceType === "hackrf" || state.deviceType === "rtlsdr" : Boolean(reconnector.lost);
+  wakeLock.set(radio && state.keepAwake);
   if (!state.device && reconnector.lost) {
     statusPill.dataset.state = "waiting";
     statusText.textContent = "Aguardando o rádio voltar…";
@@ -1198,6 +1205,12 @@ sampleRateSelect.addEventListener("change", async () => {
 agcSelect.addEventListener("change", () => {
   state.agcMode = agcSelect.value;
   syncDspConfig();
+});
+
+keepAwakeToggle.addEventListener("change", () => {
+  state.keepAwake = keepAwakeToggle.checked;
+  updateStatusPill();
+  syncDspConfig(); // also saves the settings
 });
 
 stereoToggle.addEventListener("change", () => {
