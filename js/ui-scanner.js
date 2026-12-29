@@ -1,5 +1,5 @@
 // Scanner tab: controls, status, hits and automatic recording
-import { $, escapeHtml } from "./dom.js";
+import { $, setActive, escapeHtml } from "./dom.js";
 import { MODE_CONFIG, clampBandwidth } from "./dsp.js";
 import { ScannerController, validateScanRange } from "./scanner.js";
 import { state } from "./state.js";
@@ -137,7 +137,7 @@ export function createScannerPanel({
 
     scanHitsCount.textContent = String(scanner.hits.length);
     if (scanner.hits.length === 0) {
-      scanHitsList.innerHTML = '<p class="empty-msg">Nenhum hit registrado ainda.</p>';
+      scanHitsList.innerHTML = '<p class="empty-msg">Nenhum sinal encontrado ainda.</p>';
     } else {
       scanHitsList.innerHTML = "";
       for (const h of scanner.hits.slice(0, 30)) {
@@ -147,7 +147,7 @@ export function createScannerPanel({
         el.dataset.freqHz = String(h.freqHz);
         el.dataset.mode = h.mode;
         el.title = "Sintonizar " + (h.freqHz / 1e6).toFixed(3) + " MHz (" + h.mode + ")";
-        el.setAttribute("aria-label", "Sintonizar hit " + h.name + " em " + (h.freqHz / 1e6).toFixed(3) + " MHz");
+        el.setAttribute("aria-label", "Sintonizar " + h.name + " em " + (h.freqHz / 1e6).toFixed(3) + " MHz");
         el.addEventListener("click", async () => {
           if (scanner.running) scanner.stop();
           if (MODE_CONFIG[h.mode]) setMode(h.mode);
@@ -168,8 +168,8 @@ export function createScannerPanel({
 
   function setScanModeUi(mode) {
     scanner.configure({ mode });
-    btnScanModeMem.classList.toggle("active", mode === "memories");
-    btnScanModeRange.classList.toggle("active", mode === "range");
+    setActive(btnScanModeMem, mode === "memories");
+    setActive(btnScanModeRange, mode === "range");
     scanMemoriesOpts.classList.toggle("hidden", mode !== "memories");
     scanRangeOpts.classList.toggle("hidden", mode !== "range");
   }

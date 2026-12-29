@@ -29,7 +29,7 @@
 
       <!-- Interactive Digital VFO -->
       <div class="vfo-cluster">
-        <div class="vfo-digits" id="vfoDigits" aria-label="Frequência VFO interativa (clique cima/baixo ou role sobre cada dígito)"></div>
+        <div class="vfo-digits" id="vfoDigits" role="group" aria-label="Frequência sintonizada: setas para cima e para baixo mudam o dígito"></div>
         <span class="vfo-unit">Hz</span>
         <button type="button" class="icon-btn" id="btnDirectFreq" title="Digitar frequência em MHz">MHz</button>
         <form class="direct-freq-form hidden" id="freqForm">
@@ -45,9 +45,9 @@
         <button type="button" class="btn btn-accent-alt btn-connect" id="btnRtlsdr" title="Conectar RTL-SDR via WebUSB">RTL-SDR</button>
         <button type="button" class="btn btn-demo btn-connect" id="btnDemo" title="Modo Demo sem hardware">Demo</button>
         <button type="button" class="btn btn-danger hidden" id="btnDisconnect" title="Desconectar dispositivo">Parar</button>
-        <button type="button" class="btn btn-ghost" id="btnMute" title="Mudo (M)" aria-pressed="false">🔊</button>
+        <button type="button" class="btn btn-ghost" id="btnMute" title="Mudo (M)" aria-label="Mudo" aria-pressed="false">🔊</button>
         <button type="button" class="btn btn-record" id="btnRecordTop" title="Gravar .wav (R)" aria-pressed="false">● REC</button>
-        <button type="button" class="btn btn-ghost" id="btnToggleSidebar" title="Abrir/recolher painel lateral" aria-expanded="true">☰</button>
+        <button type="button" class="btn btn-ghost" id="btnToggleSidebar" title="Abrir/recolher painel lateral" aria-label="Painel de controles" aria-controls="sidebar" aria-expanded="true">☰</button>
       </div>
     </header>
 
@@ -103,17 +103,17 @@
 
           <div class="view-toolbar">
             <div class="view-mode-switch" id="viewModeSwitch" role="group" aria-label="Modo de visualização">
-              <button type="button" class="view-btn active" data-view-mode="spectrum" title="Mostrar Espectro e Waterfall">Espectro</button>
-              <button type="button" class="view-btn" data-view-mode="map" title="Mostrar Mapa Radar ADS-B / APRS">Mapa Radar</button>
-              <button type="button" class="view-btn" data-view-mode="split" title="Dividir Espectro + Mapa Radar">Dividido</button>
+              <button type="button" class="view-btn active" aria-pressed="true" data-view-mode="spectrum" title="Mostrar Espectro e Waterfall">Espectro</button>
+              <button type="button" class="view-btn" aria-pressed="false" data-view-mode="map" title="Mostrar Mapa Radar ADS-B / APRS">Mapa Radar</button>
+              <button type="button" class="view-btn" aria-pressed="false" data-view-mode="split" title="Dividir Espectro + Mapa Radar">Dividido</button>
             </div>
             <button type="button" class="btn btn-quick-adsb" id="btnQuickAdsb" title="Configurar 1090 MHz, 2 MSPS, ganhos altos e abrir Mapa Radar" aria-pressed="false">✈ Radar ADS-B</button>
           </div>
 
           <div class="zoom-controls">
-            <button type="button" class="btn btn-ghost btn-xs" id="btnZoomOut" title="Diminuir zoom (-)">−</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="btnZoomOut" title="Diminuir zoom (-)" aria-label="Diminuir zoom">−</button>
             <button type="button" class="btn btn-ghost btn-xs" id="btnZoomReset" title="Resetar zoom (1×)"><span id="zoomLabel">1×</span></button>
-            <button type="button" class="btn btn-ghost btn-xs" id="btnZoomIn" title="Aumentar zoom (+)">+</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="btnZoomIn" title="Aumentar zoom (+)" aria-label="Aumentar zoom">+</button>
           </div>
         </div>
 
@@ -185,34 +185,36 @@
 
       <!-- Collapsible Sidebar (320px desktop / drawer mobile) -->
       <aside class="sidebar" id="sidebar" aria-label="Controles do console SDR">
+        <button type="button" class="sidebar-close" id="btnCloseSidebar">Fechar painel ×</button>
         <div class="sidebar-tabs" role="tablist">
-          <button type="button" class="tab-btn active" data-tab="radio" role="tab" aria-selected="true">Rádio</button>
-          <button type="button" class="tab-btn" data-tab="memories" role="tab" aria-selected="false">
+          <button type="button" class="tab-btn active" data-tab="radio" id="tabbtn-radio" role="tab" aria-controls="tab-radio" aria-selected="true">Rádio</button>
+          <button type="button" class="tab-btn" data-tab="memories" id="tabbtn-memories" role="tab" aria-controls="tab-memories" aria-selected="false">
             Memórias <span class="tab-count" id="memCount">0</span>
           </button>
-          <button type="button" class="tab-btn" data-tab="scanner" role="tab" aria-selected="false">Scanner</button>
-          <button type="button" class="tab-btn" data-tab="decoders" role="tab" aria-selected="false">
+          <button type="button" class="tab-btn" data-tab="scanner" id="tabbtn-scanner" role="tab" aria-controls="tab-scanner" aria-selected="false">Scanner</button>
+          <button type="button" class="tab-btn" data-tab="decoders" id="tabbtn-decoders" role="tab" aria-controls="tab-decoders" aria-selected="false">
             Decodif. <span class="tab-count" id="decCount">0</span>
           </button>
-          <button type="button" class="tab-btn" data-tab="recordings" role="tab" aria-selected="false">
+          <button type="button" class="tab-btn" data-tab="recordings" id="tabbtn-recordings" role="tab" aria-controls="tab-recordings" aria-selected="false">
             REC <span class="tab-count" id="recCount">0</span>
           </button>
-          <button type="button" class="tab-btn" data-tab="log" role="tab" aria-selected="false">Registro</button>
-          <button type="button" class="tab-btn" data-tab="visual" role="tab" aria-selected="false">Visual</button>
+          <button type="button" class="tab-btn" data-tab="log" id="tabbtn-log" role="tab" aria-controls="tab-log" aria-selected="false">Registro</button>
+          <button type="button" class="tab-btn" data-tab="visual" id="tabbtn-visual" role="tab" aria-controls="tab-visual" aria-selected="false">Visual</button>
+          <button type="button" class="tab-btn" data-tab="help" id="tabbtn-help" role="tab" aria-controls="tab-help" aria-selected="false">Ajuda</button>
         </div>
 
         <div class="sidebar-body">
           <!-- TAB 1: RÁDIO -->
-          <section class="tab-panel active" id="tab-radio" role="tabpanel">
+          <section class="tab-panel active" id="tab-radio" role="tabpanel" aria-labelledby="tabbtn-radio">
             <div class="ctrl-group">
               <div class="ctrl-header"><span>Modo de Demodulação</span><span class="ctrl-hint">teclas 1–6</span></div>
               <div class="mode-grid">
-                <button type="button" class="mode-btn active" data-mode="WFM">WFM</button>
-                <button type="button" class="mode-btn" data-mode="NFM">NFM</button>
-                <button type="button" class="mode-btn" data-mode="AM">AM</button>
-                <button type="button" class="mode-btn" data-mode="USB">USB</button>
-                <button type="button" class="mode-btn" data-mode="LSB">LSB</button>
-                <button type="button" class="mode-btn" data-mode="CW">CW</button>
+                <button type="button" class="mode-btn active" aria-pressed="true" data-mode="WFM">WFM</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-mode="NFM">NFM</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-mode="AM">AM</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-mode="USB">USB</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-mode="LSB">LSB</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-mode="CW">CW</button>
               </div>
             </div>
 
@@ -258,9 +260,9 @@
             <div class="ctrl-group">
               <div class="ctrl-header"><label for="agcSelect">AGC (Controle de Ganho)</label></div>
               <select id="agcSelect">
-                <option value="fast">Rápido (Fast)</option>
-                <option value="medium" selected>Médio (Medium)</option>
-                <option value="slow">Lento (Slow)</option>
+                <option value="fast">Rápido</option>
+                <option value="medium" selected>Médio</option>
+                <option value="slow">Lento</option>
                 <option value="off">Desligado (Off)</option>
               </select>
             </div>
@@ -391,7 +393,7 @@
           </section>
 
           <!-- TAB 2: MEMÓRIAS -->
-          <section class="tab-panel" id="tab-memories" role="tabpanel">
+          <section class="tab-panel" id="tab-memories" role="tabpanel" aria-labelledby="tabbtn-memories">
             <div class="ctrl-group">
               <div class="btn-row">
                 <button type="button" class="btn btn-primary btn-sm" id="btnAddMemCurrent">+ Salvar atual</button>
@@ -404,11 +406,11 @@
               <form class="mem-form hidden" id="memForm">
                 <input type="hidden" id="memEditId" value="" />
                 <div class="form-row">
-                  <input type="text" id="memNameInput" placeholder="Nome da memória" required maxlength="64" />
+                  <input type="text" id="memNameInput" placeholder="Nome da memória" aria-label="Nome da memória" required maxlength="64" />
                 </div>
                 <div class="form-grid-2">
-                  <input type="text" id="memFreqInput" inputmode="decimal" placeholder="MHz (ex: 119.750)" required />
-                  <select id="memModeInput">
+                  <input type="text" id="memFreqInput" inputmode="decimal" aria-label="Frequência em MHz" placeholder="MHz (ex: 119.750)" required />
+                  <select id="memModeInput" aria-label="Modo">
                     <option value="WFM">WFM</option>
                     <option value="NFM">NFM</option>
                     <option value="AM">AM</option>
@@ -418,8 +420,8 @@
                   </select>
                 </div>
                 <div class="form-grid-2">
-                  <input type="number" id="memBwInput" min="100" max="250000" step="100" placeholder="Largura (Hz)" />
-                  <input type="text" id="memGroupInput" placeholder="Grupo (ex: HAM)" maxlength="32" />
+                  <input type="number" id="memBwInput" min="100" max="250000" step="100" placeholder="Largura (Hz)" aria-label="Largura de banda em Hz" />
+                  <input type="text" id="memGroupInput" placeholder="Grupo (ex: HAM)" aria-label="Grupo" maxlength="32" />
                 </div>
                 <label class="toggle-row">
                   <input type="checkbox" id="memScanInput" checked />
@@ -445,15 +447,15 @@
           </section>
 
           <!-- TAB 3: SCANNER -->
-          <section class="tab-panel" id="tab-scanner" role="tabpanel">
+          <section class="tab-panel" id="tab-scanner" role="tabpanel" aria-labelledby="tabbtn-scanner">
             <div class="ctrl-group">
               <div class="ctrl-header">
                 <span>Modo do Scanner</span>
                 <span class="scan-badge" id="scanStatusBadge" data-state="idle">PARADO</span>
               </div>
               <div class="mode-grid mode-grid-2">
-                <button type="button" class="mode-btn active" id="btnScanModeMem" data-scan-mode="memories">Memórias</button>
-                <button type="button" class="mode-btn" id="btnScanModeRange" data-scan-mode="range">Faixa (Range)</button>
+                <button type="button" class="mode-btn active" aria-pressed="true" id="btnScanModeMem" data-scan-mode="memories">Memórias</button>
+                <button type="button" class="mode-btn" aria-pressed="false" id="btnScanModeRange" data-scan-mode="range">Faixa</button>
               </div>
             </div>
 
@@ -490,11 +492,11 @@
 
             <div class="ctrl-group">
               <div class="sub-ctrl">
-                <div class="ctrl-header"><label for="scanDwellSlider">Checagem (Dwell)</label><strong id="scanDwellValue">900 ms</strong></div>
+                <div class="ctrl-header"><label for="scanDwellSlider">Tempo por canal</label><strong id="scanDwellValue">900 ms</strong></div>
                 <input type="range" id="scanDwellSlider" min="300" max="4000" step="100" value="900" />
               </div>
               <div class="sub-ctrl">
-                <div class="ctrl-header"><label for="scanHoldSlider">Espera pós-squelch (Hold)</label><strong id="scanHoldValue">3.0 s</strong></div>
+                <div class="ctrl-header"><label for="scanHoldSlider">Espera após o sinal</label><strong id="scanHoldValue">3.0 s</strong></div>
                 <input type="range" id="scanHoldSlider" min="1000" max="15000" step="500" value="3000" />
               </div>
               <div class="sub-ctrl">
@@ -507,11 +509,11 @@
               </div>
               <label class="toggle-row">
                 <input type="checkbox" id="scanAutoRecToggle" />
-                <span>Auto-gravar .wav nos hits</span>
+                <span>Gravar os sinais encontrados</span>
               </label>
               <div class="btn-row">
                 <button type="button" class="btn btn-primary" id="btnScanToggle">▶ Iniciar Scanner</button>
-                <button type="button" class="btn btn-ghost" id="btnScanSkip" disabled title="Ignorar canal atual nesta sessão">Pular (Skip)</button>
+                <button type="button" class="btn btn-ghost" id="btnScanSkip" disabled title="Ignorar canal atual nesta sessão">Pular</button>
               </div>
               <div class="scan-now" id="scanCurrentInfo">Aguardando início...</div>
             </div>
@@ -526,17 +528,17 @@
 
             <div class="ctrl-group">
               <div class="ctrl-header">
-                <span>Log de hits (<span id="scanHitsCount">0</span>)</span>
+                <span>Sinais encontrados (<span id="scanHitsCount">0</span>)</span>
                 <button type="button" class="btn btn-ghost btn-xs" id="btnScanClearHits">Limpar</button>
               </div>
               <div class="hits-list" id="scanHitsList">
-                <p class="empty-msg">Nenhum hit registrado ainda.</p>
+                <p class="empty-msg">Nenhum sinal encontrado ainda.</p>
               </div>
             </div>
           </section>
 
           <!-- TAB 4: DECODIFICADORES -->
-          <section class="tab-panel" id="tab-decoders" role="tabpanel">
+          <section class="tab-panel" id="tab-decoders" role="tabpanel" aria-labelledby="tabbtn-decoders">
             <div class="ctrl-group">
               <div class="ctrl-header">
                 <span>Decodificador ao vivo</span>
@@ -547,15 +549,15 @@
                 </div>
               </div>
               <div class="mode-grid mode-grid-dec">
-                <button type="button" class="mode-btn active" data-decoder-mode="auto">Auto</button>
-                <button type="button" class="mode-btn" data-decoder-mode="adsb">ADS-B</button>
-                <button type="button" class="mode-btn" data-decoder-mode="acars">ACARS</button>
-                <button type="button" class="mode-btn" data-decoder-mode="cw">CW</button>
-                <button type="button" class="mode-btn" data-decoder-mode="aprs">APRS</button>
-                <button type="button" class="mode-btn" data-decoder-mode="rds">RDS</button>
-                <button type="button" class="mode-btn" data-decoder-mode="sstv">SSTV</button>
-                <button type="button" class="mode-btn" data-decoder-mode="noaa">NOAA</button>
-                <button type="button" class="mode-btn" data-decoder-mode="off">Off</button>
+                <button type="button" class="mode-btn active" aria-pressed="true" data-decoder-mode="auto">Auto</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="adsb">ADS-B</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="acars">ACARS</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="cw">CW</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="aprs">APRS</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="rds">RDS</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="sstv">SSTV</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="noaa">NOAA</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="off">Off</button>
               </div>
             </div>
 
@@ -728,7 +730,7 @@
           </section>
 
           <!-- TAB 6: VISUAL & AJUDA -->
-          <section class="tab-panel" id="tab-visual" role="tabpanel">
+          <section class="tab-panel" id="tab-visual" role="tabpanel" aria-labelledby="tabbtn-visual">
             <div class="ctrl-group">
               <div class="ctrl-header"><label for="paletteSelect">Paleta do Waterfall</label></div>
               <select id="paletteSelect">
@@ -750,7 +752,7 @@
 
             <div class="ctrl-group">
               <div class="ctrl-header">
-                <label for="avgSlider">Suavização (Averaging)</label>
+                <label for="avgSlider">Suavização</label>
                 <strong id="avgValue">62%</strong>
               </div>
               <input type="range" id="avgSlider" min="0" max="90" step="2" value="62" />
@@ -758,7 +760,7 @@
 
             <div class="ctrl-group">
               <div class="ctrl-header">
-                <label for="minDbSlider">Piso visual (Min dB)</label>
+                <label for="minDbSlider">Nível mínimo</label>
                 <strong id="minDbValue">-115 dB</strong>
               </div>
               <input type="range" id="minDbSlider" min="-130" max="-50" step="1" value="-115" />
@@ -766,63 +768,24 @@
 
             <div class="ctrl-group">
               <div class="ctrl-header">
-                <label for="maxDbSlider">Teto visual (Max dB)</label>
+                <label for="maxDbSlider">Nível máximo</label>
                 <strong id="maxDbValue">-15 dB</strong>
               </div>
               <input type="range" id="maxDbSlider" min="-60" max="5" step="1" value="-15" />
             </div>
 
             <div class="ctrl-group">
-              <div class="ctrl-header"><span>Peak Hold (Retenção de Pico)</span></div>
+              <div class="ctrl-header"><span>Retenção de pico</span></div>
               <label class="toggle-row">
                 <input type="checkbox" id="peakHoldToggle" />
                 <span>Mostrar traço de pico máximo</span>
               </label>
               <button type="button" class="btn btn-ghost btn-full" id="btnResetPeak">Limpar Pico</button>
             </div>
-            <details class="help-details">
-              <summary>Ajuda, Atalhos &amp; Guia WebUSB</summary>
-              <div class="help-details-body">
-            <div class="ctrl-group">
-              <div class="ctrl-header"><span>Atalhos de teclado</span></div>
-              <table class="shortcuts-table">
-                <tbody>
-                  <tr><td><kbd>1</kbd>–<kbd>6</kbd></td><td>Modos WFM / NFM / AM / USB / LSB / CW</td></tr>
-                  <tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td>Sintonia fina (± passo do modo)</td></tr>
-                  <tr><td><kbd>+</kbd> / <kbd>-</kbd></td><td>Zoom no espectro</td></tr>
-                  <tr><td><kbd>M</kbd></td><td>Mudo / ativar áudio</td></tr>
-                  <tr><td><kbd>R</kbd></td><td>Iniciar / parar gravação .wav</td></tr>
-                  <tr><td><kbd>Space</kbd></td><td>Pausar / retomar áudio</td></tr>
-                </tbody>
-              </table>
-            </div>
-
-            <div class="ctrl-group">
-              <div class="ctrl-header"><span>Interação no espectro</span></div>
-              <ul class="help-list">
-                <li><strong>Clique / arraste:</strong> sintoniza o canal no espectro ou waterfall.</li>
-                <li><strong>Bordas do filtro:</strong> arraste a borda esquerda/direita para mudar a largura de banda.</li>
-                <li><strong>Linha amarela:</strong> com o squelch manual, arraste verticalmente para ajustá-lo.</li>
-                <li><strong>Roda do mouse ou pinça com dois dedos:</strong> zoom (1×–16×); <strong>Shift+arraste</strong> ou arraste na régua para mover (pan).</li>
-                <li><strong>Dígitos VFO:</strong> clique na metade superior/inferior ou role sobre cada dígito.</li>
-              </ul>
-            </div>
-
-            <div class="ctrl-group">
-              <div class="ctrl-header"><span>Guia rápido WebUSB</span></div>
-              <ul class="help-list">
-                <li><strong>Linux:</strong> pause outros apps usando o rádio (ex.: <code>vigia-hackrf</code>) e tenha regra udev para HackRF/RTL-SDR.</li>
-                <li><strong>Windows:</strong> instale o driver <strong>WinUSB</strong> via Zadig para o dispositivo.</li>
-                <li><strong>Android:</strong> use Chrome + cabo USB-OTG.</li>
-                <li><strong>Segurança RX-only:</strong> este app nunca envia comandos de transmissão (TX).</li>
-              </ul>
-            </div>
-</div>
-            </details>
           </section>
 
           <!-- TAB 3: GRAVAÇÕES -->
-          <section class="tab-panel" id="tab-log" role="tabpanel">
+          <section class="tab-panel" id="tab-log" role="tabpanel" aria-labelledby="tabbtn-log">
             <div class="ctrl-group">
               <input type="search" id="eventSearch" placeholder="Buscar voo, matrícula, frequência…" aria-label="Buscar no registro" />
               <div class="form-grid-2">
@@ -849,7 +812,44 @@
             </div>
           </section>
 
-          <section class="tab-panel" id="tab-recordings" role="tabpanel">
+          <section class="tab-panel" id="tab-help" role="tabpanel" aria-labelledby="tabbtn-help">
+            <div class="ctrl-group">
+              <div class="ctrl-header"><span>Atalhos de teclado</span></div>
+              <table class="shortcuts-table">
+                <tbody>
+                  <tr><td><kbd>1</kbd>–<kbd>6</kbd></td><td>Modos WFM / NFM / AM / USB / LSB / CW</td></tr>
+                  <tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td>Sintonia fina (± passo do modo)</td></tr>
+                  <tr><td><kbd>+</kbd> / <kbd>-</kbd></td><td>Zoom no espectro</td></tr>
+                  <tr><td><kbd>M</kbd></td><td>Mudo / ativar áudio</td></tr>
+                  <tr><td><kbd>R</kbd></td><td>Iniciar / parar gravação .wav</td></tr>
+                  <tr><td><kbd>Space</kbd></td><td>Pausar / retomar áudio</td></tr>
+                </tbody>
+              </table>
+            </div>
+
+            <div class="ctrl-group">
+              <div class="ctrl-header"><span>Interação no espectro</span></div>
+              <ul class="help-list">
+                <li><strong>Clique / arraste:</strong> sintoniza o canal no espectro ou waterfall.</li>
+                <li><strong>Bordas do filtro:</strong> arraste a borda esquerda/direita para mudar a largura de banda.</li>
+                <li><strong>Linha amarela:</strong> com o squelch manual, arraste verticalmente para ajustá-lo.</li>
+                <li><strong>Roda do mouse ou pinça com dois dedos:</strong> zoom (1×–16×); <strong>Shift+arraste</strong> ou arraste na régua para mover (pan).</li>
+                <li><strong>Dígitos VFO:</strong> clique na metade superior/inferior ou role sobre cada dígito. No teclado, chegue neles com Tab: ↑ e ↓ mudam o dígito, ← e → passam ao vizinho.</li>
+              </ul>
+            </div>
+
+            <div class="ctrl-group">
+              <div class="ctrl-header"><span>Guia rápido WebUSB</span></div>
+              <ul class="help-list">
+                <li><strong>Linux:</strong> pause outros apps usando o rádio (ex.: <code>vigia-hackrf</code>) e tenha regra udev para HackRF/RTL-SDR.</li>
+                <li><strong>Windows:</strong> instale o driver <strong>WinUSB</strong> via Zadig para o dispositivo.</li>
+                <li><strong>Android:</strong> use Chrome + cabo USB-OTG.</li>
+                <li><strong>Segurança RX-only:</strong> este app nunca envia comandos de transmissão (TX).</li>
+              </ul>
+            </div>
+          </section>
+
+          <section class="tab-panel" id="tab-recordings" role="tabpanel" aria-labelledby="tabbtn-recordings">
             <div class="ctrl-group">
               <button type="button" class="btn btn-record btn-full" id="btnRecordSide">● Iniciar gravação .wav</button>
               <label class="toggle-row">

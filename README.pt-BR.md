@@ -178,6 +178,8 @@ Em seguida, desconecte e reconecte o dispositivo. A maioria das distribuições 
 | <kbd>R</kbd> | Iniciar / parar a gravação WAV |
 | <kbd>Espaço</kbd> | Pausar / retomar o áudio |
 
+Com o foco em um dígito da frequência (chegue com <kbd>Tab</kbd>), <kbd>↑</kbd> / <kbd>↓</kbd> mudam o dígito e <kbd>←</kbd> / <kbd>→</kbd> passam ao vizinho.
+
 Os atalhos são ignorados enquanto você digita em um campo ou usa uma lista de seleção, e os atalhos do navegador (com <kbd>Ctrl</kbd>, <kbd>Alt</kbd> ou <kbd>Cmd</kbd>) continuam funcionando.
 
 | Mouse ou toque | Ação |

@@ -2,6 +2,12 @@
 
 export const $ = (id) => document.getElementById(id);
 
+/** Highlights a toggle or choice button, and tells screen readers too. */
+export function setActive(button, active) {
+  button.classList.toggle("active", active);
+  button.setAttribute("aria-pressed", String(active));
+}
+
 export function escapeHtml(str) {
   return String(str ?? "")
     .replace(/&/g, "&amp;")

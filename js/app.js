@@ -10,7 +10,7 @@ import { WavRecorder } from "./wav.js";
 import { MemoryStore } from "./memories.js";
 import { ScannerController, parseStrictDecimal } from "./scanner.js";
 import { loadSettings, saveSettings } from "./settings.js";
-import { $, formatBw } from "./dom.js";
+import { $, formatBw, setActive } from "./dom.js";
 import { state } from "./state.js";
 import { ADSB_FREQ_HZ, isAdsbFrequency, planTuning } from "./tuning.js";
 import { Reconnector } from "./reconnect.js";
@@ -528,6 +528,10 @@ function buildVfoDigits() {
     span.className = "vfo-digit";
     span.dataset.step = String(step);
     span.textContent = "0";
+    const unit = step >= 1e6 ? `${step / 1e6} MHz` : step >= 1e3 ? `${step / 1e3} kHz` : `${step} Hz`;
+    span.setAttribute("role", "spinbutton");
+    span.setAttribute("aria-label", `Frequência, passo de ${unit}`);
+    span.tabIndex = step === 1_000 ? 0 : -1; // one Tab stop: the arrows go to the other digits
     span.title = `Clique cima (+)/baixo (-) ou role: ±${step.toLocaleString("pt-BR")} Hz`;
 
     span.addEventListener("click", (e) => {
@@ -546,6 +550,22 @@ function buildVfoDigits() {
       { passive: false }
     );
 
+    span.addEventListener("keydown", (e) => {
+      const digits = [...vfoDigitsEl.querySelectorAll(".vfo-digit")];
+      const next = digits[digits.indexOf(span) + { ArrowLeft: -1, ArrowRight: 1 }[e.key]];
+      if (e.key === "ArrowUp" || e.key === "ArrowDown") {
+        tuneToFrequency(getTunedFreqHz() + (e.key === "ArrowUp" ? step : -step));
+      } else if (next) {
+        span.tabIndex = -1;
+        next.tabIndex = 0;
+        next.focus();
+      } else if (e.key !== "ArrowLeft" && e.key !== "ArrowRight") {
+        return;
+      }
+      e.preventDefault();
+      e.stopPropagation(); // not the shortcuts of the page
+    });
+
     vfoDigitsEl.appendChild(span);
   });
 }
@@ -560,6 +580,8 @@ function renderVfo() {
     if (ch !== "0" || i >= 3) leading = false;
     digitEls[i].textContent = ch;
     digitEls[i].classList.toggle("dim", leading);
+    digitEls[i].setAttribute("aria-valuenow", String(freq));
+    digitEls[i].setAttribute("aria-valuetext", `${(freq / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 6 })} MHz`);
   }
 }
 
@@ -658,7 +680,7 @@ function setMode(mode) {
   }
   state.mode = mode;
   state.bandwidthHz = MODE_CONFIG[mode].defaultBw;
-  modeButtons.forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
+  modeButtons.forEach((b) => setActive(b, b.dataset.mode === mode));
   syncBwUi();
   syncDspConfig();
 }
@@ -1029,6 +1051,14 @@ function toggleSidebar(forceOpen = null) {
     btnToggleSidebar.setAttribute("aria-expanded", collapsed ? "false" : "true");
     setTimeout(() => spectrumView.resize(), 180);
   }
+  syncSidebarFocus();
+}
+
+/** A closed panel must not be reached with Tab nor read aloud. */
+function syncSidebarFocus() {
+  const open = isMobileLayout() ? workspace.classList.contains("drawer-open") : !workspace.classList.contains("sidebar-collapsed");
+  if (!open && sidebar.contains(document.activeElement)) btnToggleSidebar.focus();
+  sidebar.inert = !open;
 }
 
 // Event Bindings
@@ -1054,6 +1084,10 @@ btnRecordTop.addEventListener("click", toggleRecording);
 btnRecordSide.addEventListener("click", toggleRecording);
 btnToggleSidebar.addEventListener("click", () => toggleSidebar());
 sidebarBackdrop.addEventListener("click", () => toggleSidebar(false));
+$("btnCloseSidebar").addEventListener("click", () => toggleSidebar(false));
+window.addEventListener("keydown", (e) => {
+  if (e.key === "Escape" && isMobileLayout() && workspace.classList.contains("drawer-open")) toggleSidebar(false);
+});
 
 // Direct MHz frequency input
 btnDirectFreq.addEventListener("click", () => {
@@ -1328,7 +1362,10 @@ window.addEventListener("keydown", (e) => {
   }
 });
 
-window.addEventListener("resize", () => spectrumView.resize());
+window.addEventListener("resize", () => {
+  spectrumView.resize();
+  syncSidebarFocus();
+});
 window.addEventListener("pagehide", () => settingsTimer !== null && persistSettings());
 window.addEventListener("pagehide", () => {
   if (state.device) state.device.close();
@@ -1512,6 +1549,7 @@ if (!("usb" in navigator)) {
 
 buildVfoDigits();
 renderVfo();
+syncSidebarFocus();
 syncBwUi();
 populateSampleRates("demo");
 initDsp();

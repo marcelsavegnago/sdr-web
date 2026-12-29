@@ -88,7 +88,7 @@ html, body {
 
 .rx-badge {
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 999px;
@@ -195,7 +195,7 @@ html, body {
 }
 
 .vfo-sep {
-  color: #475569;
+  color: var(--muted);
   padding: 0 1px;
   font-weight: 600;
 }
@@ -441,7 +441,7 @@ html, body {
   height: 100%;
   padding: 0 4px;
   font-family: var(--mono);
-  font-size: 9px;
+  font-size: 10px;
   font-weight: 700;
   color: rgba(241, 245, 249, 0.88);
   text-shadow: 0 1px 2px rgba(0, 0, 0, 0.9);
@@ -454,7 +454,7 @@ html, body {
 .telemetry-metrics {
   display: flex;
   align-items: center;
-  gap: 14px;
+  gap: 10px;
   flex-wrap: wrap;
 }
 
@@ -465,7 +465,7 @@ html, body {
 }
 
 .t-lbl {
-  font-size: 9px;
+  font-size: 11px;
   letter-spacing: 0.06em;
   color: var(--muted);
   font-family: var(--mono);
@@ -540,9 +540,13 @@ html, body {
   overflow: hidden;
 }
 
+.sidebar-close {
+  display: none;
+}
+
 .sidebar-tabs {
   display: grid;
-  grid-template-columns: repeat(4, auto);
+  grid-template-columns: repeat(4, minmax(max-content, 1fr));
   background: var(--bg-2);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
@@ -569,7 +573,7 @@ html, body {
 .tab-count {
   display: inline-block;
   font-family: var(--mono);
-  font-size: 10px;
+  font-size: 11px;
   padding: 1px 5px;
   border-radius: 999px;
   background: var(--bg-3);
@@ -620,8 +624,8 @@ html, body {
 
 .ctrl-hint {
   font-family: var(--mono);
-  font-size: 10px;
-  color: #64748b;
+  font-size: 11px;
+  color: var(--muted);
 }
 
 .sub-ctrl {
@@ -807,6 +811,20 @@ select {
     box-shadow: -8px 0 28px rgba(0, 0, 0, 0.55);
   }
 
+  .sidebar-close {
+    display: block;
+    align-self: stretch;
+    min-height: 40px;
+    padding: 0 14px;
+    background: var(--bg-2);
+    border: none;
+    border-bottom: 1px solid var(--border);
+    color: var(--muted);
+    font-size: 12px;
+    text-align: right;
+    cursor: pointer;
+  }
+
   .workspace.drawer-open .sidebar {
     transform: translateX(0);
     width: min(320px, 88vw);
@@ -835,7 +853,7 @@ select {
 
   .status-pill {
     max-width: 165px;
-    font-size: 10px;
+    font-size: 11px;
   }
 
   .vfo-cluster {
@@ -1001,7 +1019,15 @@ select {
 .mem-main {
   flex: 1;
   min-width: 0;
+  padding: 0;
+  background: none;
+  border: none;
+  color: inherit;
+  text-align: left;
   cursor: pointer;
+}
+.mem-main > span {
+  display: block;
 }
 
 .mem-name {
@@ -1028,7 +1054,7 @@ select {
 
 .mem-scan-btn {
   padding: 3px 6px;
-  font-size: 10px;
+  font-size: 11px;
   border-radius: 5px;
   border: 1px solid var(--border);
   background: transparent;
@@ -1049,7 +1075,7 @@ select {
 }
 
 .scan-badge {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   padding: 2px 7px;
   border-radius: 999px;
@@ -1126,7 +1152,7 @@ select {
 }
 
 .skip-chip {
-  font-size: 10px;
+  font-size: 11px;
   padding: 2px 6px;
   border-radius: 999px;
   background: rgba(244, 63, 94, 0.16);
@@ -1170,7 +1196,7 @@ button.hit-item:focus-visible {
 
 .hit-sub,
 .aprs-path {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -1201,7 +1227,7 @@ button.hit-item:focus-visible {
 }
 
 .dec-badge {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   padding: 2px 6px;
   border-radius: 999px;
@@ -1252,25 +1278,6 @@ button.hit-item:focus-visible {
   font-size: 12px;
   white-space: pre-wrap;
   word-break: break-word;
-}
-
-.help-details {
-  margin-top: 8px;
-  border: 1px solid var(--border);
-  border-radius: 8px;
-  padding: 6px 8px;
-  background: var(--bg-2);
-}
-
-.help-details summary {
-  cursor: pointer;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--accent);
-}
-
-.help-details-body {
-  margin-top: 8px;
 }
 
 .ppm-row {
@@ -1493,7 +1500,7 @@ button.hit-item:focus-visible {
 }
 
 .leaflet-plane-lbl {
-  font-size: 10px;
+  font-size: 11px;
   font-weight: 700;
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
   color: #e2e8f0;
@@ -1527,7 +1534,7 @@ button.hit-item:focus-visible {
   color: var(--muted);
   text-align: left;
   padding: 5px 6px;
-  font-size: 10px;
+  font-size: 11px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -1551,7 +1558,7 @@ button.hit-item:focus-visible {
 
 .sub-icao {
   display: block;
-  font-size: 9px;
+  font-size: 11px;
   color: var(--muted);
 }
 
@@ -1609,7 +1616,7 @@ button.hit-item:focus-visible {
 }
 
 .acars-sub {
-  font-size: 10px;
+  font-size: 11px;
   color: var(--muted);
   font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -1750,7 +1757,7 @@ button.hit-item:focus-visible {
 }
 
 .ism-note {
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
   margin: 0 0 6px;
   line-height: 1.35;
@@ -1797,7 +1804,7 @@ button.hit-item:focus-visible {
 
 .ism-sensor-grid span {
   display: block;
-  font-size: 9.5px;
+  font-size: 11px;
   color: var(--muted);
 }
 
@@ -1811,7 +1818,7 @@ button.hit-item:focus-visible {
 
 .ism-other {
   margin-top: 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
 }
 
@@ -1835,7 +1842,7 @@ button.hit-item:focus-visible {
   display: flex;
   flex-direction: column;
   gap: 3px;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
   min-width: 0;
 }
@@ -1888,7 +1895,7 @@ button.hit-item:focus-visible {
   flex-wrap: wrap;
   gap: 6px;
   margin-top: 6px;
-  font-size: 10.5px;
+  font-size: 11px;
   color: var(--muted);
 }
 
@@ -2017,5 +2024,42 @@ button.hit-item:focus-visible {
 
   .stage-content[data-view="split"] .radar-table-wrap {
     max-height: 60px;
+  }
+}
+
+.help-details {
+  margin-top: 8px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  padding: 6px 8px;
+  background: var(--bg-2);
+}
+
+.help-details summary {
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--accent);
+}
+
+.help-details-body {
+  margin-top: 8px;
+}
+
+/* Unavailable buttons must look unavailable */
+button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+
+/* Fingers need larger targets than a mouse */
+@media (pointer: coarse) {
+  .zoom-controls .btn {
+    min-width: 40px;
+    min-height: 36px;
+  }
+  .vfo-digit {
+    width: 21px;
+    height: 40px;
   }
 }

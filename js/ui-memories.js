@@ -83,14 +83,14 @@ export function createMemoriesPanel({
       const item = document.createElement("div");
       item.className = "mem-item";
       item.innerHTML = `
-        <div class="mem-main" title="Clique para sintonizar">
-          <div class="mem-name">${escapeHtml(m.name)}</div>
-          <div class="mem-meta">${(m.freqHz / 1e6).toFixed(3)} MHz · ${escapeHtml(m.mode)} · ${escapeHtml(m.group)}</div>
-        </div>
+        <button type="button" class="mem-main" title="Sintonizar">
+          <span class="mem-name">${escapeHtml(m.name)}</span>
+          <span class="mem-meta">${(m.freqHz / 1e6).toFixed(3)} MHz · ${escapeHtml(m.mode)} · ${escapeHtml(m.group)}</span>
+        </button>
         <div class="mem-actions">
-          <button type="button" class="mem-scan-btn ${m.scan ? "active" : ""}" data-act="scan" title="Ativar/desativar no Scanner">SCAN</button>
-          <button type="button" class="btn btn-ghost btn-xs" data-act="edit" title="Editar">✎</button>
-          <button type="button" class="btn btn-ghost btn-xs" data-act="del" title="Excluir">×</button>
+          <button type="button" class="mem-scan-btn ${m.scan ? "active" : ""}" data-act="scan" aria-pressed="${Boolean(m.scan)}" title="Incluir no Scanner">SCAN</button>
+          <button type="button" class="btn btn-ghost btn-xs" data-act="edit" title="Editar" aria-label="Editar ${escapeHtml(m.name)}">✎</button>
+          <button type="button" class="btn btn-ghost btn-xs" data-act="del" title="Excluir" aria-label="Excluir ${escapeHtml(m.name)}">×</button>
         </div>
       `;
       item.querySelector(".mem-main").addEventListener("click", () => tuneToMemory(m));

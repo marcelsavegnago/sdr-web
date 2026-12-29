@@ -178,6 +178,8 @@ Después, desconecta y vuelve a conectar el dispositivo. La mayoría de las dist
 | <kbd>R</kbd> | Iniciar / detener la grabación WAV |
 | <kbd>Espacio</kbd> | Pausar / reanudar el audio |
 
+Con el foco en un dígito de la frecuencia (llegue con <kbd>Tab</kbd>), <kbd>↑</kbd> / <kbd>↓</kbd> cambian el dígito y <kbd>←</kbd> / <kbd>→</kbd> pasan al vecino.
+
 Los atajos se ignoran mientras escribes en un campo o usas una lista desplegable, y los atajos del navegador (con <kbd>Ctrl</kbd>, <kbd>Alt</kbd> o <kbd>Cmd</kbd>) siguen funcionando.
 
 | Ratón o pantalla táctil | Acción |
