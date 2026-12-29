@@ -192,3 +192,161 @@ test("Unplugging the radio leaves the connected state and allows a new connectio
   await page.click("#btnDemo");
   await waitText("statusText", /Demo/);
 });
+
+// Dispatch a key with modifiers in the page: the browser's own shortcut must stay free.
+const pressSynthetic = (init) =>
+  page.evaluate((o) => {
+    const e = new KeyboardEvent("keydown", { ...o, bubbles: true, cancelable: true });
+    document.body.dispatchEvent(e);
+    return e.defaultPrevented;
+  }, init);
+
+const canvasMatchesBox = (id) =>
+  page.waitForFunction((i) => {
+    const c = document.getElementById(i);
+    const r = c.getBoundingClientRect();
+    return r.height > 40 && Math.abs(c.height - r.height) <= 1 && Math.abs(c.width - r.width) <= 1;
+  }, id);
+
+test("Browser shortcuts are not captured", async () => {
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  for (const init of [
+    { key: "r", ctrlKey: true },
+    { key: "r", metaKey: true },
+    { key: "2", ctrlKey: true },
+    { key: "-", ctrlKey: true },
+    { key: "ArrowLeft", altKey: true },
+  ]) {
+    assert.equal(await pressSynthetic(init), false, JSON.stringify(init));
+  }
+  assert.equal(await page.getAttribute("#btnRecordTop", "aria-pressed"), "false");
+  assert.equal(await page.evaluate(() => window.__sdrApp.state.mode), "WFM");
+});
+
+test("Space presses a button reached with Tab, otherwise pauses the audio visibly", async () => {
+  await page.click('.tab-btn[data-tab="memories"]');
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Space");
+  assert.equal(await page.locator("#tab-scanner").isVisible(), true);
+  assert.equal(await page.locator("#pausedBanner").isVisible(), false);
+  // Clicked with the mouse: the shortcut wins and the button is not pressed again
+  await page.click("#btnZoomIn");
+  const zoom = await text("zoomLabel");
+  await page.keyboard.press("Space");
+  assert.equal(await page.locator("#pausedBanner").isVisible(), true);
+  assert.equal(await text("zoomLabel"), zoom);
+  await page.click("#btnResumeAudio");
+  assert.equal(await page.locator("#pausedBanner").isVisible(), false);
+  assert.equal(await page.evaluate(() => window.__sdrApp.state.audioPaused), false);
+});
+
+test("Changing the mode keeps the decoder and scanner selection highlighted", async () => {
+  await page.click('.mode-btn[data-mode="NFM"]');
+  assert.deepEqual(
+    await page.locator(".mode-btn.active").evaluateAll((els) => els.map((e) => e.textContent)),
+    ["NFM", "Memórias", "Auto"]
+  );
+});
+
+test("Stopping clears the meters and recording needs a radio", async () => {
+  await page.click("#btnDemo");
+  await waitText("rdsTopPs", /SDR WEB/);
+  await page.click("#btnDisconnect");
+  await page.waitForTimeout(300); // blocks still in the worker must not bring the values back
+  assert.equal(await text("metricSquelch"), "FECHADO");
+  assert.equal(await text("smeterLabel"), "S1");
+  assert.equal(await page.locator("#rdsTopBadge").isVisible(), false);
+  assert.equal(await page.evaluate(() => window.__sdrApp.spectrumView._binsDb), null);
+  await page.click("#btnRecordTop");
+  await waitText("errorText", /Nada para gravar/);
+  assert.equal(await page.getAttribute("#btnRecordTop", "aria-pressed"), "false");
+});
+
+test("An invalid frequency is explained and Escape closes the field", async () => {
+  for (const value of ["abc", "0.5", "7000", "99.5.1"]) {
+    await page.click("#btnDirectFreq");
+    await page.fill("#freqInput", value);
+    await page.press("#freqInput", "Enter");
+    await waitText("errorText", /Frequência inválida/);
+    assert.equal(await page.locator("#freqInput").isVisible(), true);
+    await page.press("#freqInput", "Escape");
+    assert.equal(await page.locator("#freqInput").isVisible(), false);
+    assert.equal(await page.locator("#errorBanner").isVisible(), false);
+  }
+  await page.click("#btnDirectFreq");
+  await page.fill("#freqInput", "146,520");
+  await page.press("#freqInput", "Enter");
+  assert.equal(await page.evaluate(() => window.__sdrApp.state.centerFreqHz), 146_520_000);
+});
+
+test("A deleted memory can be restored to its place", async () => {
+  await openTab("memories");
+  const names = () => page.locator("#memList .mem-name").allTextContents();
+  const original = await names();
+  await page.locator('#memList [data-act="del"]').nth(2).click();
+  assert.equal((await names()).length, original.length - 1);
+  await page.click('#memFeedback button:has-text("Desfazer")');
+  assert.deepEqual(await names(), original);
+});
+
+test("Settings and the last channel survive a reload", async () => {
+  await page.locator("#volumeSlider").fill("30");
+  await page.locator("#squelchSlider").fill("-50");
+  await openTab("visual");
+  await page.selectOption("#paletteSelect", "magma");
+  await openTab("radio");
+  await page.click('.preset-btn[data-freq="146520000"]');
+  await page.reload();
+  const read = () =>
+    page.evaluate(() => {
+      const { state } = window.__sdrApp;
+      const v = (id) => document.getElementById(id).value;
+      return [state.centerFreqHz, state.mode, v("volumeSlider"), state.squelchDb, v("squelchSlider"), v("paletteSelect")];
+    });
+  assert.deepEqual(await read(), [146_520_000, "NFM", "30", -50, "-50", "magma"]);
+});
+
+test("Phone: canvases follow their panels, and everything fits in both orientations", async () => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.click("#btnDemo");
+  await waitText("rdsTopPs", /SDR WEB/);
+  await canvasMatchesBox("spectrumCanvas");
+  await canvasMatchesBox("waterfallCanvas");
+  assert.equal(await page.locator("#btnHackrf").isVisible(), false);
+  await page.click("#btnQuickAdsb");
+  await waitText("adsbTopCount", /3/);
+  await canvasMatchesBox("radarCanvas");
+  for (const [width, height] of [[844, 390], [667, 375], [390, 844], [360, 640]]) {
+    await page.setViewportSize({ width, height });
+    await page.click('[data-view-mode="split"]');
+    await canvasMatchesBox("radarCanvas");
+    const bottom = await page.locator(".radar-table-wrap").evaluate((el) => el.getBoundingClientRect().bottom);
+    assert.ok(bottom <= height + 1, `${width}x${height}: table ends at ${bottom}`);
+  }
+});
+
+test("Touch: a pinch zooms without retuning and a tap still tunes", async () => {
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 2 });
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  const touch = (type, points) =>
+    cdp.send("Input.dispatchTouchEvent", { type, touchPoints: points.map(([x, y], id) => ({ x, y, id })) });
+  const read = () => page.evaluate(() => [window.__sdrApp.state.offsetHz, window.__sdrApp.spectrumView.zoom]);
+
+  await touch("touchStart", [[500, 600]]);
+  await touch("touchMove", [[515, 600]]); // the first finger slips before the second lands
+  await touch("touchStart", [[515, 600], [615, 600]]);
+  for (let i = 1; i <= 5; i++) await touch("touchMove", [[515 - i * 10, 600], [615 + i * 10, 600]]);
+  await touch("touchEnd", [[465, 600]]);
+  await touch("touchMove", [[300, 600]]); // the finger left behind must not tune
+  await touch("touchEnd", []);
+  const [offset, zoom] = await read();
+  assert.equal(offset, 0);
+  assert.ok(Math.abs(zoom - 2) < 0.1, `zoom ${zoom}`);
+
+  await touch("touchStart", [[300, 600]]);
+  await touch("touchEnd", []);
+  assert.notEqual((await read())[0], 0);
+});

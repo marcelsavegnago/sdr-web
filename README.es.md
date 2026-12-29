@@ -70,7 +70,7 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 
 ### Memorias y escáner inteligente
 
-- **Banco de memorias:** incluye frecuencias predefinidas de aviación, FM comercial, APRS, radioaficionados y satélites. Guarda, edita, busca y filtra canales por grupo; sobre el espectro aparecen marcadores en los que puedes hacer clic. Las memorias se guardan en `localStorage` y las nuevas frecuencias predefinidas se añaden automáticamente.
+- **Banco de memorias:** incluye frecuencias predefinidas de aviación, FM comercial, APRS, radioaficionados y satélites. Guarda, edita, busca y filtra canales por grupo; sobre el espectro aparecen marcadores en los que puedes hacer clic. Las memorias se guardan en `localStorage` y las nuevas frecuencias predefinidas se añaden automáticamente. El volumen, el silenciador, los ajustes visuales y el último canal también se recuerdan entre visitas.
 - **Importación y exportación:** intercambia memorias en JSON o CSV (RFC 4180), con detección de duplicados.
 - **Escaneo de memorias y de rangos:** recorre los canales guardados (opcionalmente solo los de un grupo) o barre un rango de frecuencias en pasos de 12,5, 25, 50 o 100 kHz, con tiempos de comprobación y de espera configurables.
 - **Eliminación del efecto del pico DC:** el escáner sintoniza automáticamente el hardware **+200 kHz** por encima del canal objetivo y desplaza la señal digitalmente de vuelta, dejando el pico DC central del HackRF fuera del canal escaneado.
@@ -115,7 +115,7 @@ Usa SDR Web de acuerdo con las leyes de radiocomunicaciones y privacidad de tu p
 2. Conecta tu SDR y haz clic en **HackRF** o **RTL-SDR**; después, selecciona el dispositivo en la ventana USB del navegador. Para probar la aplicación sin dispositivo, haz clic en **Demo**.
 3. Elige un canal en **Memórias**, haz clic en el espectro o usa el botón **MHz** para introducir una frecuencia. Para aeronaves, haz clic en **✈ Radar ADS-B**.
 4. Ajusta la ganancia en la pestaña **Rádio** y consulta los datos decodificados en **Decodif.** (Decodificadores).
-5. Haz clic en **Parar** para detener la recepción o salir del Modo Demo. Conectar un dispositivo físico también finaliza automáticamente el Modo Demo.
+5. Haz clic en **Parar** para detener la recepción o salir del Modo Demo. Conectar un dispositivo físico también finaliza automáticamente el Modo Demo. En móviles y tabletas, los botones de conexión se ocultan durante la recepción: toca **Parar** antes de cambiar de radio.
 
 Puedes instalar SDR Web como aplicación desde la barra de direcciones o el menú del navegador.
 
@@ -169,14 +169,14 @@ Después, desconecta y vuelve a conectar el dispositivo. La mayoría de las dist
 | <kbd>R</kbd> | Iniciar / detener la grabación WAV |
 | <kbd>Espacio</kbd> | Pausar / reanudar el audio |
 
-Los atajos se ignoran mientras escribes en un campo o usas una lista desplegable.
+Los atajos se ignoran mientras escribes en un campo o usas una lista desplegable, y los atajos del navegador (con <kbd>Ctrl</kbd>, <kbd>Alt</kbd> o <kbd>Cmd</kbd>) siguen funcionando.
 
 | Ratón o pantalla táctil | Acción |
 | --- | --- |
 | Hacer clic o arrastrar en el espectro o en la cascada | Sintonizar esa frecuencia |
 | Arrastrar los bordes del filtro | Cambiar el ancho de banda del canal |
 | Arrastrar verticalmente la línea amarilla | Ajustar el silenciador |
-| Rueda del ratón | Zoom entre 1× y 16× |
+| Rueda del ratón o pellizco con dos dedos | Zoom entre 1× y 16× |
 | <kbd>Shift</kbd> + arrastrar, o arrastrar la regla de frecuencia | Desplazar el espectro |
 | Hacer clic en la mitad superior o inferior de un dígito del VFO, o girar la rueda sobre él | Aumentar o reducir ese dígito |
 
@@ -227,6 +227,7 @@ sdr-web/
 | [`js/acars.js`](js/acars.js) | Demodulador ACARS MSK e intérprete de mensajes |
 | [`js/map.js`](js/map.js) | Radar vectorial sin conexión y mapa oscuro con Leaflet |
 | [`js/radar-ref.js`](js/radar-ref.js) | Posición de referencia del radar |
+| [`js/settings.js`](js/settings.js) | Ajustes y último canal, guardados en el navegador |
 | [`js/recordings.js`](js/recordings.js) | Grabaciones de la sesión y límite de memoria |
 | [`js/ism433.js`](js/ism433.js) | Decodificador de sensores meteorológicos Nexus/Rubicson y Prologue |
 | [`js/ctcss.js`](js/ctcss.js) | Detector de señalización subaudible CTCSS y DCS |

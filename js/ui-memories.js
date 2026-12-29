@@ -31,12 +31,20 @@ export function createMemoriesPanel({
 
   const scanGroupSelect = $("scanGroupSelect");
 
-  function showMemFeedback(msg, isError = false) {
+  function showMemFeedback(msg, isError = false, onUndo = null) {
     memFeedback.textContent = msg;
     memFeedback.style.color = isError ? "#fb7185" : "#34d399";
+    if (onUndo) {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "btn btn-ghost btn-xs";
+      btn.textContent = "Desfazer";
+      btn.addEventListener("click", onUndo);
+      memFeedback.append(" ", btn);
+    }
     memFeedback.classList.remove("hidden");
     clearTimeout(showMemFeedback._t);
-    showMemFeedback._t = setTimeout(() => memFeedback.classList.add("hidden"), 4500);
+    showMemFeedback._t = setTimeout(() => memFeedback.classList.add("hidden"), onUndo ? 10_000 : 4500);
   }
 
   function refreshGroupSelects() {
@@ -91,7 +99,13 @@ export function createMemoriesPanel({
       });
       item.querySelector('[data-act="edit"]').addEventListener("click", () => openMemoryForm(m));
       item.querySelector('[data-act="del"]').addEventListener("click", () => {
-        memoryStore.remove(m.id);
+        const index = memoryStore.indexOf(m.id);
+        const removed = memoryStore.getById(m.id);
+        if (!memoryStore.remove(m.id)) return;
+        showMemFeedback(`“${m.name}” excluída.`, false, () => {
+          memoryStore.restore(removed, index);
+          showMemFeedback(`“${m.name}” restaurada.`);
+        });
       });
       memList.appendChild(item);
     }
