@@ -444,6 +444,7 @@ export class FirDecimator {
 }
 
 const NOISE_SEGMENTS = 32;
+const NOISE_FFT_SIZE = 256; // this runs on every block: a larger one costs more than the demodulation
 
 /**
  * Noise power per Hz, for the automatic squelch. It covers the whole block, because
@@ -451,8 +452,8 @@ const NOISE_SEGMENTS = 32;
  */
 class NoiseMeter {
   constructor() {
-    this._fft = new FFT(1024);
-    this._power = new Float32Array(1024);
+    this._fft = new FFT(NOISE_FFT_SIZE);
+    this._power = new Float32Array(NOISE_FFT_SIZE);
     this._windowEnergy = this._fft._window.reduce((sum, w) => sum + w * w, 0);
   }
 
