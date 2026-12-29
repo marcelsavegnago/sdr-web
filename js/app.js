@@ -16,6 +16,7 @@ import { ADSB_FREQ_HZ, isAdsbFrequency, planTuning } from "./tuning.js";
 import { Reconnector } from "./reconnect.js";
 import { createDecodersPanel } from "./ui-decoders.js";
 import { createDiagnosticsPanel } from "./ui-diagnostics.js";
+import { createEventsPanel } from "./ui-events.js";
 import { createImagesPanel } from "./ui-images.js";
 import { createIqPanel } from "./ui-iq.js";
 import { createMemoriesPanel } from "./ui-memories.js";
@@ -79,6 +80,14 @@ let fallbackEngine = null;
 const audioPlayer = new AudioPlayer(AUDIO_RATE);
 const recorder = new WavRecorder(AUDIO_RATE, (rec) => {
   recordings.library.add(rec);
+  events.add({
+    type: "recording",
+    at: rec.timestamp.getTime(),
+    freqHz: rec.freqHz,
+    mode: rec.mode,
+    text: rec.filename,
+    detail: `${rec.durationSec.toFixed(1).replace(".", ",")} s`,
+  });
   updateRecordButtons();
 });
 
@@ -431,7 +440,9 @@ function handleDspResult(res) {
   setStereoStatus(metrics.stereo ? "Estéreo" : "Mono");
   ppm.onMetrics(metrics, (audio?.length || 0) / AUDIO_RATE);
   signals.updateSubtoneUi(metrics.subtone || null);
+  if (metrics.subtone && state.mode === "NFM") events.subtone(metrics.subtone);
   if (decoded) {
+    events.decoded(decoded);
     decoders.handleDecodedOutput(decoded);
   }
   // Last: it may hop to another channel, and this block belongs to the current one
@@ -689,6 +700,7 @@ function hideError() {
 async function handleDeviceLost(dev, detail) {
   if (state.device !== dev) return;
   const name = recordingSource();
+  events.add({ type: "radio", text: "Rádio desconectado", detail });
   const lost = { type: state.deviceType, device: dev.device, name, scanning: scanner.running, antennaPower: dev.antennaPower };
   await disconnectCurrent();
   if (state.device || isConnecting) return; // the user already connected something else
@@ -715,6 +727,7 @@ const reconnector = new Reconnector({
       state.sampleRate = sampleRate; // the next attempt still wants the user's rate
       return false;
     }
+    events.add({ type: "radio", text: "Rádio reconectado" });
     if (lost.scanning) scanner.start(memoryStore.getAll());
     if (lost.antennaPower) {
       showError(`${lost.name} reconectado. A alimentação de antena voltou desligada: ligue de novo se precisar.`);
@@ -914,6 +927,7 @@ async function connectDeviceInner(type, { replay, usbDevice, sampleRate }) {
     updateStatusPill();
     ppm.sync();
     monitorPanel.begin(dev, recordingSource());
+    if (!usbDevice) events.add({ type: "radio", text: "Recepção iniciada" });
 
     await dev.startRx(
       (samples, sr, clip) => handleIqBlock(samples, sr, clip),
@@ -1008,6 +1022,7 @@ btnDemo.addEventListener("click", () => connectDevice("demo"));
 btnDisconnect.addEventListener("click", () => {
   reconnector.cancel();
   hideError();
+  if (state.device) events.add({ type: "radio", text: "Recepção encerrada" });
   return disconnectCurrent();
 });
 btnCloseError.addEventListener("click", hideError);
@@ -1329,6 +1344,20 @@ const resetDecoders = (which) => decoders.resetDecoders(which);
 const updateDecoderBadgeCount = () => decoders.updateDecoderBadgeCount();
 
 const recordings = createRecordingsPanel();
+const events = createEventsPanel({
+  // What the Demo and a played back capture produce is not something this station received now
+  context: () => ({
+    freqHz: getTunedFreqHz(),
+    mode: state.mode,
+    source: recordingSource(),
+    keep: state.deviceType === "hackrf" || state.deviceType === "rtlsdr",
+  }),
+  tuneTo: async (freqHz, mode) => {
+    if (scanner.running) scanner.stop();
+    if (MODE_CONFIG[mode]) setMode(mode);
+    await tuneToFrequency(freqHz, false);
+  },
+});
 const noise = createNoisePanel({ onChange: syncDspConfig });
 const ppm = createPpmPanel({ getTunedFreqHz, showError, save: scheduleSettingsSave });
 const iq = createIqPanel({
@@ -1359,6 +1388,15 @@ const { scanner, renderScannerUi, releaseRecording } = createScannerPanel({
   memoryStore,
   recorder,
   recordingSource,
+  onHit: (hit) =>
+    events.add({
+      type: "scanner",
+      at: hit.timestamp,
+      freqHz: hit.freqHz,
+      mode: hit.mode,
+      text: hit.name,
+      detail: `SNR ${hit.peakSnrDb.toFixed(0)} dB · ${(hit.durationMs / 1000).toFixed(1).replace(".", ",")} s`,
+    }),
   updateRecordButtons,
   setMode,
   syncBwUi,

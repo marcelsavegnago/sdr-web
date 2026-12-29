@@ -542,7 +542,7 @@ html, body {
 
 .sidebar-tabs {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(4, auto);
   background: var(--bg-2);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
@@ -950,6 +950,8 @@ select {
 .mem-form select,
 #tab-memories input[type="search"],
 #tab-memories select,
+#tab-log input[type="search"],
+#tab-log select,
 #tab-scanner input[type="text"],
 #tab-scanner select {
   width: 100%;
@@ -971,6 +973,14 @@ select {
   margin-top: 8px;
   max-height: 320px;
   overflow-y: auto;
+}
+
+#tab-log .hits-list {
+  max-height: none;
+}
+#tab-log .hit-top span,
+#tab-log .hit-sub {
+  overflow-wrap: anywhere;
 }
 
 .mem-item {

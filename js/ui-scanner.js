@@ -14,6 +14,7 @@ export function createScannerPanel({
   memoryStore,
   recorder,
   recordingSource,
+  onHit,
   updateRecordButtons,
   setMode,
   syncBwUi,
@@ -66,7 +67,10 @@ export function createScannerPanel({
       return p;
     },
     onStateChange: () => renderScannerUi(),
-    onHit: () => renderScannerUi(),
+    onHit: (hit) => {
+      onHit(hit);
+      renderScannerUi();
+    },
     onRecordStart: (ch) => {
       // Never take over (or later stop) a recording the user started manually.
       if (!recorder.recording) {
