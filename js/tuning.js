@@ -15,9 +15,14 @@ export function isAdsbFrequency(freqHz) {
 /**
  * Decide how to reach targetHz from the current tuning.
  * keepCenter is true when only the digital offset changes and the radio stays put.
+ * A capture has a fixed center: outOfBand is true when the target was not recorded.
  */
 export function planTuning({ targetHz, centerFreqHz, sampleRate, deviceType, keepOffset = false, fromScanner = false }) {
   const freqHz = Math.max(MIN_TUNE_HZ, Math.min(MAX_TUNE_HZ, Math.round(targetHz)));
+  if (deviceType === "replay") {
+    const offsetHz = freqHz - centerFreqHz;
+    return { freqHz, centerFreqHz, offsetHz, keepCenter: true, outOfBand: Math.abs(offsetHz) > sampleRate / 2 };
+  }
   const deviceMaxHz =
     deviceType === "rtlsdr" ? RTLSDR_MAX_FREQ_HZ : deviceType === "hackrf" ? HACKRF_MAX_FREQ_HZ : MAX_TUNE_HZ;
   const keepCenter = keepOffset && Math.abs(freqHz - centerFreqHz) <= sampleRate * 0.44;

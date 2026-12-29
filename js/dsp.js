@@ -579,6 +579,7 @@ export class SdrDemodulator {
 
       let powerSum = 0;
       let powerCount = 0;
+      let fmSum = 0;
 
       for (let i = 0; i < count; i++) {
         const lpI = chanI[i];
@@ -595,6 +596,7 @@ export class SdrDemodulator {
 
         // Scale FM deviation (~75 kHz full scale)
         const fmNorm = (dPhase * ifRate) / (twoPi * 75_000);
+        fmSum += fmNorm;
         if (mpxOut && mpxIdx < maxMpx) mpxOut[mpxIdx++] = fmNorm;
         if (this._subBuf && this._subIdx < this._subBuf.length) this._subBuf[this._subIdx++] = fmNorm;
         acc2 += fmNorm;
@@ -627,6 +629,8 @@ export class SdrDemodulator {
         squelchOpen: this._squelchOpen,
         mpx: mpxOut ? mpxOut.subarray(0, mpxIdx) : null,
         mpxRate: ifRate,
+        // Mean deviation of the block: how far the carrier is from the tuned frequency
+        carrierOffsetHz: count > 0 ? (fmSum / count) * 75_000 : 0,
         audioRate: ifRate / dec2,
       };
     }
@@ -1201,6 +1205,7 @@ export class DspEngine {
         squelchDb: this.demod.squelchDb,
         tuneSeq: this.tuneSeq || 0,
         clipPct: clipRatio * 100,
+        carrierOffsetHz: demodulated.carrierOffsetHz ?? null, // WFM only
         audioRate: effAudioRate,
         dspMs: t1 - t0,
         subtone,

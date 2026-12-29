@@ -4,6 +4,7 @@ import { RTLSDRDevice, R820T_GAINS_DB } from "./rtlsdr.js";
 import { DemoSDRDevice } from "./demo.js";
 import { DspEngine, MODES, MODE_CONFIG, clampBandwidth } from "./dsp.js";
 import { SpectrumView } from "./spectrum.js";
+import { RxMonitor } from "./diagnostics.js";
 import { AudioPlayer } from "./audio.js";
 import { WavRecorder } from "./wav.js";
 import { MemoryStore } from "./memories.js";
@@ -13,8 +14,11 @@ import { $, formatBw } from "./dom.js";
 import { state } from "./state.js";
 import { ADSB_FREQ_HZ, isAdsbFrequency, planTuning } from "./tuning.js";
 import { createDecodersPanel } from "./ui-decoders.js";
+import { createDiagnosticsPanel } from "./ui-diagnostics.js";
 import { createImagesPanel } from "./ui-images.js";
+import { createIqPanel } from "./ui-iq.js";
 import { createMemoriesPanel } from "./ui-memories.js";
+import { createPpmPanel } from "./ui-ppm.js";
 import { createRadarPanel } from "./ui-radar.js";
 import { createRecordingsPanel } from "./ui-recordings.js";
 import { createScannerPanel } from "./ui-scanner.js";
@@ -75,6 +79,8 @@ const recorder = new WavRecorder(AUDIO_RATE, (rec) => {
   recordings.library.add(rec);
   updateRecordButtons();
 });
+
+const monitor = new RxMonitor({ onLoss: (detail) => iq.recorder.noteLoss(detail) });
 
 // DOM references
 const shell = document.querySelector(".console-shell");
@@ -282,7 +288,8 @@ let settingsTimer = null;
 
 function scheduleSettingsSave() {
   // Keep the user's own channel, not the ones the scanner is hopping through.
-  if (scanner.running) return;
+  // A capture's frequency is not the user's choice either.
+  if (scanner.running || state.deviceType === "replay") return;
   clearTimeout(settingsTimer);
   settingsTimer = setTimeout(persistSettings, 300);
 }
@@ -290,6 +297,7 @@ function scheduleSettingsSave() {
 function persistSettings() {
   clearTimeout(settingsTimer);
   settingsTimer = null;
+  if (state.deviceType === "replay") return;
   saveSettings(globalThis.localStorage, {
     freqHz: getTunedFreqHz(),
     mode: state.mode,
@@ -302,10 +310,13 @@ function persistSettings() {
     averaging: state.averaging,
     minDb: state.minDb,
     maxDb: state.maxDb,
+    ppmHackrf: ppm.get("hackrf"),
+    ppmRtlsdr: ppm.get("rtlsdr"),
   });
 }
 
 function applySavedSettings(s) {
+  ppm.load(s);
   if (s.mode) setMode(s.mode);
   if (s.bandwidthHz) state.bandwidthHz = s.bandwidthHz;
   for (const key of ["squelchDb", "agcMode", "palette", "fftSize", "averaging", "minDb", "maxDb"]) {
@@ -332,23 +343,39 @@ function applySavedSettings(s) {
   if (s.freqHz) tuneToFrequency(s.freqHz);
 }
 
-function handleIqBlock(iq, sampleRate, clipRatio) {
+/** Returns false when the block could not be taken because the DSP is behind. */
+function handleIqBlock(samples, sampleRate, clipRatio) {
   if (sampleRate && sampleRate !== state.sampleRate) {
     state.sampleRate = sampleRate;
     spectrumView.setState({ sampleRate });
   }
+  const pairs = samples.length >>> 1;
+  const busy = Boolean(dspWorker) && state.workerInFlight >= MAX_WORKER_IN_FLIGHT;
+  if (busy && state.deviceType === "replay") return false; // a file can wait
+  if (monitor.sampleRate !== state.sampleRate) monitor.restartClock(state.sampleRate);
+  monitor.addBlock(pairs);
+  // Record before anything is discarded: a slow DSP must not damage the capture.
+  if (iq.recorder.recording) {
+    if (iq.recorder.info.sampleRate !== state.sampleRate) iq.stop("A gravação parou porque a taxa de amostragem mudou.");
+    else iq.recorder.push(samples);
+  }
+  if (busy) {
+    monitor.dropped(pairs);
+    return false;
+  }
+  monitor.accepted();
   if (dspWorker) {
-    if (state.workerInFlight >= MAX_WORKER_IN_FLIGHT) return; // drop frame only if worker queue is backed up
     state.workerInFlight++;
     dspWorker.postMessage(
-      { type: "iq", iq, sampleRate: state.sampleRate, clipRatio },
-      [iq.buffer]
+      { type: "iq", iq: samples, sampleRate: state.sampleRate, clipRatio },
+      [samples.buffer]
     );
   } else if (fallbackEngine) {
-    const res = fallbackEngine.processBlock(iq, state.sampleRate, clipRatio);
+    const res = fallbackEngine.processBlock(samples, state.sampleRate, clipRatio);
     res.tuneSeq = res.metrics.tuneSeq;
     handleDspResult(res);
   }
+  return true;
 }
 
 function handleDspResult(res) {
@@ -381,6 +408,8 @@ function handleDspResult(res) {
   metricSquelch.dataset.open = metrics.squelchOpen ? "true" : "false";
   metricClip.textContent = `${metrics.clipPct.toFixed(1)}%`;
   state.lastMetrics = metrics;
+  // Every block of a radio has the same length, audio included
+  ppm.onMetrics(metrics, (audio?.length || 0) / AUDIO_RATE);
   if (scanner.running) {
     scanner.tick(metrics);
   }
@@ -418,12 +447,14 @@ function updateStatusPill() {
   }
   const msps = (state.sampleRate / 1e6).toFixed(state.sampleRate % 1e6 === 0 ? 0 : 2);
   const dspStr = state.dspMs > 0 ? ` · ${state.dspMs.toFixed(1)} ms DSP` : "";
-  statusPill.dataset.state = state.deviceType === "demo" ? "demo" : "connected";
+  statusPill.dataset.state = state.deviceType === "demo" || state.deviceType === "replay" ? "demo" : "connected";
   const label =
     state.deviceType === "hackrf"
       ? "HackRF One"
       : state.deviceType === "rtlsdr"
       ? "RTL-SDR"
+      : state.deviceType === "replay"
+      ? "Captura I/Q"
       : "Demo";
   statusText.textContent = `${label} · ${msps} MSPS${dspStr}`;
 }
@@ -490,6 +521,15 @@ async function tuneToFrequency(targetHz, keepOffset = false, options = {}) {
     sampleRate: state.sampleRate,
     deviceType: state.deviceType,
   });
+  if (plan.outOfBand) {
+    const half = state.sampleRate / 2;
+    const mhz = (hz) => (hz / 1e6).toFixed(3);
+    showError(
+      `Esta captura só cobre de ${mhz(state.centerFreqHz - half)} a ${mhz(state.centerFreqHz + half)} MHz. ` +
+        "Clique em Parar para sintonizar outra frequência."
+    );
+    return false;
+  }
   const { centerFreqHz: nextCenter, offsetHz: nextOffset, keepCenter } = plan;
   const changed = nextCenter !== state.centerFreqHz || nextOffset !== state.offsetHz;
 
@@ -500,6 +540,7 @@ async function tuneToFrequency(targetHz, keepOffset = false, options = {}) {
   if (keepCenter) {
     state.offsetHz = nextOffset;
   } else {
+    if (nextCenter !== state.centerFreqHz) iq.stop("A gravação parou porque a sintonia mudou.");
     state.centerFreqHz = nextCenter;
     state.offsetHz = nextOffset;
     if (state.device && typeof state.device.setFrequency === "function") {
@@ -525,7 +566,7 @@ async function tuneToFrequency(targetHz, keepOffset = false, options = {}) {
 
   if (isAdsbFrequency(plan.freqHz)) {
     state.adsbEnabled = true;
-    if (state.sampleRate !== 2_000_000) {
+    if (state.sampleRate !== 2_000_000 && state.deviceType !== "replay") {
       await setSampleRateValue(2_000_000);
       if (reqSeq !== state.tuneSeq) return false;
     }
@@ -539,6 +580,7 @@ async function tuneToFrequency(targetHz, keepOffset = false, options = {}) {
 }
 
 async function setSampleRateValue(sr) {
+  if (state.deviceType === "replay") return; // the capture has its own rate
   state.sampleRate = sr;
   if (state.device && typeof state.device.setSampleRate === "function") {
     try {
@@ -577,7 +619,11 @@ function syncBwUi() {
 }
 
 function populateSampleRates(type) {
-  const opts = SAMPLE_RATE_OPTIONS[type] || SAMPLE_RATE_OPTIONS.demo;
+  const opts =
+    type === "replay"
+      ? [{ value: state.sampleRate, label: `${(state.sampleRate / 1e6).toFixed(3)} MSPS (captura)` }]
+      : SAMPLE_RATE_OPTIONS[type] || SAMPLE_RATE_OPTIONS.demo;
+  sampleRateSelect.disabled = type === "replay";
   sampleRateSelect.innerHTML = "";
   for (const o of opts) {
     const el = document.createElement("option");
@@ -612,8 +658,14 @@ async function handleDeviceLost(dev, detail) {
 async function disconnectCurrent() {
   if (scanner.running) scanner.stop();
   if (recorder.recording) recorder.stop();
+  iq.stop("A gravação parou porque o receptor foi desconectado.");
   if (state.device) {
     const dev = state.device;
+    monitorPanel.end();
+    if (state.deviceType === "replay") {
+      state.sampleRate = SAMPLE_RATE_OPTIONS.demo[0].value;
+      populateSampleRates("demo");
+    }
     state.device = null;
     state.deviceType = null;
     try {
@@ -627,6 +679,7 @@ async function disconnectCurrent() {
   btnDisconnect.classList.add("hidden");
   gainHackrf.classList.add("hidden");
   gainRtlsdr.classList.add("hidden");
+  ppm.sync();
   updateStatusPill();
   updateRecordButtons();
 }
@@ -705,17 +758,17 @@ async function activateAdsbRadar() {
   updateStatusPill();
 }
 
-async function connectDevice(type) {
+async function connectDevice(type, replay = null) {
   if (isConnecting) return false;
   isConnecting = true;
   try {
-    return await connectDeviceInner(type);
+    return await connectDeviceInner(type, replay);
   } finally {
     isConnecting = false;
   }
 }
 
-async function connectDeviceInner(type) {
+async function connectDeviceInner(type, replay) {
   hideError();
   await disconnectCurrent();
 
@@ -726,6 +779,7 @@ async function connectDeviceInner(type) {
       dev = await HackRFDevice.requestDevice();
       await dev.open();
       state.sampleRate = dev.sampleRate;
+      dev.ppm = ppm.get(type);
       await dev.setFrequency(state.centerFreqHz);
       await dev.setLnaGain(state.lnaGain);
       await dev.setVgaGain(state.vgaGain);
@@ -735,6 +789,7 @@ async function connectDeviceInner(type) {
       dev = await RTLSDRDevice.requestDevice();
       await dev.open();
       state.sampleRate = dev.sampleRate;
+      dev.ppm = ppm.get(type);
       await dev.setFrequency(state.centerFreqHz);
       await dev.setGainMode(!rtlAgcToggle.checked);
       if (!rtlAgcToggle.checked) {
@@ -742,6 +797,9 @@ async function connectDeviceInner(type) {
         await dev.setGain(g);
       }
       gainRtlsdr.classList.remove("hidden");
+    } else if (type === "replay") {
+      dev = replay;
+      loadCaptureTuning(dev.capture);
     } else {
       dev = new DemoSDRDevice();
       state.demoDevicesCreated = (state.demoDevicesCreated || 0) + 1;
@@ -752,7 +810,7 @@ async function connectDeviceInner(type) {
 
     // Preserve ADS-B settings chosen before or during connection.
     if (quickAdsbPromise) await quickAdsbPromise;
-    if (isAdsbTuned()) {
+    if (type !== "replay" && isAdsbTuned()) {
       state.sampleRate = 2_000_000;
       if (type !== "hackrf" || dev.sampleRate !== 2_000_000) {
         await dev.setSampleRate(2_000_000);
@@ -771,10 +829,13 @@ async function connectDeviceInner(type) {
     if (dspWorker) dspWorker.postMessage({ type: "reset" });
     else if (fallbackEngine) fallbackEngine.reset();
     syncDspConfig();
+    renderVfo();
     updateStatusPill();
+    ppm.sync();
+    monitorPanel.begin(dev, recordingSource());
 
     await dev.startRx(
-      (iq, sr, clip) => handleIqBlock(iq, sr, clip),
+      (samples, sr, clip) => handleIqBlock(samples, sr, clip),
       (err) => handleDeviceLost(dev, err.message)
     );
   } catch (err) {
@@ -783,6 +844,21 @@ async function connectDeviceInner(type) {
     if (err && err.name === "NotFoundError" && !dev) return; // user canceled WebUSB dialog
     showError(err?.message || String(err));
     await disconnectCurrent();
+  }
+}
+
+/** Tune to what a capture contains, as it was heard when recorded. */
+function loadCaptureTuning(capture) {
+  state.sampleRate = capture.sampleRate;
+  state.centerFreqHz = capture.freqHz;
+  state.offsetHz = Math.abs(capture.offsetHz) <= capture.sampleRate / 2 ? capture.offsetHz : 0;
+  state.adsbEnabled = isAdsbFrequency(getTunedFreqHz());
+  state.tuneSeq++;
+  pendingSquelchReset = true;
+  if (MODE_CONFIG[capture.mode]) {
+    setMode(capture.mode);
+    if (Number.isFinite(capture.bandwidthHz)) state.bandwidthHz = clampBandwidth(capture.mode, capture.bandwidthHz);
+    syncBwUi();
   }
 }
 
@@ -800,6 +876,7 @@ function recordingSource() {
   if (state.deviceType === "hackrf") return "HackRF One";
   if (state.deviceType === "rtlsdr") return "RTL-SDR";
   if (state.deviceType === "demo") return "Demo";
+  if (state.deviceType === "replay") return "Captura I/Q";
   return "SDR";
 }
 
@@ -1103,7 +1180,7 @@ window.addEventListener("keydown", (e) => {
 
 window.addEventListener("resize", () => spectrumView.resize());
 window.addEventListener("pagehide", () => settingsTimer !== null && persistSettings());
-window.addEventListener("beforeunload", () => {
+window.addEventListener("pagehide", () => {
   if (state.device) state.device.close();
 });
 
@@ -1133,6 +1210,30 @@ const resetDecoders = (which) => decoders.resetDecoders(which);
 const updateDecoderBadgeCount = () => decoders.updateDecoderBadgeCount();
 
 const recordings = createRecordingsPanel();
+const ppm = createPpmPanel({ getTunedFreqHz, showError, save: scheduleSettingsSave });
+const iq = createIqPanel({
+  getRecordingInfo: () =>
+    scanner.running
+      ? null
+      : {
+          freqHz: state.centerFreqHz,
+          sampleRate: state.sampleRate,
+          datatype: state.deviceType === "rtlsdr" ? "cu8" : "ci8",
+          source: recordingSource(),
+          firmware: state.device.version || undefined,
+          mode: state.mode,
+          bandwidthHz: state.bandwidthHz,
+          offsetHz: state.offsetHz,
+          ppm: state.device.ppm,
+          gains:
+            state.deviceType === "hackrf" ? { lna: state.lnaGain, vga: state.vgaGain, amp: state.amp } : undefined,
+        },
+  connectReplay: (dev) => connectDevice("replay", dev),
+  disconnect: disconnectCurrent,
+  showError,
+  hideError,
+});
+const monitorPanel = createDiagnosticsPanel({ monitor, onTick: iq.tick });
 const memories = createMemoriesPanel({ memoryStore, spectrumView, tuneToMemory, getTunedFreqHz });
 const { scanner, renderScannerUi, releaseRecording } = createScannerPanel({
   memoryStore,
@@ -1185,6 +1286,8 @@ $("btnCloseAdsbHint").addEventListener("click", () => $("adsbHint").classList.ad
 // Handles for debugging and browser tests
 window.__sdrApp.memoryStore = memoryStore;
 window.__sdrApp.scanner = scanner;
+window.__sdrApp.monitor = monitor;
+window.__sdrApp.iq = iq;
 window.__sdrApp.tuneToMemory = tuneToMemory;
 window.__sdrApp.tuneToFrequency = tuneToFrequency;
 window.__sdrApp.setMode = setMode;
