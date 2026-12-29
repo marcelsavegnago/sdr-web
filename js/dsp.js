@@ -1,3 +1,4 @@
+import { ImpulseBlanker, ListeningFilter } from "./noise.js";
 import { CwDecoder, AprsDecoder, RdsDecoder } from "./decoders.js";
 import { AdsbDecoder } from "./adsb.js";
 import { AcarsDecoder } from "./acars.js";
@@ -369,6 +370,34 @@ export class FirDecimator {
   }
 }
 
+class Agc {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {
+    this._gain = 2.0;
+  }
+
+  /** Follows the level of `sample` and applies the gain to `target` (normally the same). */
+  apply(sample, mode, target = sample) {
+    if (mode === "off") return clip(target * 2.5);
+    const preset = AGC_PRESETS[mode] || AGC_PRESETS.medium;
+    const mag = Math.abs(sample * this._gain);
+    const level = 0.28;
+    if (mag > level) {
+      this._gain += (level / (mag + 1e-6) - 1) * preset.attack * this._gain;
+    } else {
+      this._gain += preset.release * (preset.maxGain - this._gain);
+    }
+    if (this._gain < 0.15) this._gain = 0.15;
+    if (this._gain > preset.maxGain) this._gain = preset.maxGain;
+    return clip(target * this._gain);
+  }
+}
+
+const clip = (v) => Math.max(-0.98, Math.min(0.98, v));
+
 export class SdrDemodulator {
   constructor(audioSampleRate = 48_000) {
     this.audioSampleRate = audioSampleRate;
@@ -402,8 +431,10 @@ export class SdrDemodulator {
     this._dcPrevIn = 0;
     this._dcPrevOut = 0;
 
-    // AGC state
-    this._agcGain = 2.0;
+    // AGC state: the audio for the decoders and the filtered one have their own
+    this._agc = new Agc();
+    this._listenAgc = new Agc();
+    this.listening = new ListeningFilter();
 
     // Squelch hysteresis & hold state
     this._squelchOpen = false;
@@ -453,26 +484,10 @@ export class SdrDemodulator {
     this._deemphState = 0;
     this._dcPrevIn = 0;
     this._dcPrevOut = 0;
-    this._agcGain = 2.0;
+    this._agc.reset();
+    this._listenAgc.reset();
+    this.listening.reset();
     this._bfoPhase = 0;
-  }
-
-  _applyAgc(sample) {
-    if (this.agcMode === "off") {
-      return Math.max(-0.98, Math.min(0.98, sample * 2.5));
-    }
-    const preset = AGC_PRESETS[this.agcMode] || AGC_PRESETS.medium;
-    const out = sample * this._agcGain;
-    const mag = Math.abs(out);
-    const target = 0.28;
-    if (mag > target) {
-      this._agcGain += (target / (mag + 1e-6) - 1) * preset.attack * this._agcGain;
-    } else {
-      this._agcGain += preset.release * (preset.maxGain - this._agcGain);
-    }
-    if (this._agcGain < 0.15) this._agcGain = 0.15;
-    if (this._agcGain > preset.maxGain) this._agcGain = preset.maxGain;
-    return Math.max(-0.98, Math.min(0.98, sample * this._agcGain));
   }
 
   _applyDcBlock(x) {
@@ -480,6 +495,23 @@ export class SdrDemodulator {
     this._dcPrevIn = x;
     this._dcPrevOut = y;
     return y;
+  }
+
+  /**
+   * Audio for the speaker after the notch and the noise reduction, or null when both are off.
+   * `samples` is the demodulated audio before the AGC.
+   */
+  _listeningAudio(samples, rate, useAgc) {
+    if (!this.listening.active) return null;
+    // Nothing is heard, and in FM the noise without a carrier says nothing about the next signal.
+    if (!this._squelchOpen) return new Float32Array(samples.length);
+    // A steady tone is the signal itself in CW, and part of the music in broadcast FM
+    const autoNotch = this.mode !== "CW" && this.mode !== "WFM";
+    const { clean, reference } = this.listening.process(samples, rate, autoNotch);
+    for (let i = 0; i < clean.length; i++) {
+      clean[i] = useAgc ? this._listenAgc.apply(reference[i], this.agcMode, clean[i]) : clip(clean[i]);
+    }
+    return clean;
   }
 
   _updateSquelch(powerSum, powerCount, numOutSamples) {
@@ -609,7 +641,7 @@ export class SdrDemodulator {
 
           deemph += deemphAlpha * (audioRaw - deemph);
           if (outIdx < maxOut) {
-            out[outIdx++] = Math.max(-0.98, Math.min(0.98, deemph * 0.75));
+            out[outIdx++] = clip(deemph * 0.75);
           }
         }
       }
@@ -622,9 +654,11 @@ export class SdrDemodulator {
 
       const audio = out.subarray(0, outIdx);
       this._updateSquelch(powerSum, powerCount, outIdx);
+      const listenAudio = this._listeningAudio(audio, ifRate / dec2, false);
       if (!this._squelchOpen) audio.fill(0);
       return {
         audio: Float32Array.from(audio),
+        listenAudio,
         signalDb: this._signalDb,
         squelchOpen: this._squelchOpen,
         mpx: mpxOut ? mpxOut.subarray(0, mpxIdx) : null,
@@ -653,6 +687,8 @@ export class SdrDemodulator {
     const out = new Float32Array(maxOut);
     let outIdx = 0;
     const captureSub = mode === "NFM" && this._subBuf;
+    const useAgc = mode !== "NFM";
+    const beforeAgc = useAgc && this.listening.active ? new Float32Array(maxOut) : null;
 
     let prevI = this._prevI;
     let prevQ = this._prevQ;
@@ -689,11 +725,10 @@ export class SdrDemodulator {
         // Pre-de-emphasis / pre-DC-block tap keeps sub-audible CTCSS/DCS (<300 Hz)
         if (captureSub && this._subIdx < this._subBuf.length) this._subBuf[this._subIdx++] = fmNorm;
         deemph += deemphAlpha * (fmNorm - deemph);
-        sample = Math.max(-0.98, Math.min(0.98, this._applyDcBlock(deemph) * 0.75));
+        sample = clip(this._applyDcBlock(deemph) * 0.75);
       } else if (mode === "AM") {
         const env = Math.hypot(lp2I, lp2Q);
-        const ac = this._applyDcBlock(env);
-        sample = this._applyAgc(ac);
+        sample = this._applyDcBlock(env);
       } else {
         // USB, LSB, CW: mix filtered complex baseband with BFO and take real part
         const cosB = Math.cos(bfoPhase);
@@ -703,8 +738,12 @@ export class SdrDemodulator {
         else if (bfoPhase < -twoPi) bfoPhase += twoPi;
 
         const mixed = lp2I * cosB - lp2Q * sinB;
-        const ac = this._applyDcBlock(mixed);
-        sample = this._applyAgc(ac);
+        sample = this._applyDcBlock(mixed);
+      }
+
+      if (useAgc) {
+        if (beforeAgc && outIdx < maxOut) beforeAgc[outIdx] = sample;
+        sample = this._agc.apply(sample, this.agcMode);
       }
 
       if (outIdx < maxOut) {
@@ -719,9 +758,11 @@ export class SdrDemodulator {
 
     const audio = out.subarray(0, outIdx);
     this._updateSquelch(powerSum, powerCount, outIdx);
+    const listenAudio = this._listeningAudio(beforeAgc ? beforeAgc.subarray(0, outIdx) : audio, effAudioRate, useAgc);
     if (!this._squelchOpen) audio.fill(0);
     return {
       audio: Float32Array.from(audio),
+      listenAudio,
       signalDb: this._signalDb,
       squelchOpen: this._squelchOpen,
       mpx: null,
@@ -807,6 +848,8 @@ export class DspEngine {
     this._dcSampleRate = 0;
     this._dcBuffer = null;
     this.audioResampler = new LinearResampler();
+    this.listenResampler = new LinearResampler();
+    this.blanker = new ImpulseBlanker();
     this.subtoneResampler = new LinearResampler();
     this._subtoneMode = null;
     this.fft = new FFT(fftSize);
@@ -895,6 +938,7 @@ export class DspEngine {
     if (typeof cfg.centerFreqHz === "number" && cfg.centerFreqHz !== this.centerFreqHz) {
       this.resetDc();
       this.audioResampler.reset();
+      this.listenResampler.reset();
       this.subtoneResampler.reset();
     }
     if (Number.isFinite(cfg.tuneSeq)) {
@@ -902,6 +946,7 @@ export class DspEngine {
         this.tuneSeq = cfg.tuneSeq;
         this.resetSquelch();
         this.resetDc();
+        this.demod.listening.reset(); // another channel has other noise and whistles
       }
     }
     if (cfg.resetSquelch === true) {
@@ -941,6 +986,8 @@ export class DspEngine {
     if (cfg.agcMode) {
       this.demod.setAgcMode(cfg.agcMode);
     }
+    this.blanker.setLevel(cfg.blanker);
+    this.demod.listening.configure(cfg);
     if (typeof cfg.decoderMode === "string") {
       this.decoderMode = cfg.decoderMode;
     }
@@ -1041,6 +1088,8 @@ export class DspEngine {
     this.demod.reset();
     this.resetDc();
     this.audioResampler.reset();
+    this.listenResampler.reset();
+    this.blanker.reset();
     this.subtoneResampler.reset();
     this.resetSquelch();
     this.resetDecoders("all");
@@ -1076,7 +1125,7 @@ export class DspEngine {
     }
     const centeredChannel = lo <= 20 && hi >= -20;
     const channelIq = centeredChannel ? rawIq : iqInterleaved;
-    const demodulated = this.demod.process(channelIq, sampleRate);
+    const demodulated = this.demod.process(this.blanker.process(channelIq, sampleRate), sampleRate);
     const { signalDb, squelchOpen, mpx, mpxRate, audioRate } = demodulated;
     let subBuf = this.demod._subBuf ? this.demod._subBuf.subarray(0, this.demod._subIdx) : null;
     this.demod._subBuf = null;
@@ -1087,6 +1136,9 @@ export class DspEngine {
       ? this.audioResampler.process(demodulated.audio, actualAudioRate, targetAudioRate)
       : demodulated.audio;
     const effAudioRate = targetAudioRate;
+    const { listenAudio } = demodulated;
+    const heard =
+      listenAudio && audioRate ? this.listenResampler.process(listenAudio, actualAudioRate, targetAudioRate) : audio;
     if (runSubtone && this.demod.mode !== this._subtoneMode) {
       this.subtoneResampler.reset();
       this._subtoneMode = this.demod.mode;
@@ -1180,7 +1232,7 @@ export class DspEngine {
     return {
       spectrumDb: spec.binsDb,
       peakDb: spec.peakBinsDb,
-      audio,
+      audio: heard,
       decoded: {
         cwAppended,
         cwWpm,
@@ -1207,6 +1259,7 @@ export class DspEngine {
         clipPct: clipRatio * 100,
         carrierOffsetHz: demodulated.carrierOffsetHz ?? null, // WFM only
         audioRate: effAudioRate,
+        notchesHz: this.demod.listening.notch.frequencies,
         dspMs: t1 - t0,
         subtone,
       },

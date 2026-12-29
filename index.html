@@ -246,6 +246,41 @@
             </div>
 
             <div class="ctrl-group">
+              <div class="ctrl-header"><label for="nrSelect">Redução de ruído</label></div>
+              <select id="nrSelect">
+                <option value="off" selected>Desligada</option>
+                <option value="low">Suave</option>
+                <option value="medium">Média</option>
+                <option value="high">Forte</option>
+              </select>
+            </div>
+
+            <div class="ctrl-group">
+              <div class="ctrl-header">
+                <label for="notchSelect">Filtro de apitos</label>
+                <span class="ctrl-hint" id="notchStatus"></span>
+              </div>
+              <select id="notchSelect">
+                <option value="off" selected>Desligado</option>
+                <option value="auto">Automático (AM, SSB e NFM)</option>
+                <option value="manual">Manual</option>
+              </select>
+              <div class="sub-ctrl hidden" id="notchManualWrap">
+                <div class="ctrl-header"><label for="notchSlider">Tom a remover</label><strong id="notchValue">1000 Hz</strong></div>
+                <input type="range" id="notchSlider" min="100" max="6000" step="10" value="1000" />
+              </div>
+            </div>
+
+            <div class="ctrl-group">
+              <div class="ctrl-header"><label for="blankerSelect">Filtro de estalos</label></div>
+              <select id="blankerSelect">
+                <option value="off" selected>Desligado</option>
+                <option value="low">Suave (só pulsos fortes)</option>
+                <option value="high">Forte</option>
+              </select>
+            </div>
+
+            <div class="ctrl-group">
               <div class="ctrl-header">
                 <label for="squelchSlider">Squelch</label>
                 <strong id="squelchValue">-70 dB</strong>
