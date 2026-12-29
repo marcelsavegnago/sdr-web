@@ -63,10 +63,10 @@ All screenshots below were captured from the running app in **Demo** mode, using
 
 - **DSP off the main thread:** signal processing and decoding run in a module Web Worker, keeping the interface responsive.
 - **Spectrum and waterfall:** HiDPI rendering, selectable **1024 / 2048 / 4096**-point FFT, peak hold, averaging, **1×–16×** zoom and pan, and four palettes (Classic, Viridis, Turbo, Magma).
-- **Six demodulators:** `WFM`, `NFM`, `AM`, `USB`, `LSB`, and `CW`, with adjustable bandwidth and a **4th-order Butterworth** channel filter.
+- **Six demodulators:** `WFM`, `NFM`, `AM`, `USB`, `LSB`, and `CW`, with adjustable bandwidth, a **4th-order Butterworth** channel filter for the narrow modes, and a FIR filter that rejects neighboring stations.
 - **Signal conditioning:** I/Q DC offset removal and continuous resampling to an exact **48,000 Hz**, plus fast, medium, slow, or disabled AGC and adjustable squelch.
 - **Metering and tuning:** S-meter (S1–S9+40 dB), SNR and clipping indicators, a digital VFO with clickable and scrollable digits, and direct frequency entry. Drag the filter edges or the squelch line directly on the spectrum.
-- **Audio recording:** manual or squelch-triggered 16-bit PCM WAV recording.
+- **Audio recording:** manual or squelch-triggered 16-bit PCM WAV recording. Clips stay in memory until you delete them or close the page; past 200 MB, the oldest automatic clips are removed.
 
 ### Memories and smart scanner
 
@@ -85,16 +85,16 @@ All screenshots below were captured from the running app in **Demo** mode, using
 | --- | --- | --- |
 | **ADS-B** | Detects Mode-S preambles and PPM frames, verifies CRC-24, and decodes **DF17** callsigns, altitudes, CPR positions, speeds, headings, and vertical rates. Aircraft expire after 90 seconds of inactivity. | 1090 MHz, 2 MSPS |
 | **ACARS** | Demodulates 2400-baud MSK, checks parity and CRC-16, and extracts aircraft registration, flight, label, and message text. | 131.550 MHz AM |
-| **APRS** | Demodulates 1200-baud AFSK (Bell 202), validates HDLC and CRC-16, parses AX.25 packets, and plots stations on the map. | 144.390 MHz NFM |
+| **APRS** | Demodulates 1200-baud AFSK (Bell 202), validates HDLC and CRC-16, parses AX.25 packets, and plots stations on the map (uncompressed, compressed, and Mic-E positions). | 144.390 MHz NFM |
 | **RDS** | Extracts the 57 kHz subcarrier from WFM and decodes FM station data: PI, station name (PS), and RadioText (RT). | 99.500 MHz WFM |
 | **CW Morse** | Uses a 700 Hz Goertzel filter and an adaptive threshold, automatically estimating speed from 8 to 35 WPM. | 144.100 MHz CW |
 | **ISM 433.92 MHz** | Decodes OOK/PPM weather telemetry from **Nexus/Rubicson** and **Prologue** sensors: ID, channel, temperature, humidity, and battery status. Export as JSON or CSV. | 433.920 MHz AM |
 | **CTCSS / DCS** | Detects **50 CTCSS tones** (67.0–254.1 Hz) and **104 DCS codes** (normal and inverted) in narrowband FM before voice filtering. | 146.520 MHz (88.5 Hz), 438.950 MHz (123.0 Hz) |
 | **SSTV** | Automatically detects VIS codes and renders **Martin M1/M2**, **Scottie S1/S2**, **Robot 36**, and **PD120** line by line. Includes manual mode selection, slant correction, and PNG download. | 145.800 MHz NFM |
-| **NOAA APT** | Demodulates the 2400 Hz AM subcarrier and locks onto Sync A/B. Switch between black-and-white, MSA false-color, and thermal IR palettes, then download a PNG. | 137.100 MHz wide NFM |
+| **NOAA APT** | Demodulates the 2400 Hz AM subcarrier and locks onto Sync A/B. Switch between black-and-white, MSA false-color, and thermal IR palettes, then download a PNG. NOAA shut down its APT satellites (15, 18, and 19) in 2025, so this works with the simulated Demo signal. | 137.100 MHz wide NFM (Demo) |
 
 - **Interactive radar map:** switch between **Espectro** (Spectrum), **Mapa Radar** (Radar Map), and **Dividido** (Split) views. Aircraft markers rotate with their heading and leave flight trails; the accompanying table lists altitude, speed, heading, and distance, and APRS stations appear on the same map.
-- **Two map engines:** an online dark map powered by **Leaflet** and CARTO Dark Matter, or a built-in **offline vector radar** that needs no internet connection. The default reference is the public location of Ribeirão Preto Airport (SBRP).
+- **Two map engines:** an online dark map powered by **Leaflet** and CARTO Dark Matter, or a built-in **offline vector radar** that needs no internet connection. Use the **Referência** button to set your receiver position, which is stored only in your browser; the default is the public location of Ribeirão Preto Airport (SBRP).
 - **One-click ADS-B:** the **✈ Radar ADS-B** button tunes to 1090 MHz, sets 2 MSPS, applies high receiver gain, enables the decoder, and opens the radar (split view on larger screens).
 - **Decoder exports:** export decoded messages as TXT or JSON.
 
@@ -206,7 +206,11 @@ sdr-web/
 
 | Module | Responsibility |
 | --- | --- |
-| [`js/app.js`](js/app.js) | Main application controller: connections, tuning, UI state, and integration between modules |
+| [`js/app.js`](js/app.js) | Main application controller: connections, tuning, and integration between modules |
+| `js/ui-*.js` | Interface panels: memories, scanner, radar, decoders, sensors, images, and recordings |
+| [`js/state.js`](js/state.js), [`js/dom.js`](js/dom.js) | Shared interface state and DOM helpers |
+| [`js/tuning.js`](js/tuning.js) | Decides the hardware center frequency and digital offset |
+| [`js/usb-stream.js`](js/usb-stream.js) | Continuous USB reading with several queued transfers |
 | [`js/hackrf.js`](js/hackrf.js) | Receive-only HackRF One WebUSB driver |
 | [`js/rtlsdr.js`](js/rtlsdr.js) | Receive-only RTL-SDR (RTL2832U + R820T/R820T2) WebUSB driver |
 | [`js/demo.js`](js/demo.js) | Synthetic I/Q signal generator for Demo mode |
@@ -218,9 +222,12 @@ sdr-web/
 | [`js/memories.js`](js/memories.js) | Persistent memory bank, default presets, and JSON/CSV import and export |
 | [`js/scanner.js`](js/scanner.js) | Memory and range scanner, SNR confirmation, cooldowns, and hit history |
 | [`js/decoders.js`](js/decoders.js) | CW Morse, APRS/AX.25, and FM RDS decoders |
+| [`js/aprs-position.js`](js/aprs-position.js) | APRS position formats |
 | [`js/adsb.js`](js/adsb.js) | ADS-B Mode-S decoder, position decoding, and aircraft tracker |
 | [`js/acars.js`](js/acars.js) | ACARS MSK demodulator and message parser |
 | [`js/map.js`](js/map.js) | Offline vector radar and Leaflet dark map |
+| [`js/radar-ref.js`](js/radar-ref.js) | Radar reference position |
+| [`js/recordings.js`](js/recordings.js) | Session recordings and memory limit |
 | [`js/ism433.js`](js/ism433.js) | Nexus/Rubicson and Prologue weather sensor decoder |
 | [`js/ctcss.js`](js/ctcss.js) | CTCSS and DCS sub-audible signaling detector |
 | [`js/sstv.js`](js/sstv.js) | SSTV decoder and simulated image generator |
@@ -244,7 +251,15 @@ Run the automated tests with Node.js (no dependency installation needed):
 node --test tests/*.test.mjs
 ```
 
-The **52 tests** cover DSP and demodulation, receive-only driver behavior, memories, the scanner, WAV recording, and all of the decoders.
+These tests cover DSP and demodulation, the receive-only drivers, memories, the scanner, WAV recording, and all of the decoders. The browser tests run the interface in Demo mode and need Playwright:
+
+```bash
+npm install --no-save playwright
+npx playwright install chromium
+node --test tests/e2e/app.e2e.mjs
+```
+
+GitHub Actions runs both on every pull request and on every push to `main`.
 
 If you change application files for deployment, update `CACHE_NAME` in [`sw.js`](sw.js) so installed PWAs replace their old caches.
 

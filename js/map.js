@@ -230,7 +230,7 @@ export class RadarMapView {
       maxZoom: 18,
     }).addTo(this._leafletMap);
 
-    // Reference SBRP airport marker
+    // Reference position marker
     this._leafletRefMarker = L.circleMarker([this.refLat, this.refLon], {
       radius: 5,
       color: "#38bdf8",
@@ -238,7 +238,7 @@ export class RadarMapView {
       fillOpacity: 0.4,
       weight: 1.5,
     })
-      .bindTooltip(`${this.refLabel} (Ref)`, { direction: "top" })
+      .bindTooltip(`${escapeHtml(this.refLabel)} (Ref)`, { direction: "top" })
       .addTo(this._leafletMap);
   }
 
@@ -322,6 +322,18 @@ export class RadarMapView {
         m.setPopupContent(popup);
       }
     }
+  }
+
+  setReference(lat, lon, label) {
+    this.refLat = lat;
+    this.refLon = lon;
+    this.refLabel = label;
+    if (this._leafletRefMarker) {
+      this._leafletRefMarker.setLatLng([lat, lon]);
+      this._leafletRefMarker.setTooltipContent(`${escapeHtml(label)} (Ref)`);
+    }
+    this._renderTable();
+    this._renderInfoPanel();
   }
 
   centerOn(lat = this.refLat, lon = this.refLon, rangeKm = 120) {
@@ -523,7 +535,7 @@ export class RadarMapView {
       ctx.stroke();
     }
 
-    // Concentric range rings anchored on reference SBRP
+    // Concentric range rings anchored on the reference
     const refPt = this._latLonToXY(this.refLat, this.refLon, w, h);
     const ringsKm = [25, 50, 100, 200, 350];
     ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
@@ -558,7 +570,7 @@ export class RadarMapView {
     ctx.fillText("W", 6, cy + 4);
     ctx.fillText("E", w - 16, cy + 4);
 
-    // Reference airport marker (SBRP)
+    // Reference position marker
     ctx.strokeStyle = "#38bdf8";
     ctx.lineWidth = 1.5;
     ctx.beginPath();

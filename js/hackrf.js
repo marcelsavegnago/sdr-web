@@ -1,6 +1,10 @@
 // HackRF One WebUSB driver — STRICTLY RX-ONLY (OFF = 0, RECEIVE = 1)
 // Receive-only module: only OFF (0) and RECEIVE (1) transceiver modes are implemented.
 
+import { streamBulkIn } from "./usb-stream.js";
+
+const RX_QUEUE_DEPTH = 16; // 16 x 64 KiB = 1 MiB in flight, the same total as libhackrf
+
 export const HACKRF_USB_FILTERS = Object.freeze([
   Object.freeze({ vendorId: 0x1d50, productId: 0x6089 }),
 ]);
@@ -249,25 +253,19 @@ export class HackRFDevice {
     this._running = true;
 
     const transferBytes = 65536; // 32768 I/Q pairs (~16.4 ms @ 2 MSPS)
-    this._loopPromise = (async () => {
-      while (this._running) {
-        try {
-          const res = await this.device.transferIn(1, transferBytes);
-          if (!this._running) break;
-          if (res.status === "ok" && res.data && res.data.byteLength > 0) {
-            const bytes = new Uint8Array(res.data.buffer, res.data.byteOffset, res.data.byteLength);
-            const { iq, clipRatio } = int8ToFloat32IQ(bytes);
-            onSamples(iq, this.sampleRate, clipRatio);
-          } else if (res.status === "stall") {
-            await this.device.clearHalt("in", 1);
-          }
-        } catch (err) {
-          if (!this._running) break;
-          if (onError) onError(err);
-          break;
-        }
-      }
-    })();
+    const session = (this._rxSession = {});
+    this._loopPromise = streamBulkIn({
+      device: this.device,
+      endpoint: 1,
+      transferBytes,
+      queueDepth: RX_QUEUE_DEPTH,
+      isActive: () => this._running && this._rxSession === session,
+      onData: (bytes) => {
+        const { iq, clipRatio } = int8ToFloat32IQ(bytes);
+        onSamples(iq, this.sampleRate, clipRatio);
+      },
+      onError,
+    });
   }
 
   async stopRx() {

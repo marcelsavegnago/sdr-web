@@ -1,5 +1,9 @@
 // RTL-SDR (RTL2832U + R820T/R820T2) WebUSB driver — RX-only
 
+import { streamBulkIn } from "./usb-stream.js";
+
+const RX_QUEUE_DEPTH = 12; // 12 x 64 KiB in flight (~380 ms @ 1.024 MSPS)
+
 export const RTLSDR_USB_FILTERS = Object.freeze([
   Object.freeze({ vendorId: 0x0bda, productId: 0x2838 }),
   Object.freeze({ vendorId: 0x0bda, productId: 0x2832 }),
@@ -40,6 +44,35 @@ export const R820T_GAINS_DB = Object.freeze([
 
 const R820T_LNA_GAIN_STEPS = [0, 9, 13, 40, 38, 13, 31, 22, 26, 31, 26, 14, 19, 5, 35, 13];
 const R820T_MIXER_GAIN_STEPS = [0, 5, 10, 10, 19, 9, 10, 25, 17, 10, 8, 16, 13, 6, 3, -8];
+
+// R820T RF input filter per LO frequency, from librtlsdr's r82xx freq_ranges:
+// [start MHz, open drain (R23), RF mux/polyphase (R26), tracking filter band (R27)]
+const R820T_RF_BANDS = [
+  [0, 0x08, 0x02, 0xdf],
+  [50, 0x08, 0x02, 0xbe],
+  [55, 0x08, 0x02, 0x8b],
+  [60, 0x08, 0x02, 0x7b],
+  [65, 0x08, 0x02, 0x69],
+  [70, 0x08, 0x02, 0x58],
+  [75, 0x00, 0x02, 0x44],
+  [90, 0x00, 0x02, 0x34],
+  [110, 0x00, 0x02, 0x24],
+  [140, 0x00, 0x02, 0x14],
+  [180, 0x00, 0x02, 0x13],
+  [250, 0x00, 0x02, 0x11],
+  [280, 0x00, 0x02, 0x00],
+  [310, 0x00, 0x41, 0x00],
+  [588, 0x00, 0x40, 0x00],
+];
+
+export function r820tRfBand(loFreqHz) {
+  const mhz = Math.floor(loFreqHz / 1_000_000);
+  let band = R820T_RF_BANDS[0];
+  for (const b of R820T_RF_BANDS) {
+    if (mhz >= b[0]) band = b;
+  }
+  return { openDrain: band[1], rfMux: band[2], trackingFilter: band[3] };
+}
 
 // Default RTL2832U FIR coefficients
 const FIR_DEFAULT = [
@@ -252,6 +285,17 @@ export class RTLSDRDevice {
     await this._setI2CRepeater(false);
   }
 
+  // Select the RF input filter for the LO frequency (r82xx_set_mux in librtlsdr).
+  async _r820tSetMux(loFreqHz) {
+    const { openDrain, rfMux, trackingFilter } = r820tRfBand(loFreqHz);
+    await this._r820tWriteRegMask(0x17, openDrain, 0x08);
+    await this._r820tWriteRegMask(0x1a, rfMux, 0xc3);
+    await this._r820tWriteReg(0x1b, trackingFilter);
+    await this._r820tWriteRegMask(0x10, 0x00, 0x0b); // crystal: high drive, 0 pF
+    await this._r820tWriteRegMask(0x08, 0x00, 0x3f);
+    await this._r820tWriteRegMask(0x09, 0x00, 0x3f);
+  }
+
   async _r820tSetPll(freqHz) {
     const loFreq = freqHz + R820T_IF_FREQ;
     const pllRef = XTAL_FREQ;
@@ -411,6 +455,7 @@ export class RTLSDRDevice {
   async setFrequency(freqHz) {
     const clamped = Math.max(RTLSDR_MIN_FREQ_HZ, Math.min(RTLSDR_MAX_FREQ_HZ, Math.round(freqHz)));
     await this._setI2CRepeater(true);
+    await this._r820tSetMux(clamped + R820T_IF_FREQ);
     await this._r820tSetPll(clamped);
     await this._setI2CRepeater(false);
     this.frequency = clamped;
@@ -462,25 +507,19 @@ export class RTLSDRDevice {
 
     this._running = true;
     const transferBytes = 65536; // 32768 I/Q pairs (~32 ms @ 1.024 MSPS)
-    this._loopPromise = (async () => {
-      while (this._running) {
-        try {
-          const res = await this.device.transferIn(1, transferBytes);
-          if (!this._running) break;
-          if (res.status === "ok" && res.data && res.data.byteLength > 0) {
-            const bytes = new Uint8Array(res.data.buffer, res.data.byteOffset, res.data.byteLength);
-            const { iq, clipRatio } = uint8ToFloat32IQ(bytes);
-            onSamples(iq, this.sampleRate, clipRatio);
-          } else if (res.status === "stall") {
-            await this.device.clearHalt("in", 1);
-          }
-        } catch (err) {
-          if (!this._running) break;
-          if (onError) onError(err);
-          break;
-        }
-      }
-    })();
+    const session = (this._rxSession = {});
+    this._loopPromise = streamBulkIn({
+      device: this.device,
+      endpoint: 1,
+      transferBytes,
+      queueDepth: RX_QUEUE_DEPTH,
+      isActive: () => this._running && this._rxSession === session,
+      onData: (bytes) => {
+        const { iq, clipRatio } = uint8ToFloat32IQ(bytes);
+        onSamples(iq, this.sampleRate, clipRatio);
+      },
+      onError,
+    });
   }
 
   async stopRx() {
@@ -490,7 +529,7 @@ export class RTLSDRDevice {
       try {
         await Promise.race([
           this._loopPromise,
-          new Promise((r) => { timer = setTimeout(r, 400); }),
+          new Promise((r) => { timer = setTimeout(r, 800); }),
         ]);
       } catch {
         // ignore

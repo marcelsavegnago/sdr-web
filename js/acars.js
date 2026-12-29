@@ -93,8 +93,9 @@ export function encodeAcarsFrame({
   return new Uint8Array(full);
 }
 
-// Generate MSK 2400 baud audio (1200 Hz = bit 0, 2400 Hz = bit 1, phase-continuous)
-export function generateAcarsAudio(frameBytes, sampleRate = 48_000, amp = 0.72, prekeyBits = 24) {
+// Generate MSK 2400 baud audio, phase-continuous. On the air the tone tells whether
+// the bit changed: 2400 Hz = same as the previous bit, 1200 Hz = different.
+export function generateAcarsAudio(frameBytes, sampleRate = 48_000, amp = 0.72, prekeyBits = 128) {
   const spb = sampleRate / ACARS_BAUD; // 20 samples/bit @ 48 kHz
   const bits = [];
   // Pre-key: continuous 2400 Hz (1 bits) for bit-clock & AGC settle
@@ -114,7 +115,8 @@ export function generateAcarsAudio(frameBytes, sampleRate = 48_000, amp = 0.72, 
 
   for (let n = 0; n < totalSamples; n++) {
     const bitIdx = Math.min(bits.length - 1, Math.floor(n / spb));
-    const freq = bits[bitIdx] ? 2400 : 1200;
+    const prevBit = bitIdx > 0 ? bits[bitIdx - 1] : 1;
+    const freq = bits[bitIdx] === prevBit ? 2400 : 1200;
     phase += (twoPi * freq) / sampleRate;
     if (phase > twoPi) phase -= twoPi;
     out[n] = amp * Math.sin(phase);
@@ -175,6 +177,16 @@ export function parseAcarsBody(bodyBytes, timestamp = Date.now()) {
 }
 
 // --- Live ACARS MSK 2400 Baud Audio Decoder ---
+//
+// MSK is received coherently as offset QPSK: the audio is mixed with an 1800 Hz
+// carrier, and each bit is the sign of the I or Q arm (alternating) after a
+// half-cosine matched filter two bits long. One bit lasts exactly 3/4 of a
+// carrier cycle, so a single phase loop recovers both the carrier and the clock.
+// This arrangement undoes the "2400 Hz = same bit" tone coding by itself.
+
+const CARRIER_HZ = 1800;
+const CARRIER_RAD_PER_BIT = 1.5 * Math.PI;
+const LOOP_GAIN = 0.03; // radians of correction per bit and per unit of phase error
 
 export class AcarsDecoder {
   constructor() {
@@ -182,15 +194,10 @@ export class AcarsDecoder {
   }
 
   reset() {
-    this._sampleRate = 48_000;
-    this._initTables(48_000);
-    this._ring = new Float32Array(this._winLen);
-    this._ringIdx = 0;
-    this._sampleCount = 0;
-    this._prevDiff = 0;
-    this._clockPhase = 0;
+    this._initFilter(48_000);
     this._shiftReg = 0;
     this._state = "SYNC"; // "SYNC" | "BODY" | "CRC1" | "CRC2"
+    this._invert = 0;
     this._bitBuf = 0;
     this._bitCount = 0;
     this._body = [];
@@ -198,21 +205,16 @@ export class AcarsDecoder {
     this.messagesDecoded = 0;
   }
 
-  _initTables(sampleRate) {
+  _initFilter(sampleRate) {
     this._sampleRate = sampleRate;
     this._spb = sampleRate / ACARS_BAUD;
-    this._winLen = Math.max(8, Math.round(this._spb));
-    this._sin12 = new Float32Array(this._winLen);
-    this._cos12 = new Float32Array(this._winLen);
-    this._sin24 = new Float32Array(this._winLen);
-    this._cos24 = new Float32Array(this._winLen);
-    const twoPi = Math.PI * 2;
-    for (let k = 0; k < this._winLen; k++) {
-      this._sin12[k] = Math.sin((twoPi * 1200 * k) / sampleRate);
-      this._cos12[k] = Math.cos((twoPi * 1200 * k) / sampleRate);
-      this._sin24[k] = Math.sin((twoPi * 2400 * k) / sampleRate);
-      this._cos24[k] = Math.cos((twoPi * 2400 * k) / sampleRate);
-    }
+    this._winLen = Math.max(8, Math.ceil(2 * this._spb));
+    this._ringI = new Float32Array(this._winLen);
+    this._ringQ = new Float32Array(this._winLen);
+    this._ringIdx = 0;
+    this._phase = 0;
+    this._bitPhase = 0;
+    this._bitIndex = 0;
   }
 
   _pushBit(bit, out, now) {
@@ -224,8 +226,11 @@ export class AcarsDecoder {
       const b0 = this._shiftReg & 0xff;
       const b1 = (this._shiftReg >>> 8) & 0xff;
       const b2 = (this._shiftReg >>> 16) & 0xff;
-      if (b0 === CHAR_SYN && b1 === CHAR_SYN && b2 === CHAR_SOH) {
+      // The carrier phase is only known up to 180 degrees, so the whole stream may be inverted.
+      const inverted = b0 === (CHAR_SYN ^ 0xff) && b1 === (CHAR_SYN ^ 0xff) && b2 === (CHAR_SOH ^ 0xff);
+      if (inverted || (b0 === CHAR_SYN && b1 === CHAR_SYN && b2 === CHAR_SOH)) {
         this._state = "BODY";
+        this._invert = inverted ? 1 : 0;
         this._bitBuf = 0;
         this._bitCount = 0;
         this._body = [];
@@ -234,7 +239,7 @@ export class AcarsDecoder {
     }
 
     // Collect 8 bits LSB-first
-    this._bitBuf |= (bit & 1) << this._bitCount;
+    this._bitBuf |= ((bit ^ this._invert) & 1) << this._bitCount;
     this._bitCount++;
     if (this._bitCount < 8) return;
 
@@ -275,61 +280,56 @@ export class AcarsDecoder {
 
   processAudio(audio, sampleRate = 48_000, now = Date.now()) {
     if (!audio || audio.length === 0) return [];
-    if (Math.abs(sampleRate - this._sampleRate) > 10) {
-      this._initTables(sampleRate);
-      this._ring = new Float32Array(this._winLen);
-      this._ringIdx = 0;
-    }
+    if (Math.abs(sampleRate - this._sampleRate) > 10) this._initFilter(sampleRate);
 
     const out = [];
     const winLen = this._winLen;
     const spb = this._spb;
-    const ring = this._ring;
-    const sin12 = this._sin12;
-    const cos12 = this._cos12;
-    const sin24 = this._sin24;
-    const cos24 = this._cos24;
+    const ringI = this._ringI;
+    const ringQ = this._ringQ;
+    const phaseStep = (2 * Math.PI * CARRIER_HZ) / sampleRate;
 
     for (let i = 0; i < audio.length; i++) {
-      ring[this._ringIdx] = audio[i];
+      this._phase += phaseStep;
+      if (this._phase > Math.PI) this._phase -= 2 * Math.PI;
+      const x = audio[i];
+      ringI[this._ringIdx] = x * Math.cos(this._phase);
+      ringQ[this._ringIdx] = -x * Math.sin(this._phase);
       this._ringIdx = (this._ringIdx + 1) % winLen;
-      this._sampleCount++;
-      if (this._sampleCount < winLen) continue;
 
-      // Correlate the last winLen samples against 1200 Hz and 2400 Hz
-      let s12 = 0;
-      let c12 = 0;
-      let s24 = 0;
-      let c24 = 0;
+      this._bitPhase += phaseStep;
+      if (this._bitPhase < CARRIER_RAD_PER_BIT) continue;
+      this._bitPhase -= CARRIER_RAD_PER_BIT;
+
+      // The bit boundary fell `late` samples before the newest sample.
+      const late = this._bitPhase / phaseStep;
+      let sumI = 0;
+      let sumQ = 0;
       let idx = this._ringIdx;
       for (let k = 0; k < winLen; k++) {
-        const x = ring[idx];
-        s12 += x * sin12[k];
-        c12 += x * cos12[k];
-        s24 += x * sin24[k];
-        c24 += x * cos24[k];
-        idx++;
-        if (idx === winLen) idx = 0;
+        const t = k - (winLen - 1) + late + spb; // samples from the filter center
+        if (Math.abs(t) < spb) {
+          const w = Math.cos((Math.PI * t) / (2 * spb));
+          sumI += w * ringI[idx];
+          sumQ += w * ringQ[idx];
+        }
+        if (++idx === winLen) idx = 0;
       }
+      const level = Math.hypot(sumI, sumQ);
+      if (level < 1e-9) continue;
 
-      const e12 = s12 * s12 + c12 * c12;
-      const e24 = s24 * s24 + c24 * c24;
-      const diff = e24 - e12;
+      const useQ = this._bitIndex & 1;
+      const soft = useQ ? sumQ : sumI;
+      const other = useQ ? -sumI : sumQ;
+      const error = (soft >= 0 ? other : -other) / level;
+      const correction = LOOP_GAIN * error;
+      this._phase += correction;
+      this._bitPhase += correction;
 
-      // Zero-crossing bit clock alignment (PLL gently nudges sampling to center of each bit)
-      if ((diff >= 0 && this._prevDiff < 0) || (diff < 0 && this._prevDiff >= 0)) {
-        // Transition ideally happens halfway between bit samples (clockPhase ~ 0.5 * spb)
-        const target = spb * 0.5;
-        const err = target - this._clockPhase;
-        this._clockPhase += err * 0.35;
-      }
-      this._prevDiff = diff;
-
-      this._clockPhase += 1;
-      if (this._clockPhase >= spb) {
-        this._clockPhase -= spb;
-        this._pushBit(diff >= 0 ? 1 : 0, out, now);
-      }
+      const positive = soft >= 0 ? 1 : 0;
+      const bit = this._bitIndex & 2 ? positive ^ 1 : positive;
+      this._bitIndex = (this._bitIndex + 1) & 3;
+      this._pushBit(bit, out, now);
     }
 
     return out;

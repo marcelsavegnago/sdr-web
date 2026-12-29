@@ -1308,6 +1308,31 @@ button.hit-item:focus-visible {
   flex-wrap: wrap;
 }
 
+.radar-ref-form {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  padding: 6px 10px;
+  background: var(--bg-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.radar-ref-form input {
+  width: 150px;
+  background: var(--bg-1);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  padding: 5px 8px;
+  font-size: 12px;
+}
+
+.radar-ref-msg {
+  font-size: 11px;
+  color: var(--muted);
+}
+
 .radar-body {
   flex: 1;
   min-height: 0;
