@@ -799,6 +799,9 @@ export class RdsDecoder {
     this._bitInBlock = 0;
     this._badBlocks = 0;
     this._goodBlocks = 0;
+    this._bitCount = 0;
+    this._lastSeen = [null, null, null, null]; // per block type: { bit, data }
+    this._piCandidate = null;
     this._groupBlocks = [0, 0, 0, 0];
     this._groupValid = [false, false, false, false];
 
@@ -928,22 +931,60 @@ export class RdsDecoder {
     return -1;
   }
 
+  /**
+   * Noise looks like a valid block about 5 times every 1024 bits, so a lock takes two
+   * blocks of the right types at the right distance.
+   */
+  _findAlignment() {
+    const blk = this._identifyOffset(this._reg26);
+    if (blk < 0) return false;
+    const bit = this._bitCount;
+    const valid = [false, false, false, false];
+    let found = false;
+    for (let back = 1; back <= 4; back++) {
+      const type = (blk - back + 4) % 4;
+      const seen = this._lastSeen[type];
+      if (!seen || bit - seen.bit !== back * 26) continue;
+      found = true;
+      if (back <= blk) {
+        valid[type] = true; // same group
+        this._groupBlocks[type] = seen.data;
+      }
+    }
+    const data = (this._reg26 >>> 10) & 0xffff;
+    this._lastSeen[blk] = { bit, data };
+    if (!found) return false;
+    valid[blk] = true;
+    this._groupBlocks[blk] = data;
+    this._groupValid = valid;
+    this._synced = true;
+    this._expectedBlock = blk;
+    this._bitInBlock = 0;
+    this._badBlocks = 0;
+    this._goodBlocks = 2;
+    this._nextBlock();
+    return true;
+  }
+
+  _nextBlock() {
+    if (this._expectedBlock === 3) {
+      this._decodeGroup();
+      this._expectedBlock = 0;
+      this._groupValid = [false, false, false, false];
+    } else {
+      this._expectedBlock++;
+    }
+  }
+
   _pushBit(bit) {
     this._reg26 = (((this._reg26 << 1) | (bit & 1)) & 0x03ffffff) >>> 0;
 
-    if (!this._synced) {
-      const blk = this._identifyOffset(this._reg26);
-      if (blk === 0) {
-        // Lock tentatively on Block A
-        this._synced = true;
-        this._groupBlocks[0] = (this._reg26 >>> 10) & 0xffff;
-        this._groupValid = [true, false, false, false];
-        this._expectedBlock = 1;
-        this._bitInBlock = 0;
-        this._badBlocks = 0;
-        this._goodBlocks = 1;
-      }
-      return;
+    this._bitCount++;
+
+    // Also while losing blocks: after lost samples, the alignment is another one
+    if (!this._synced || this._badBlocks >= 2) {
+      if (this._findAlignment()) return;
+      if (!this._synced) return;
     }
 
     this._bitInBlock++;
@@ -971,21 +1012,16 @@ export class RdsDecoder {
         return;
       }
     }
-
-    if (this._expectedBlock === 3) {
-      this._decodeGroup();
-      this._expectedBlock = 0;
-      this._groupValid = [false, false, false, false];
-    } else {
-      this._expectedBlock++;
-    }
+    this._nextBlock();
   }
 
   _decodeGroup() {
     const [A, B, C, D] = this._groupBlocks;
     const [vA, vB, vC, vD] = this._groupValid;
     if (vA) {
-      this.pi = A.toString(16).toUpperCase().padStart(4, "0");
+      // A wrong block may pass the check now and then: believe it when it repeats
+      if (A === this._piCandidate) this.pi = A.toString(16).toUpperCase().padStart(4, "0");
+      this._piCandidate = A;
     }
     if (!vB) return;
 
