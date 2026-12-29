@@ -390,6 +390,19 @@ export class MemoryStore {
     return false;
   }
 
+  indexOf(id) {
+    return this._items.findIndex((m) => m.id === id);
+  }
+
+  /** Put a removed memory back where it was. */
+  restore(entry, index) {
+    const mem = normalizeMemory(entry);
+    if (!mem || this.indexOf(mem.id) !== -1) return false;
+    this._items.splice(Math.max(0, Math.min(this._items.length, index)), 0, mem);
+    this._save();
+    return true;
+  }
+
   toggleScan(id) {
     const idx = this._items.findIndex((m) => m.id === id);
     if (idx === -1) return null;

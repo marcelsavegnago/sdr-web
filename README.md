@@ -70,7 +70,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 
 ### Memories and smart scanner
 
-- **Memory bank:** comes with presets for aviation, broadcast FM, APRS, amateur radio, and satellites. Save, edit, search, and filter channels by group; clickable markers appear above the spectrum. Memories persist in `localStorage`, and new built-in presets are merged automatically.
+- **Memory bank:** comes with presets for aviation, broadcast FM, APRS, amateur radio, and satellites. Save, edit, search, and filter channels by group; clickable markers appear above the spectrum. Memories persist in `localStorage`, and new built-in presets are merged automatically. Volume, squelch, display settings, and the last channel are also remembered between visits.
 - **Import and export:** exchange memories as JSON or RFC 4180 CSV, with duplicate detection.
 - **Memory and range scanning:** scan saved channels (optionally within a single group) or sweep a frequency range in 12.5, 25, 50, or 100 kHz steps, with configurable dwell and hold times.
 - **DC spike avoidance:** the scanner automatically tunes the hardware **+200 kHz** above the target channel and shifts the signal back digitally, keeping the HackRF's center DC spike out of the scanned channel.
@@ -115,7 +115,7 @@ Use SDR Web in accordance with the radio and privacy laws of your country. Some 
 2. Connect your SDR and click **HackRF** or **RTL-SDR**, then select the device in the browser's USB prompt. To try the app without a device, click **Demo**.
 3. Choose a channel in **Memórias**, click the spectrum, or use the **MHz** button to enter a frequency. For aircraft, click **✈ Radar ADS-B**.
 4. Adjust gain in the **Rádio** tab and watch decoded data in **Decodif.** (Decoders).
-5. Click **Parar** to stop reception or exit Demo mode. Connecting a hardware device also ends Demo mode automatically.
+5. Click **Parar** to stop reception or exit Demo mode. Connecting a hardware device also ends Demo mode automatically. On phones and tablets, the connection buttons are hidden while receiving: tap **Parar** first to switch radios.
 
 You can install SDR Web as an app from the browser's address bar or menu.
 
@@ -169,14 +169,14 @@ Then unplug and reconnect the device. Most Linux distributions also install thes
 | <kbd>R</kbd> | Start / stop WAV recording |
 | <kbd>Space</kbd> | Pause / resume audio |
 
-Shortcuts are ignored while you are typing in an input or using a dropdown.
+Shortcuts are ignored while you are typing in an input or using a dropdown, and browser shortcuts (with <kbd>Ctrl</kbd>, <kbd>Alt</kbd>, or <kbd>Cmd</kbd>) keep working.
 
 | Mouse or touch | Action |
 | --- | --- |
 | Click or drag on the spectrum or waterfall | Tune to that frequency |
 | Drag the filter edges | Change the channel bandwidth |
 | Drag the yellow line vertically | Adjust the squelch |
-| Mouse wheel | Zoom between 1× and 16× |
+| Mouse wheel or two-finger pinch | Zoom between 1× and 16× |
 | <kbd>Shift</kbd> + drag, or drag the frequency ruler | Pan the spectrum |
 | Click the top or bottom half of a VFO digit, or scroll over it | Increase or decrease that digit |
 
@@ -227,6 +227,7 @@ sdr-web/
 | [`js/acars.js`](js/acars.js) | ACARS MSK demodulator and message parser |
 | [`js/map.js`](js/map.js) | Offline vector radar and Leaflet dark map |
 | [`js/radar-ref.js`](js/radar-ref.js) | Radar reference position |
+| [`js/settings.js`](js/settings.js) | Settings and last channel, stored in the browser |
 | [`js/recordings.js`](js/recordings.js) | Session recordings and memory limit |
 | [`js/ism433.js`](js/ism433.js) | Nexus/Rubicson and Prologue weather sensor decoder |
 | [`js/ctcss.js`](js/ctcss.js) | CTCSS and DCS sub-audible signaling detector |
