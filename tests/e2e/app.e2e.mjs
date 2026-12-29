@@ -412,6 +412,8 @@ test("A raw I/Q capture can be recorded, saved and played back to the decoders",
   await waitText("errorText", /Esta captura só cobre de 98\.988 a 100\.012 MHz/);
   assert.equal(await page.evaluate(() => window.__sdrApp.state.centerFreqHz), 99_500_000);
   await waitText("iqStatus", /Reprodução concluída/);
+  await page.waitForTimeout(1200); // the message stays after the next refresh of the panel
+  assert.match(await text("iqStatus"), /Reprodução concluída/);
   await waitText("statusText", /Desconectado/);
 
   await page.setInputFiles("#iqFileInput", { name: "x.sigmf", mimeType: "", buffer: Buffer.alloc(2048, 7) });

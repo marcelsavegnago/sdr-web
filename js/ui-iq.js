@@ -119,6 +119,7 @@ export function createIqPanel({ getRecordingInfo, connectReplay, disconnect, sho
       onEnd: async () => {
         if (state.device !== dev) return;
         await disconnect();
+        player = null; // otherwise the next tick would erase the message
         setStatus("Reprodução concluída.");
       },
     });
