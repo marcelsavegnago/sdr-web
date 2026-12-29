@@ -50,6 +50,12 @@ export function createIqPanel({ getRecordingInfo, connectReplay, disconnect, sho
       warn.textContent = `${rec.losses.length} perda(s) de amostras durante a gravação.`;
       item.append(warn);
     }
+    if (rec.lowLevel) {
+      const warn = document.createElement("p");
+      warn.className = "ism-note iq-loss";
+      warn.textContent = "Sinal fraco demais: aumente o ganho e grave de novo.";
+      item.append(warn);
+    }
     const actions = document.createElement("div");
     actions.className = "btn-row-tight";
     const play = document.createElement("button");

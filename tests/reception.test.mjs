@@ -1,6 +1,7 @@
 // Raw I/Q recording and playback, loss accounting and frequency correction
 import test from "node:test";
 import assert from "node:assert/strict";
+import { AdsbDecoder, encodeAdsbDf17, generateAdsbIqBurst } from "../js/adsb.js";
 import { RxMonitor } from "../js/diagnostics.js";
 import { DspEngine } from "../js/dsp.js";
 import { HackRFDevice, int8ToFloat32IQ, parseM0State } from "../js/hackrf.js";
@@ -237,4 +238,37 @@ test("An FM station reveals the crystal error, with its sign", () => {
   assert.equal(isFmReference(99_500_000, "WFM"), true);
   assert.equal(isFmReference(99_512_500, "WFM"), false);
   assert.equal(isFmReference(145_000_000, "NFM"), false);
+});
+
+test("A capture made with too little gain is flagged", () => {
+  const capture = (swing) => {
+    const rec = new IqRecorder();
+    rec.start(INFO);
+    rec.push(Float32Array.from({ length: 2000 }, (_, i) => ((i % 7) * swing) / 6 / 128 - 3 / 128));
+    return rec.stop().lowLevel;
+  };
+  assert.equal(capture(3), true); // one or two steps of noise over the DC offset
+  assert.equal(capture(40), false);
+});
+
+test("ADS-B decodes pulses that fall anywhere between two samples", () => {
+  const bytes = encodeAdsbDf17({ icao: 0xe48abc, kind: "identification", callsign: "TAM1234" });
+  const ideal = generateAdsbIqBurst(bytes, { amp: 1, carrierOffsetRad: 0 });
+  const chip = (n) => (ideal[n * 2] ? 1 : 0);
+  let seed = 7;
+  const noise = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 2 ** 32 - 0.5) * 0.02;
+  // Pulses shared between neighbouring samples, as the radio's limited bandwidth delivers them
+  for (let late = 0; late < 1; late += 0.1) {
+    const iq = new Float32Array(2 * 1000);
+    for (let n = 0; n < 1000; n++) {
+      const m = n - 300;
+      const a = m >= 0 && m <= 240 ? 0.2 * ((1 - late) * (m < 240 ? chip(m) : 0) + late * (m ? chip(m - 1) : 0)) : 0;
+      iq[n * 2] = a * Math.cos(0.02 * n) + noise();
+      iq[n * 2 + 1] = a * Math.sin(0.02 * n) + noise();
+    }
+    // Split in two blocks, with the frame across the boundary
+    const dec = new AdsbDecoder();
+    const got = [...dec.processIq(iq.slice(0, 800)), ...dec.processIq(iq.slice(800))];
+    assert.deepEqual(got.map((f) => f.callsign), ["TAM1234"], `late ${late.toFixed(1)}`);
+  }
 });

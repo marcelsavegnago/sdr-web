@@ -386,113 +386,100 @@ export function generateAdsbIqBurst(frameBytes, { amp = 0.72, carrierOffsetRad =
 
 // --- Physical 2 MSPS ADS-B Decoder ---
 
+const FRAME_SAMPLES = 240; // preamble (16) + 112 bits
+
+/**
+ * Real pulses rarely line up with our samples: each half-microsecond pulse is shared between
+ * sample n (1 - late) and the next one (late). Returns that share and the pulse height,
+ * measured on the four preamble pulses (0, 1, 3.5 and 4.5 us), or null without a preamble.
+ */
+function findPreamble(mag, i, minHigh) {
+  const a = mag[i] + mag[i + 1];
+  if (a < minHigh) return null;
+  const b = mag[i + 2] + mag[i + 3];
+  if (b < minHigh) return null;
+  const c = mag[i + 7] + mag[i + 8];
+  if (c < minHigh) return null;
+  const d = mag[i + 9] + mag[i + 10];
+  if (d < minHigh) return null;
+  const height = (a + b + c + d) / 4;
+  const quiet =
+    mag[i + 4] + mag[i + 5] + mag[i + 6] + mag[i + 11] + mag[i + 12] + mag[i + 13] + mag[i + 14] + mag[i + 15];
+  if (quiet / 8 > height * 0.4) return null;
+  if (Math.min(a, b, c, d) < height * 0.5) return null;
+  return { height, late: (mag[i + 1] + mag[i + 3] + mag[i + 8] + mag[i + 10]) / (4 * height) };
+}
+
+/** Input must be free of DC: a constant offset distorts the pulse heights of weak signals. */
 export class AdsbDecoder {
   constructor() {
-    this._tailMag = new Float32Array(0);
     this._frameBytes = new Uint8Array(14);
-    this.framesDecoded = 0;
+    this.reset();
   }
 
   reset() {
-    this._tailMag = new Float32Array(0);
+    this._tail = new Float32Array(0);
     this.framesDecoded = 0;
   }
 
   processIq(iqInterleaved, sampleRate = 2_000_000, now = Date.now()) {
-    if (!iqInterleaved || iqInterleaved.length < 480) return [];
+    if (!iqInterleaved || iqInterleaved.length < FRAME_SAMPLES * 2) return [];
     // ADS-B PPM requires ~2 MSPS (allow 1.8 - 2.2 MSPS tolerance)
     if (sampleRate < 1_800_000 || sampleRate > 2_200_000) return [];
 
-    const numSamples = iqInterleaved.length >> 1;
-    const tailLen = this._tailMag.length;
-    const total = tailLen + numSamples;
+    const iq = new Float32Array(this._tail.length + iqInterleaved.length);
+    iq.set(this._tail);
+    iq.set(iqInterleaved, this._tail.length);
+    const total = iq.length >> 1;
+
     const mag = new Float32Array(total);
-    if (tailLen > 0) mag.set(this._tailMag, 0);
-
     let sumMag = 0;
-    for (let i = 0; i < numSamples; i++) {
-      const re = iqInterleaved[i * 2];
-      const im = iqInterleaved[i * 2 + 1];
-      const m = Math.sqrt(re * re + im * im);
-      mag[tailLen + i] = m;
-      sumMag += m;
+    for (let i = 0; i < total; i++) {
+      const re = iq[i * 2];
+      const im = iq[i * 2 + 1];
+      mag[i] = Math.sqrt(re * re + im * im);
+      sumMag += mag[i];
     }
-
-    const noiseFloor = numSamples > 0 ? sumMag / numSamples : 0;
-    const minHigh = Math.max(0.03, noiseFloor * 1.4);
-    const limit = total - 240;
+    const minHigh = Math.max(0.004, (sumMag / total) * 1.4);
+    // Positions past the limit are examined with the next block, which starts there.
+    const limit = Math.max(0, total - FRAME_SAMPLES);
     const out = [];
-    const bytes = this._frameBytes;
-
-    for (let i = 0; i <= limit; i++) {
-      const p0 = mag[i];
-      if (p0 < minHigh) continue;
-      const p1 = mag[i + 1];
-      if (p0 <= p1) continue;
-      const p2 = mag[i + 2];
-      if (p2 < minHigh || p2 <= mag[i + 3]) continue;
-      const p7 = mag[i + 7];
-      if (p7 < minHigh || p7 <= mag[i + 6]) continue;
-      const p9 = mag[i + 9];
-      if (p9 < minHigh || p9 <= mag[i + 8]) continue;
-
-      const highAvg = (p0 + p2 + p7 + p9) * 0.25;
-      // Quiet valleys in preamble: 1, 3, 4, 5, 6, 8, 10..15
-      const lowAvg =
-        (p1 +
-          mag[i + 3] +
-          mag[i + 4] +
-          mag[i + 5] +
-          mag[i + 6] +
-          mag[i + 8] +
-          mag[i + 10] +
-          mag[i + 11] +
-          mag[i + 12] +
-          mag[i + 13] +
-          mag[i + 14] +
-          mag[i + 15]) /
-        12;
-
-      if (highAvg < lowAvg * 1.6) continue;
-      if (
-        mag[i + 4] >= highAvg * 0.65 ||
-        mag[i + 5] >= highAvg * 0.65 ||
-        mag[i + 11] >= highAvg * 0.65 ||
-        mag[i + 12] >= highAvg * 0.65 ||
-        mag[i + 13] >= highAvg * 0.65 ||
-        mag[i + 14] >= highAvg * 0.65
-      ) {
-        continue;
-      }
-
-      // Decode 112 PPM bits
-      const base = i + 16;
-      for (let byteIdx = 0; byteIdx < 14; byteIdx++) {
-        let bVal = 0;
-        const off = base + byteIdx * 16;
-        for (let bit = 0; bit < 8; bit++) {
-          bVal = (bVal << 1) | (mag[off + bit * 2] > mag[off + bit * 2 + 1] ? 1 : 0);
-        }
-        bytes[byteIdx] = bVal;
-      }
-
-      const df = (bytes[0] >> 3) & 0x1f;
-      if (df !== 17 && df !== 18) continue;
-
-      if (verifyAdsbCrc24(bytes)) {
-        const parsed = parseAdsbFrame(bytes.slice(), now);
-        if (parsed) {
-          this.framesDecoded++;
-          out.push(parsed);
-          i += 239; // skip past decoded frame
-        }
+    let i = 0;
+    while (i < limit) {
+      const preamble = findPreamble(mag, i, minHigh);
+      const parsed = preamble && this._decodeAt(mag, i, preamble, now);
+      if (parsed) {
+        this.framesDecoded++;
+        out.push(parsed);
+        i += FRAME_SAMPLES; // skip past decoded frame
+      } else {
+        i++;
       }
     }
-
-    // Keep 240-sample overlap tail for frames straddling blocks
-    const keep = Math.min(240, total);
-    this._tailMag = mag.slice(total - keep);
+    this._tail = iq.slice(Math.min(i, total) * 2);
     return out;
+  }
+
+  _decodeAt(mag, start, { height, late }, now) {
+    const bytes = this._frameBytes;
+    // Bit 1 is a pulse then silence, bit 0 the opposite. Expected samples, besides what is
+    // left of the previous pulse: [1 - late, late] or [0, 1 - late]. Choose the closer one.
+    const w0 = 1 - late;
+    const w1 = 2 * late - 1;
+    const middle = (height * late * late) / 2;
+    let previous = 0; // height still coming from a pulse at the end of the previous bit
+    let n = start + 16;
+    for (let byteIdx = 0; byteIdx < 14; byteIdx++) {
+      let value = 0;
+      for (let bit = 0; bit < 8; bit++, n += 2) {
+        const one = w0 * (mag[n] - previous) + w1 * mag[n + 1] > middle;
+        value = (value << 1) | (one ? 1 : 0);
+        previous = one ? 0 : late * height;
+      }
+      bytes[byteIdx] = value;
+      if (byteIdx === 0 && value >> 3 !== 17 && value >> 3 !== 18) return null;
+    }
+    return verifyAdsbCrc24(bytes) ? parseAdsbFrame(bytes.slice(), now) : null;
   }
 }
 

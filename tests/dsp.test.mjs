@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { encodeAdsbDf17, generateAdsbIqBurst } from "../js/adsb.js";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -719,7 +720,7 @@ test("DspEngine resamples 2 MSPS audio to exact 48 kHz for playback and all audi
   }
 });
 
-test("IQ DC removal suppresses a large center DC spike and preserves off-center signals and ADS-B input", () => {
+test("IQ DC removal suppresses a large center DC spike and preserves off-center signals and weak ADS-B", () => {
   const fsIn = 2_000_000;
   let seed = 12345;
   const noise = () => {
@@ -774,13 +775,10 @@ test("IQ DC removal suppresses a large center DC spike and preserves off-center 
 
   const adsb = new DspEngine();
   adsb.configure({ mode: "AM", centerFreqHz: 1_090_000_000, adsbEnabled: true });
-  let received = null;
-  adsb.adsbDecoder.processIq = (iq) => {
-    received = iq;
-    return [];
-  };
-  adsb.processBlock(dcBlock, fsIn);
-  assert.equal(received, dcBlock, "ADS-B receives the original IQ samples");
+  const burst = generateAdsbIqBurst(encodeAdsbDf17({ icao: 0xe48abc, kind: "identification", callsign: "TAM1234" }), { amp: 0.1 });
+  const block = makeBlock(); // the DC offset is over three times the pulse height
+  for (let i = 0; i < burst.length; i++) block[8000 + i] += burst[i];
+  assert.equal(adsb.processBlock(block, fsIn).decoded.adsbFrames.length, 1);
 });
 
 test("Strong stations next to the tuned channel do not leak into NFM or WFM", () => {

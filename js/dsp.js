@@ -1130,7 +1130,7 @@ export class DspEngine {
         rds = this.rdsDecoder.processMpx(mpx, mpxRate);
       }
       if (runAdsb) {
-        adsbFrames = this.adsbDecoder.processIq(rawIq, sampleRate);
+        adsbFrames = this.adsbDecoder.processIq(iqInterleaved, sampleRate);
       }
       if (runAcars && squelchOpen) {
         acarsMessages = this.acarsDecoder.processAudio(audio, effAudioRate);
