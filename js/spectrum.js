@@ -101,6 +101,9 @@ export class SpectrumView {
     this._dragMode = null; // null | "tune" | "bw-left" | "bw-right" | "squelch" | "pan"
     this._dragStartX = 0;
     this._dragStartPan = 0;
+    this._pointers = new Map(); // active touches, shared by both canvases: id -> { x, y }
+    this._pinch = null; // { dist, zoom, anchorHz } while two fingers are down
+    this._touchStart = null; // settings to restore if the first finger turns out to be a pinch
     this._hover = null; // { x, y, freqHz, db }
     this._rulerHeight = 22;
     this.memories = [];
@@ -114,6 +117,12 @@ export class SpectrumView {
     this._rafId = null;
     this._bindEvents();
     this.resize();
+    // The canvases also change size when badges, banners or panels around them do.
+    if (typeof ResizeObserver !== "undefined") {
+      const observer = new ResizeObserver(() => this.resize());
+      observer.observe(this.specCanvas.parentElement);
+      observer.observe(this.wfCanvas.parentElement);
+    }
     this.startLoop();
   }
 
@@ -219,6 +228,13 @@ export class SpectrumView {
     this.wfCtx.fillRect(0, 0, this.wfCanvas.width, this.wfCanvas.height);
   }
 
+  /** Remove the live trace; the waterfall history stays. */
+  clearSpectrum() {
+    this._binsDb = null;
+    this._peakDb = null;
+    this._dirtyWaterfall = false;
+  }
+
   pushSpectrum(binsDb, peakDb = null) {
     this._binsDb = binsDb;
     this._peakDb = peakDb;
@@ -243,12 +259,21 @@ export class SpectrumView {
       const targetW = Math.max(1, Math.round(wRect.width));
       const targetH = Math.max(1, Math.round(wRect.height));
       if (this.wfCanvas.width !== targetW || this.wfCanvas.height !== targetH) {
+        // Resizing erases a canvas: carry the history over.
+        let history = null;
+        if (this._wfWidth && this._wfHeight) {
+          history = document.createElement("canvas");
+          history.width = this._wfWidth;
+          history.height = this._wfHeight;
+          history.getContext("2d").drawImage(this.wfCanvas, 0, 0);
+        }
         this.wfCanvas.width = targetW;
         this.wfCanvas.height = targetH;
         this._wfWidth = targetW;
         this._wfHeight = targetH;
         this._wfImageData = this.wfCtx.createImageData(targetW, 1);
         this.clearWaterfall();
+        if (history) this.wfCtx.drawImage(history, 0, 0, targetW, history.height);
       }
     }
   }
@@ -273,8 +298,59 @@ export class SpectrumView {
     }
   }
 
+  _startPinch(rect) {
+    const [a, b] = [...this._pointers.values()];
+    const start = this._touchStart;
+    // Undo what the first finger changed before the second one landed
+    if (start && start.offsetHz !== this.offsetHz) {
+      this.offsetHz = start.offsetHz;
+      this.callbacks.onOffsetChange?.(start.offsetHz);
+    }
+    if (start && start.bandwidthHz !== this.bandwidthHz) {
+      this.bandwidthHz = start.bandwidthHz;
+      this.callbacks.onBandwidthChange?.(start.bandwidthHz);
+    }
+    if (start && start.squelchDb !== this.squelchDb) {
+      this.squelchDb = start.squelchDb;
+      this.callbacks.onSquelchChange?.(start.squelchDb);
+    }
+    this._dragMode = null;
+    this._hover = null;
+    this._pinch = {
+      dist: Math.max(20, Math.hypot(a.x - b.x, a.y - b.y)),
+      zoom: this.zoom,
+      anchorHz: this.xToOffset((a.x + b.x) / 2 - rect.left, rect.width),
+    };
+  }
+
+  _movePinch(rect) {
+    const [a, b] = [...this._pointers.values()];
+    const dist = Math.hypot(a.x - b.x, a.y - b.y);
+    this.setZoom((this._pinch.zoom * dist) / this._pinch.dist);
+    // Keep the frequency that was between the fingers between them
+    const mid = ((a.x + b.x) / 2 - rect.left) / Math.max(1, rect.width);
+    this.panOffsetHz = this._pinch.anchorHz - (mid - 0.5) * this.getVisibleSpanHz();
+    this.getVisibleBoundsHz();
+  }
+
   _bindEvents() {
     const onPointerDown = (canvas, e) => {
+      if (e.pointerType === "touch") {
+        this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this._pointers.size === 1) {
+          this._touchStart = {
+            x: e.clientX,
+            y: e.clientY,
+            offsetHz: this.offsetHz,
+            bandwidthHz: this.bandwidthHz,
+            squelchDb: this.squelchDb,
+          };
+        } else {
+          canvas.setPointerCapture?.(e.pointerId);
+          if (this._pointers.size === 2) this._startPinch(canvas.getBoundingClientRect());
+          return;
+        }
+      }
       const rect = canvas.getBoundingClientRect();
       const x = e.clientX - rect.left;
       const y = e.clientY - rect.top;
@@ -285,7 +361,14 @@ export class SpectrumView {
       if (isSpec && this._markerRects.length > 0) {
         for (const r of this._markerRects) {
           if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
-            this.callbacks.onMemoryClick?.(r.mem);
+            if (e.pointerType === "touch") {
+              // Wait for the finger to lift: it may be the start of a pinch
+              this._dragMode = "tap";
+              this._tapMemory = r.mem;
+              canvas.setPointerCapture?.(e.pointerId);
+            } else {
+              this.callbacks.onMemoryClick?.(r.mem);
+            }
             return;
           }
         }
@@ -328,13 +411,29 @@ export class SpectrumView {
       }
 
       // Default: tune offset
-      this._dragMode = "tune";
       canvas.setPointerCapture?.(e.pointerId);
+      if (e.pointerType === "touch") {
+        this._dragMode = "tap";
+        this._tapMemory = null;
+        return;
+      }
+      this._dragMode = "tune";
       this._applyTuneAtX(x, rect.width);
     };
 
     const onPointerMove = (canvas, e) => {
       const rect = canvas.getBoundingClientRect();
+      if (this._pointers.has(e.pointerId)) {
+        this._pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+        if (this._pinch) {
+          if (this._pointers.size === 2) this._movePinch(rect);
+          return;
+        }
+        const start = this._touchStart;
+        if (this._dragMode === "tap" && Math.hypot(e.clientX - start.x, e.clientY - start.y) > 6) {
+          this._dragMode = "tune";
+        }
+      }
       const x = Math.max(0, Math.min(rect.width, e.clientX - rect.left));
       const y = Math.max(0, Math.min(rect.height, e.clientY - rect.top));
       const isSpec = canvas === this.specCanvas;
@@ -411,6 +510,17 @@ export class SpectrumView {
     };
 
     const onPointerUp = (canvas, e) => {
+      this._pointers.delete(e.pointerId);
+      if (this._pinch) {
+        // The finger left behind must not start tuning
+        if (this._pointers.size === 0) this._pinch = null;
+        return;
+      }
+      if (this._dragMode === "tap" && e.type === "pointerup") {
+        const rect = canvas.getBoundingClientRect();
+        if (this._tapMemory) this.callbacks.onMemoryClick?.(this._tapMemory);
+        else this._applyTuneAtX(e.clientX - rect.left, rect.width);
+      }
       if (this._dragMode) {
         this._dragMode = null;
         canvas.releasePointerCapture?.(e.pointerId);

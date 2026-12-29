@@ -7,7 +7,8 @@ import { SpectrumView } from "./spectrum.js";
 import { AudioPlayer } from "./audio.js";
 import { WavRecorder } from "./wav.js";
 import { MemoryStore } from "./memories.js";
-import { ScannerController } from "./scanner.js";
+import { ScannerController, parseStrictDecimal } from "./scanner.js";
+import { loadSettings, saveSettings } from "./settings.js";
 import { $, formatBw } from "./dom.js";
 import { state } from "./state.js";
 import { ADSB_FREQ_HZ, isAdsbFrequency, planTuning } from "./tuning.js";
@@ -76,6 +77,7 @@ const recorder = new WavRecorder(AUDIO_RATE, (rec) => {
 });
 
 // DOM references
+const shell = document.querySelector(".console-shell");
 const workspace = $("workspace");
 const sidebar = $("sidebar");
 const sidebarBackdrop = $("sidebarBackdrop");
@@ -114,7 +116,7 @@ const btnZoomOut = $("btnZoomOut");
 const btnZoomReset = $("btnZoomReset");
 const btnZoomIn = $("btnZoomIn");
 
-const modeButtons = Array.from(document.querySelectorAll(".mode-btn"));
+const modeButtons = Array.from(document.querySelectorAll(".mode-btn[data-mode]"));
 const presetButtons = Array.from(document.querySelectorAll(".preset-btn"));
 const tabButtons = Array.from(document.querySelectorAll(".tab-btn"));
 const tabPanels = Array.from(document.querySelectorAll(".tab-panel"));
@@ -272,6 +274,62 @@ function syncDspConfig() {
     peakHold: state.peakHold,
     memories: memoryStore.getAll(),
   });
+  scheduleSettingsSave();
+}
+
+// Settings remembered between visits
+let settingsTimer = null;
+
+function scheduleSettingsSave() {
+  // Keep the user's own channel, not the ones the scanner is hopping through.
+  if (scanner.running) return;
+  clearTimeout(settingsTimer);
+  settingsTimer = setTimeout(persistSettings, 300);
+}
+
+function persistSettings() {
+  clearTimeout(settingsTimer);
+  settingsTimer = null;
+  saveSettings(globalThis.localStorage, {
+    freqHz: getTunedFreqHz(),
+    mode: state.mode,
+    bandwidthHz: state.bandwidthHz,
+    volume: Number(volumeSlider.value),
+    squelchDb: state.squelchDb,
+    agcMode: state.agcMode,
+    palette: state.palette,
+    fftSize: state.fftSize,
+    averaging: state.averaging,
+    minDb: state.minDb,
+    maxDb: state.maxDb,
+  });
+}
+
+function applySavedSettings(s) {
+  if (s.mode) setMode(s.mode);
+  if (s.bandwidthHz) state.bandwidthHz = s.bandwidthHz;
+  for (const key of ["squelchDb", "agcMode", "palette", "fftSize", "averaging", "minDb", "maxDb"]) {
+    if (s[key] !== undefined) state[key] = s[key];
+  }
+  if (s.volume !== undefined) {
+    volumeSlider.value = String(s.volume);
+    volumeValue.textContent = `${s.volume}%`;
+    audioPlayer.setVolume(s.volume / 100);
+  }
+  syncBwUi();
+  squelchSlider.value = String(state.squelchDb);
+  squelchValue.textContent = `${state.squelchDb} dB`;
+  agcSelect.value = state.agcMode;
+  paletteSelect.value = state.palette;
+  fftSizeSelect.value = String(state.fftSize);
+  const avgPct = Math.round(state.averaging * 100);
+  avgSlider.value = String(avgPct);
+  avgValue.textContent = `${avgPct}%`;
+  minDbSlider.value = String(state.minDb);
+  minDbValue.textContent = `${state.minDb} dB`;
+  maxDbSlider.value = String(state.maxDb);
+  maxDbValue.textContent = `${state.maxDb} dB`;
+  if (s.freqHz) tuneToFrequency(s.freqHz);
 }
 
 function handleIqBlock(iq, sampleRate, clipRatio) {
@@ -294,6 +352,7 @@ function handleIqBlock(iq, sampleRate, clipRatio) {
 }
 
 function handleDspResult(res) {
+  if (!state.device) return; // block still in flight when the radio was stopped
   const { spectrumDb, peakDb, audio, metrics, decoded } = res;
   spectrumView.pushSpectrum(spectrumDb, peakDb);
 
@@ -330,6 +389,21 @@ function handleDspResult(res) {
     decoders.handleDecodedOutput(decoded);
   }
   updateStatusPill();
+}
+
+/** Without a radio, the meters and the live trace must not keep showing the last signal. */
+function clearLiveReadings() {
+  smeterLabel.textContent = "S1";
+  smeterFill.style.width = "0%";
+  metricSignal.textContent = "-100.0 dBFS";
+  metricSnr.textContent = "0.0 dB";
+  metricSquelch.textContent = "FECHADO";
+  metricSquelch.dataset.open = "false";
+  metricClip.textContent = "0.0%";
+  state.lastMetrics = null;
+  spectrumView.clearSpectrum();
+  signals.updateSubtoneUi(null);
+  resetDecoders("rds");
 }
 
 function getTunedFreqHz() {
@@ -524,6 +598,7 @@ function showError(msg) {
 
 function hideError() {
   errorBanner.classList.add("hidden");
+  freqInput.removeAttribute("aria-invalid");
 }
 
 /** The radio stopped delivering samples (cable pulled, USB error): leave the connected state. */
@@ -547,6 +622,8 @@ async function disconnectCurrent() {
       // ignore close errors
     }
   }
+  clearLiveReadings();
+  shell.classList.remove("is-connected");
   btnDisconnect.classList.add("hidden");
   gainHackrf.classList.add("hidden");
   gainRtlsdr.classList.add("hidden");
@@ -689,6 +766,7 @@ async function connectDeviceInner(type) {
     $("adsbHint").classList.add("hidden");
     populateSampleRates(type);
     btnDisconnect.classList.remove("hidden");
+    shell.classList.add("is-connected");
     spectrumView.clearWaterfall();
     if (dspWorker) dspWorker.postMessage({ type: "reset" });
     else if (fallbackEngine) fallbackEngine.reset();
@@ -729,6 +807,9 @@ function toggleRecording() {
   if (recorder.recording) {
     recorder.stop();
     releaseRecording();
+  } else if (!state.device) {
+    showError("Nada para gravar: conecte um rádio ou abra o Demo primeiro.");
+    return;
   } else {
     recorder.start(
       {
@@ -789,16 +870,28 @@ btnDirectFreq.addEventListener("click", () => {
   freqInput.select();
 });
 
-btnCancelFreq.addEventListener("click", () => freqForm.classList.add("hidden"));
+function closeFreqForm() {
+  if (freqInput.hasAttribute("aria-invalid")) hideError();
+  freqForm.classList.add("hidden");
+  btnDirectFreq.focus();
+}
+
+btnCancelFreq.addEventListener("click", closeFreqForm);
+freqForm.addEventListener("keydown", (e) => {
+  if (e.key === "Escape") closeFreqForm();
+});
 
 freqForm.addEventListener("submit", (e) => {
   e.preventDefault();
-  const raw = freqInput.value.replace(",", ".").trim();
-  const mhz = Number.parseFloat(raw);
-  if (Number.isFinite(mhz) && mhz >= 1 && mhz <= 6000) {
-    tuneToFrequency(Math.round(mhz * 1e6));
+  const mhz = parseStrictDecimal(freqInput.value);
+  if (mhz === null || mhz < 1 || mhz > 6000) {
+    showError("Frequência inválida: digite um valor em MHz entre 1 e 6000, como 99.5.");
+    freqInput.setAttribute("aria-invalid", "true");
+    freqInput.select();
+    return;
   }
-  freqForm.classList.add("hidden");
+  closeFreqForm();
+  tuneToFrequency(Math.round(mhz * 1e6));
 });
 
 // Zoom buttons
@@ -872,6 +965,7 @@ volumeSlider.addEventListener("input", () => {
   const v = Number(volumeSlider.value);
   volumeValue.textContent = `${v}%`;
   audioPlayer.setVolume(v / 100);
+  scheduleSettingsSave();
 });
 
 // Hardware gains
@@ -961,8 +1055,21 @@ autoRecordToggle.addEventListener("change", () => {
   recorder.autoSquelch = autoRecordToggle.checked;
 });
 
+function setAudioPaused(paused) {
+  state.audioPaused = paused;
+  $("pausedBanner").classList.toggle("hidden", !paused);
+}
+$("btnResumeAudio").addEventListener("click", () => setAudioPaused(false));
+
+// Space must press a button reached with Tab, but a button that was merely clicked
+// keeps the focus too: there, Space stays the pause shortcut.
+let focusFromKeyboard = false;
+window.addEventListener("pointerdown", () => (focusFromKeyboard = false), true);
+window.addEventListener("keydown", (e) => e.key === "Tab" && (focusFromKeyboard = true), true);
+
 // Keyboard Shortcuts
 window.addEventListener("keydown", (e) => {
+  if (e.ctrlKey || e.metaKey || e.altKey) return; // browser and system shortcuts
   const tag = (e.target && e.target.tagName) || "";
   if (tag === "INPUT" || tag === "SELECT" || tag === "TEXTAREA") return;
 
@@ -973,8 +1080,9 @@ window.addEventListener("keydown", (e) => {
     e.preventDefault();
     toggleRecording();
   } else if (e.key === " ") {
+    if (focusFromKeyboard && e.target.closest?.("button, a, summary")) return;
     e.preventDefault();
-    state.audioPaused = !state.audioPaused;
+    if (!e.repeat) setAudioPaused(!state.audioPaused);
   } else if (e.key === "ArrowLeft") {
     e.preventDefault();
     tuneToFrequency(getTunedFreqHz() - (MODE_STEP_HZ[state.mode] || 10_000), true);
@@ -994,6 +1102,7 @@ window.addEventListener("keydown", (e) => {
 });
 
 window.addEventListener("resize", () => spectrumView.resize());
+window.addEventListener("pagehide", () => settingsTimer !== null && persistSettings());
 window.addEventListener("beforeunload", () => {
   if (state.device) state.device.close();
 });
@@ -1105,6 +1214,7 @@ renderVfo();
 syncBwUi();
 populateSampleRates("demo");
 initDsp();
+applySavedSettings(loadSettings(globalThis.localStorage));
 spectrumView.resize();
 
 images.clearSstvCanvas();
