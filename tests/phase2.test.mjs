@@ -417,6 +417,46 @@ test("Range scan validation rejects invalid input with Portuguese errors", () =>
   assert.match(big.error, /máximo 2\.000/);
 });
 
+test("Automatic squelch follows the noise floor whatever the gain, and does not silence the decoders", () => {
+  const fs = 2_000_000;
+  const n = 65_536;
+  let seed = 7;
+  const gauss = () => {
+    let sum = 0;
+    for (let k = 0; k < 6; k++) sum += (seed = (seed * 48271) % 2147483647) / 2147483647;
+    return sum - 3;
+  };
+  const run = (gain, carrier, config = {}) => {
+    const eng = new DspEngine(48_000);
+    eng.configure({ mode: "NFM", bandwidthHz: 12_500, offsetHz: -200_000, squelchDb: -70, squelchAuto: true, ...config });
+    let decoded = 0;
+    eng.aprsDecoder.processAudio = (audio) => {
+      decoded += audio.some((v) => v !== 0) ? 1 : 0;
+      return [];
+    };
+    let opened = 0;
+    let heard = 0;
+    for (let b = 0; b < 12; b++) {
+      const iq = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) {
+        const ph = (-2 * Math.PI * 200_000 * (i + b * n)) / fs;
+        iq[i * 2] = gain * (gauss() + carrier * Math.cos(ph));
+        iq[i * 2 + 1] = gain * (gauss() + carrier * Math.sin(ph));
+      }
+      const res = eng.processBlock(iq, fs);
+      opened += res.metrics.squelchOpen ? 1 : 0;
+      heard += res.audio.some((v) => v !== 0) ? 1 : 0;
+    }
+    return { opened, heard, decoded };
+  };
+  for (const gain of [0.002, 0.05]) {
+    assert.deepEqual(run(gain, 0), { opened: 0, heard: 0, decoded: 12 }, `noise only, gain ${gain}`);
+    assert.equal(run(gain, 0.5).opened, 12, `signal, gain ${gain}`);
+  }
+  assert.equal(run(0.05, 0, { squelchAuto: false }).opened, 12, "a fixed threshold opens on noise at high gain");
+  assert.equal(run(0.05, 0, { mode: "USB", bandwidthHz: 2_700 }).opened, 12, "SSB stays open");
+});
+
 test("DspEngine resetSquelch clears squelch hold and tuneSeq change resets squelch", () => {
   const eng = new DspEngine(48_000, 2048);
   eng.demod._squelchOpen = true;

@@ -137,6 +137,7 @@ const stereoToggle = $("stereoToggle");
 const stereoStatus = $("stereoStatus");
 const squelchSlider = $("squelchSlider");
 const squelchValue = $("squelchValue");
+const squelchAutoToggle = $("squelchAutoToggle");
 const volumeSlider = $("volumeSlider");
 const volumeValue = $("volumeValue");
 
@@ -183,8 +184,7 @@ const spectrumView = new SpectrumView($("spectrumCanvas"), $("waterfallCanvas"),
   },
   onSquelchChange: (db) => {
     state.squelchDb = db;
-    squelchSlider.value = String(db);
-    squelchValue.textContent = `${db} dB`;
+    syncSquelchUi();
     syncDspConfig();
   },
   onZoomChange: (z) => {
@@ -248,6 +248,7 @@ function syncDspConfig() {
     averaging: state.averaging,
     peakHold: state.peakHold,
     squelchDb: state.squelchDb,
+    squelchAuto: state.squelchAuto,
     agcMode: state.agcMode,
     noiseReduction: state.noiseReduction,
     notchMode: state.notchMode,
@@ -283,6 +284,7 @@ function syncDspConfig() {
     mode: state.mode,
     bandwidthHz: state.bandwidthHz,
     squelchDb: state.squelchDb,
+    squelchAuto: state.squelchAuto,
     minDb: state.minDb,
     maxDb: state.maxDb,
     palette: state.palette,
@@ -313,6 +315,7 @@ function persistSettings() {
     bandwidthHz: state.bandwidthHz,
     volume: Number(volumeSlider.value),
     squelchDb: state.squelchDb,
+    squelchAuto: state.squelchAuto,
     agcMode: state.agcMode,
     stereo: state.stereo,
     ...Object.fromEntries(NOISE_SETTINGS.map((key) => [key, state[key]])),
@@ -330,7 +333,9 @@ function applySavedSettings(s) {
   ppm.load(s);
   if (s.mode) setMode(s.mode);
   if (s.bandwidthHz) state.bandwidthHz = s.bandwidthHz;
-  for (const key of ["squelchDb", "agcMode", "stereo", ...NOISE_SETTINGS, "palette", "fftSize", "averaging", "minDb", "maxDb"]) {
+  // Someone who had already chosen a threshold keeps it
+  if (s.squelchAuto === undefined && s.squelchDb !== undefined && s.squelchDb !== -70) state.squelchAuto = false;
+  for (const key of ["squelchDb", "squelchAuto", "agcMode", "stereo", ...NOISE_SETTINGS, "palette", "fftSize", "averaging", "minDb", "maxDb"]) {
     if (s[key] !== undefined) state[key] = s[key];
   }
   if (s.volume !== undefined) {
@@ -339,8 +344,7 @@ function applySavedSettings(s) {
     audioPlayer.setVolume(s.volume / 100);
   }
   syncBwUi();
-  squelchSlider.value = String(state.squelchDb);
-  squelchValue.textContent = `${state.squelchDb} dB`;
+  syncSquelchUi();
   agcSelect.value = state.agcMode;
   noise.sync();
   stereoToggle.checked = state.stereo;
@@ -425,12 +429,13 @@ function handleDspResult(res) {
   noise.onMetrics(metrics);
   setStereoStatus(metrics.stereo ? "Estéreo" : "Mono");
   ppm.onMetrics(metrics, (audio?.length || 0) / AUDIO_RATE);
-  if (scanner.running) {
-    scanner.tick(metrics);
-  }
   signals.updateSubtoneUi(metrics.subtone || null);
   if (decoded) {
     decoders.handleDecodedOutput(decoded);
+  }
+  // Last: it may hop to another channel, and this block belongs to the current one
+  if (scanner.running) {
+    scanner.tick(metrics);
   }
   updateStatusPill();
 }
@@ -627,6 +632,12 @@ function setMode(mode) {
   syncDspConfig();
 }
 
+function syncSquelchUi() {
+  squelchSlider.value = String(state.squelchDb);
+  squelchValue.textContent = state.squelchAuto ? "Automático" : `${state.squelchDb} dB`;
+  squelchAutoToggle.checked = state.squelchAuto;
+}
+
 function syncBwUi() {
   const cfg = MODE_CONFIG[state.mode] || MODE_CONFIG.NFM;
   bwSlider.min = String(cfg.minBw);
@@ -802,6 +813,14 @@ async function connectDeviceInner(type, replay) {
       await dev.open();
       state.sampleRate = dev.sampleRate;
       dev.ppm = ppm.get(type);
+      const plan = planTuning({
+        targetHz: getTunedFreqHz(),
+        centerFreqHz: state.centerFreqHz,
+        sampleRate: state.sampleRate,
+        deviceType: type,
+      });
+      state.centerFreqHz = plan.centerFreqHz;
+      state.offsetHz = plan.offsetHz;
       await dev.setFrequency(state.centerFreqHz);
       await dev.setLnaGain(state.lnaGain);
       await dev.setVgaGain(state.vgaGain);
@@ -1061,7 +1080,14 @@ stereoToggle.addEventListener("change", () => {
 
 squelchSlider.addEventListener("input", () => {
   state.squelchDb = Number(squelchSlider.value);
-  squelchValue.textContent = `${state.squelchDb} dB`;
+  state.squelchAuto = false;
+  syncSquelchUi();
+  syncDspConfig();
+});
+
+squelchAutoToggle.addEventListener("change", () => {
+  state.squelchAuto = squelchAutoToggle.checked;
+  syncSquelchUi();
   syncDspConfig();
 });
 

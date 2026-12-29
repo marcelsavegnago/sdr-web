@@ -64,7 +64,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 - **DSP off the main thread:** signal processing and decoding run in a module Web Worker, keeping the interface responsive.
 - **Spectrum and waterfall:** HiDPI rendering, selectable **1024 / 2048 / 4096**-point FFT, peak hold, averaging, **1×–16×** zoom and pan, and four palettes (Classic, Viridis, Turbo, Magma).
 - **Six demodulators:** `WFM`, `NFM`, `AM`, `USB`, `LSB`, and `CW`, with adjustable bandwidth, a **4th-order Butterworth** channel filter for the narrow modes, and a FIR filter that rejects neighboring stations.
-- **Signal conditioning:** I/Q DC offset removal and continuous resampling to an exact **48,000 Hz**, plus fast, medium, slow, or disabled AGC and adjustable squelch.
+- **Signal conditioning:** I/Q DC offset removal and continuous resampling to an exact **48,000 Hz**, plus fast, medium, slow, or disabled AGC and a squelch that is automatic (opens 8 dB above the measured noise; always open in SSB and CW) or set by hand. The automatic squelch does not silence the decoders.
 - **Antenna power (HackRF):** turns on 3.3 V (up to 50 mA) for active antennas. It asks for confirmation, never turns on by itself, and turns off on disconnect.
 - **FM stereo:** separates the left and right channels of broadcast stations, blending gradually to mono as the signal weakens. Recordings are saved in stereo.
 - **Noise handling:** three-level noise reduction, whistle notch (automatic or manual), and impulse blanker. They only affect the audio you hear and record, except the blanker, which acts before demodulation. ADS-B and 433 MHz always receive the original signal.
@@ -79,7 +79,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 - **Memory bank:** comes with presets for aviation, broadcast FM, APRS, amateur radio, and satellites. Save, edit, search, and filter channels by group; clickable markers appear above the spectrum. Memories persist in `localStorage`, and new built-in presets are merged automatically. Volume, squelch, display settings, and the last channel are also remembered between visits.
 - **Import and export:** exchange memories as JSON or RFC 4180 CSV, with duplicate detection.
 - **Memory and range scanning:** scan saved channels (optionally within a single group) or sweep a frequency range in 12.5, 25, 50, or 100 kHz steps, with configurable dwell and hold times.
-- **DC spike avoidance:** the scanner automatically tunes the hardware **+200 kHz** above the target channel and shifts the signal back digitally, keeping the HackRF's center DC spike out of the scanned channel.
+- **DC spike avoidance:** the scanner, and manual tuning on the HackRF, set the hardware **+200 kHz** above the target channel and shifts the signal back digitally, keeping the HackRF's center DC spike out of the channel.
 - **Normalized SNR detection:** uses a channel-bandwidth-normalized SNR threshold (default 12 dB), independent of the listening squelch. Retuning resets the detector and discards stale Worker data.
 - **Limits and noise control:** maximum time per channel (default 15 seconds, adjustable up to 60 seconds or unlimited), a **60-second cooldown** for channels that reach that limit, and a **Pular (Skip)** button to ignore noisy channels for the session.
 - **Clickable history:** click any hit to stop scanning and tune to its frequency and mode. Tuning manually also stops the scanner.
@@ -181,7 +181,7 @@ Shortcuts are ignored while you are typing in an input or using a dropdown, and 
 | --- | --- |
 | Click or drag on the spectrum or waterfall | Tune to that frequency |
 | Drag the filter edges | Change the channel bandwidth |
-| Drag the yellow line vertically | Adjust the squelch |
+| Drag the yellow line vertically | Adjust the squelch (when manual) |
 | Mouse wheel or two-finger pinch | Zoom between 1× and 16× |
 | <kbd>Shift</kbd> + drag, or drag the frequency ruler | Pan the spectrum |
 | Click the top or bottom half of a VFO digit, or scroll over it | Increase or decrease that digit |

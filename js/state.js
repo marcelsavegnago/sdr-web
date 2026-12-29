@@ -13,6 +13,7 @@ export const state = {
   averaging: 0.62,
   peakHold: false,
   squelchDb: -70,
+  squelchAuto: true,
   agcMode: "medium",
   stereo: true,
   noiseReduction: "off",

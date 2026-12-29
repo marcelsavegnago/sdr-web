@@ -397,6 +397,10 @@ class Agc {
   }
 }
 
+// The automatic squelch opens this far above the noise in the channel. Noise alone
+// was seen up to ~5 dB on a real HackRF.
+const AUTO_SQUELCH_MARGIN_DB = 8;
+
 const clip = (v) => Math.max(-0.98, Math.min(0.98, v));
 
 export class SdrDemodulator {
@@ -406,6 +410,8 @@ export class SdrDemodulator {
     this.bandwidthHz = MODE_CONFIG.WFM.defaultBw;
     this.offsetHz = 0;
     this.squelchDb = -70;
+    this.squelchAuto = false;
+    this.noiseDb = null; // noise power in the channel, for the automatic squelch
     this.agcMode = "medium";
     this.captureMpx = false;
 
@@ -538,12 +544,19 @@ export class SdrDemodulator {
     };
   }
 
+  _squelchThreshold() {
+    if (!this.squelchAuto) return this.squelchDb;
+    // SSB and CW are readable close to the noise, so there it stays open
+    if (this.noiseDb === null || ["USB", "LSB", "CW"].includes(this.mode)) return -Infinity;
+    return this.noiseDb + AUTO_SQUELCH_MARGIN_DB;
+  }
+
   _updateSquelch(powerSum, powerCount, numOutSamples) {
     const meanPower = powerCount > 0 ? powerSum / powerCount : 1e-12;
     this._signalDb = Math.max(-130, Math.min(5, 10 * Math.log10(meanPower + 1e-12)));
 
-    const openThresh = this.squelchDb;
-    const closeThresh = this.squelchDb - 2.0; // 2 dB hysteresis
+    const openThresh = this._squelchThreshold();
+    const closeThresh = openThresh - 2.0; // 2 dB hysteresis
     const holdSamples = Math.round(this.audioSampleRate * 0.35); // 350 ms hold
 
     if (this._signalDb >= openThresh) {
@@ -677,7 +690,7 @@ export class SdrDemodulator {
       const audio = out.subarray(0, outIdx);
       this._updateSquelch(powerSum, powerCount, outIdx);
       const { listenAudio, listenRight } = this._broadcastAudio(mpxOut, ifRate, dec2);
-      if (!this._squelchOpen) audio.fill(0);
+      if (!this._squelchOpen && !this.squelchAuto) audio.fill(0);
       return {
         audio: Float32Array.from(audio),
         listenAudio,
@@ -782,7 +795,7 @@ export class SdrDemodulator {
     const audio = out.subarray(0, outIdx);
     this._updateSquelch(powerSum, powerCount, outIdx);
     const listenAudio = this._listeningAudio(beforeAgc ? beforeAgc.subarray(0, outIdx) : audio, effAudioRate, useAgc);
-    if (!this._squelchOpen) audio.fill(0);
+    if (!this._squelchOpen && !this.squelchAuto) audio.fill(0);
     return {
       audio: Float32Array.from(audio),
       listenAudio,
@@ -961,6 +974,7 @@ export class DspEngine {
     }
     if (typeof cfg.centerFreqHz === "number" && cfg.centerFreqHz !== this.centerFreqHz) {
       this.resetDc();
+      this.fft.resetSmoothing(); // another band has another noise floor
       this.audioResampler.reset();
       this.listenResampler.reset();
       this.rightResampler.reset();
@@ -1008,6 +1022,7 @@ export class DspEngine {
     if (typeof cfg.squelchDb === "number") {
       this.demod.setSquelchDb(cfg.squelchDb);
     }
+    if (typeof cfg.squelchAuto === "boolean") this.demod.squelchAuto = cfg.squelchAuto;
     if (cfg.agcMode) {
       this.demod.setAgcMode(cfg.agcMode);
     }
@@ -1153,6 +1168,11 @@ export class DspEngine {
     }
     const centeredChannel = lo <= 20 && hi >= -20;
     const channelIq = centeredChannel ? rawIq : iqInterleaved;
+    // Channel power integrates noise over the demod bandwidth, while the noise
+    // floor is per FFT bin, so flat noise already reads ~10*log10(bw/binHz) dB.
+    const binHz = sampleRate > 0 ? sampleRate / this.fft.size : 1;
+    const noiseIntegrationDb = 10 * Math.log10(Math.max(1, bw / binHz));
+    this.demod.noiseDb = spec.noiseFloorDb + noiseIntegrationDb;
     const demodulated = this.demod.process(this.blanker.process(channelIq, sampleRate), sampleRate);
     const { signalDb, squelchOpen, mpx, mpxRate, audioRate } = demodulated;
     let subBuf = this.demod._subBuf ? this.demod._subBuf.subarray(0, this.demod._subIdx) : null;
@@ -1174,6 +1194,9 @@ export class DspEngine {
       heard = this.listenResampler.process(listenAudio, actualAudioRate, targetAudioRate);
       if (listenRight) heardRight = right;
     }
+    // The automatic squelch only silences what is heard: decoders also read weaker signals.
+    const decodeOpen = squelchOpen || this.demod.squelchAuto;
+    if (!squelchOpen) heard = new Float32Array(heard.length);
     if (runSubtone && this.demod.mode !== this._subtoneMode) {
       this.subtoneResampler.reset();
       this._subtoneMode = this.demod.mode;
@@ -1205,12 +1228,12 @@ export class DspEngine {
       const runAdsb = this.adsbEnabled || decMode === "adsb" || (decMode === "auto" && nearAdsb);
       const runAcars = this.acarsEnabled || decMode === "acars" || (decMode === "auto" && mode === "AM" && nearAcars);
 
-      if (runCw && squelchOpen) {
+      if (runCw && decodeOpen) {
         const cwRes = this.cwDecoder.processAudio(audio, effAudioRate);
         cwAppended = cwRes.appended;
         cwWpm = cwRes.wpm;
       }
-      if (runAprs && squelchOpen) {
+      if (runAprs && decodeOpen) {
         aprsPackets = this.aprsDecoder.processAudio(audio, effAudioRate);
       }
       if (runRds) {
@@ -1219,7 +1242,7 @@ export class DspEngine {
       if (runAdsb) {
         adsbFrames = this.adsbDecoder.processIq(iqInterleaved, sampleRate);
       }
-      if (runAcars && squelchOpen) {
+      if (runAcars && decodeOpen) {
         acarsMessages = this.acarsDecoder.processAudio(audio, effAudioRate);
       }
     }
@@ -1240,7 +1263,7 @@ export class DspEngine {
 
     let sstvRows = [];
     const sstvActive = this.isSstvActive();
-    if (sstvActive && squelchOpen && audio.length) {
+    if (sstvActive && decodeOpen && audio.length) {
       const sstvRes = this.sstvDecoder.processAudio(audio, effAudioRate);
       sstvRows = sstvRes.rows;
     }
@@ -1248,7 +1271,7 @@ export class DspEngine {
 
     let noaaLines = [];
     const noaaActive = this.isNoaaActive();
-    if (noaaActive && squelchOpen && audio.length) {
+    if (noaaActive && decodeOpen && audio.length) {
       const noaaRes = this.noaaDecoder.processAudio(audio, effAudioRate);
       noaaLines = noaaRes.lines;
     }
@@ -1256,11 +1279,7 @@ export class DspEngine {
 
     const t1 = typeof performance !== "undefined" ? performance.now() : Date.now();
     const snrDb = Math.max(0, signalDb - spec.noiseFloorDb);
-    // Channel power integrates noise over the demod bandwidth, while the noise
-    // floor is per FFT bin, so flat noise already reads ~10*log10(bw/binHz) dB.
-    // Normalize by that so noise-only channels read ~0-4 dB regardless of mode.
-    const binHz = sampleRate > 0 ? sampleRate / this.fft.size : 1;
-    const noiseIntegrationDb = 10 * Math.log10(Math.max(1, this.demod.bandwidthHz / binHz));
+    // Normalized so that noise-only channels read ~0-4 dB regardless of mode.
     const channelSnrDb = Math.max(0, snrDb - noiseIntegrationDb);
     const sUnits = dbfsToSUnits(signalDb);
 
@@ -1290,7 +1309,7 @@ export class DspEngine {
         channelSnrDb,
         sUnits,
         squelchOpen,
-        squelchDb: this.demod.squelchDb,
+        squelchDb: this.demod.squelchAuto ? null : this.demod.squelchDb,
         tuneSeq: this.tuneSeq || 0,
         clipPct: clipRatio * 100,
         carrierOffsetHz: demodulated.carrierOffsetHz ?? null, // WFM only

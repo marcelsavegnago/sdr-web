@@ -15,6 +15,7 @@ const RULES = {
   bandwidthHz: num(1, 1_000_000),
   volume: num(0, 100),
   squelchDb: num(-110, -15),
+  squelchAuto: (v) => typeof v === "boolean",
   agcMode: oneOf("fast", "medium", "slow", "off"),
   stereo: (v) => typeof v === "boolean",
   noiseReduction: oneOf(...Object.keys(NR_LEVELS)),
