@@ -452,6 +452,8 @@
                 <button type="button" class="mode-btn" data-decoder-mode="cw">CW</button>
                 <button type="button" class="mode-btn" data-decoder-mode="aprs">APRS</button>
                 <button type="button" class="mode-btn" data-decoder-mode="rds">RDS</button>
+                <button type="button" class="mode-btn" data-decoder-mode="sstv">SSTV</button>
+                <button type="button" class="mode-btn" data-decoder-mode="noaa">NOAA</button>
                 <button type="button" class="mode-btn" data-decoder-mode="off">Off</button>
               </div>
             </div>
@@ -527,6 +529,77 @@
           <p class="ism-note">Detectado no áudio NFM antes do filtro passa-altas de voz. Tente 146.520 MHz (88.5 Hz) ou 438.950 MHz (123.0 Hz) no Demo.</p>
           <div class="subtone-history" id="subtoneHistory">
             <p class="empty-msg">Nenhum subtom detectado ainda.</p>
+          </div>
+        </div>
+
+
+        <!-- SSTV (ISS & Radioamador) Live Image Card -->
+        <div class="dec-card" id="sstvCard">
+          <div class="dec-card-head">
+            <strong>SSTV (ISS &amp; Radioamador)</strong>
+            <div class="btn-row-tight">
+              <span class="dec-badge" id="sstvStatusBadge" data-sync="false">AGUARDANDO</span>
+              <button type="button" class="btn btn-ghost btn-xs" id="btnQuickIssSstv" title="Sintonizar ISS SSTV 145.800 MHz NFM">ISS 145.800 MHz</button>
+            </div>
+          </div>
+          <div class="img-dec-controls">
+            <label class="img-dec-field">
+              <span>Modo</span>
+              <select id="sstvModeSelect">
+                <option value="auto" selected>Auto (VIS)</option>
+                <option value="martin1">Martin M1</option>
+                <option value="martin2">Martin M2</option>
+                <option value="scottie1">Scottie S1</option>
+                <option value="scottie2">Scottie S2</option>
+                <option value="robot36">Robot 36</option>
+                <option value="pd120">PD120 (ISS)</option>
+              </select>
+            </label>
+            <label class="img-dec-field">
+              <span>Slant <strong id="sstvSlantValue">0.0%</strong></span>
+              <input type="range" id="sstvSlantSlider" min="-2" max="2" step="0.1" value="0" />
+            </label>
+          </div>
+          <div class="img-canvas-wrap">
+            <canvas id="sstvCanvas" width="320" height="240"></canvas>
+          </div>
+          <div class="img-dec-meta">
+            <span id="sstvLineInfo">Linha 0 / 0 · VIS —</span>
+            <div class="btn-row-tight">
+              <button type="button" class="btn btn-ghost btn-xs" id="btnSstvClear">Limpar</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btnSstvDownload">Baixar PNG</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- NOAA APT (Satélites 137 MHz) Live Image Card -->
+        <div class="dec-card" id="noaaCard">
+          <div class="dec-card-head">
+            <strong>NOAA APT (Satélites 137 MHz)</strong>
+            <div class="btn-row-tight">
+              <span class="dec-badge" id="noaaSyncBadge" data-sync="false">SEM SYNC</span>
+              <button type="button" class="btn btn-ghost btn-xs" id="btnQuickNoaa19" title="Sintonizar NOAA 19 APT 137.100 MHz NFM 38 kHz">NOAA 137.100 MHz</button>
+            </div>
+          </div>
+          <div class="img-dec-controls">
+            <label class="img-dec-field img-dec-field-full">
+              <span>Paleta</span>
+              <select id="noaaPaletteSelect">
+                <option value="bw">Original P&amp;B (Ch A + Ch B)</option>
+                <option value="msa" selected>Falsa Cor MSA (Oceano/Terra/Nuvens)</option>
+                <option value="thermal">Térmico IR (Topo de Nuvens)</option>
+              </select>
+            </label>
+          </div>
+          <div class="img-canvas-wrap img-canvas-noaa">
+            <canvas id="noaaCanvas" width="2080" height="160"></canvas>
+          </div>
+          <div class="img-dec-meta">
+            <span id="noaaLineInfo">0 linhas · Sync A/B —</span>
+            <div class="btn-row-tight">
+              <button type="button" class="btn btn-ghost btn-xs" id="btnNoaaClear">Limpar</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btnNoaaDownload">Baixar PNG</button>
+            </div>
           </div>
         </div>
 

@@ -7,6 +7,20 @@ import {
 import { encodeAdsbDf17, generateAdsbIqBurst, DEFAULT_RADAR_REF } from "./adsb.js";
 import { encodeAcarsFrame, generateAcarsAudio } from "./acars.js";
 import { encodeNexusFrame, encodePrologueFrame } from "./ism433.js";
+import { encodeSstvImage, generateSstvTestPattern } from "./sstv.js";
+import { encodeNoaaAptLine, generateNoaaDemoPassLine } from "./noaa.js";
+
+const SSTV_DEMO_RATE = 48_000;
+let _cachedSstvDemoAudio = null;
+function getSstvDemoAudio() {
+  if (!_cachedSstvDemoAudio) {
+    const pattern = generateSstvTestPattern(320, 240);
+    _cachedSstvDemoAudio = encodeSstvImage("robot36", 320, 240, pattern, SSTV_DEMO_RATE);
+  }
+  return _cachedSstvDemoAudio;
+}
+
+const NOAA_DEMO_RATE = 48_000;
 
 const MORSE_TABLE = {
   C: "-.-.",
@@ -231,6 +245,22 @@ const DEMO_SIGNALS = [
     kind: "ook-ism",
     amp: 0.42,
   },
+  // ISS SSTV 145.800 MHz (real Robot 36 VIS + color bars & Earth horizon)
+  {
+    id: "iss-sstv",
+    freqHz: 145_800_000,
+    kind: "nfm-sstv",
+    amp: 0.40,
+    devHz: 3_500,
+  },
+  // NOAA 19 APT 137.100 MHz (real 2400 Hz AM subcarrier, Sync A/B, Ch A + Ch B)
+  {
+    id: "noaa-19",
+    freqHz: 137_100_000,
+    kind: "nfm-noaa",
+    amp: 0.42,
+    devHz: 15_000,
+  },
 ];
 
 // Demo weather sensors (environmental telemetry only)
@@ -306,6 +336,10 @@ export class DemoSDRDevice {
     this._rng = 0x12345678;
     this._adsbBlockCount = 0;
     this._adsbStartTimeMs = Date.now();
+    this._sstvStartSample = 0;
+    this._noaaLineCacheIdx = -1;
+    this._noaaLineCacheAudio = null;
+    this._noaaEncState = { phase: 0, lineIndex: 0 };
     this._rdsMod = new Rds57kModulator({
       pi: 0x4b1a,
       ps: "SDR WEB ",
@@ -319,7 +353,21 @@ export class DemoSDRDevice {
   }
 
   async setFrequency(freqHz) {
+    const prev = this.frequency;
     this.frequency = Math.max(1_000_000, Math.min(6_000_000_000, Math.round(freqHz)));
+    if (Math.abs(this.frequency - 145_800_000) <= 60_000 && Math.abs(prev - 145_800_000) > 60_000) {
+      this._sstvStartSample = this._sampleIndex;
+    }
+  }
+
+  _getNoaaDemoLineAudio(lineIdx) {
+    if (this._noaaLineCacheIdx !== lineIdx || !this._noaaLineCacheAudio) {
+      const { chA, chB } = generateNoaaDemoPassLine(lineIdx);
+      this._noaaEncState.lineIndex = lineIdx;
+      this._noaaLineCacheAudio = encodeNoaaAptLine(chA, chB, NOAA_DEMO_RATE, this._noaaEncState);
+      this._noaaLineCacheIdx = lineIdx;
+    }
+    return this._noaaLineCacheAudio;
   }
 
   async setSampleRate(sampleRateHz) {
@@ -492,6 +540,49 @@ export class DemoSDRDevice {
                   0.3 * Math.sin(twoPi * (sig.baseTone * 1.5) * t)) *
                 syllable;
           fmPhase += devRad * (voice + ctcss);
+          if (fmPhase > twoPi) fmPhase -= twoPi;
+          else if (fmPhase < -twoPi) fmPhase += twoPi;
+          const ph = omega * n + fmPhase;
+          iq[i * 2] += amp * Math.cos(ph);
+          iq[i * 2 + 1] += amp * Math.sin(ph);
+        }
+        this._fmPhases.set(sig.id, fmPhase);
+      } else if (sig.kind === "nfm-sstv") {
+        let fmPhase = this._fmPhases.get(sig.id) || 0;
+        const devRad = (twoPi * sig.devHz) / fs;
+        const sstvAudio = getSstvDemoAudio();
+        const totalSamples = sstvAudio.length;
+        const gapSamples = Math.round(SSTV_DEMO_RATE * 0.4);
+        const cycleSamples = totalSamples + gapSamples;
+        const sstvOrigin = this._sstvStartSample || 0;
+
+        for (let i = 0; i < numSamples; i++) {
+          const n = startIdx + i;
+          const relSec = Math.max(0, (n - sstvOrigin) / fs);
+          const aIdx = Math.floor(relSec * SSTV_DEMO_RATE) % cycleSamples;
+          const audio = aIdx < totalSamples ? sstvAudio[aIdx] : 0;
+          fmPhase += devRad * audio;
+          if (fmPhase > twoPi) fmPhase -= twoPi;
+          else if (fmPhase < -twoPi) fmPhase += twoPi;
+          const ph = omega * n + fmPhase;
+          iq[i * 2] += amp * Math.cos(ph);
+          iq[i * 2 + 1] += amp * Math.sin(ph);
+        }
+        this._fmPhases.set(sig.id, fmPhase);
+      } else if (sig.kind === "nfm-noaa") {
+        let fmPhase = this._fmPhases.get(sig.id) || 0;
+        const devRad = (twoPi * sig.devHz) / fs;
+        const samplesPerLine = Math.round(NOAA_DEMO_RATE * 0.5);
+
+        for (let i = 0; i < numSamples; i++) {
+          const n = startIdx + i;
+          const t = n / fs;
+          const totalAudioIdx = Math.floor(t * NOAA_DEMO_RATE);
+          const lineIdx = Math.floor(totalAudioIdx / samplesPerLine);
+          const inLine = totalAudioIdx - lineIdx * samplesPerLine;
+          const lineBuf = this._getNoaaDemoLineAudio(lineIdx);
+          const audio = inLine < lineBuf.length ? lineBuf[inLine] : 0;
+          fmPhase += devRad * audio;
           if (fmPhase > twoPi) fmPhase -= twoPi;
           else if (fmPhase < -twoPi) fmPhase += twoPi;
           const ph = omega * n + fmPhase;

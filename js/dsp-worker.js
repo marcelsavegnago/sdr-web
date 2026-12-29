@@ -38,6 +38,18 @@ self.onmessage = (event) => {
     const res = engine.processBlock(iq, msg.sampleRate, msg.clipRatio || 0);
     const transfer = [res.spectrumDb.buffer, res.audio.buffer];
     if (res.peakDb) transfer.push(res.peakDb.buffer);
+    if (res.decoded) {
+      if (res.decoded.sstvRows && res.decoded.sstvRows.length) {
+        for (const r of res.decoded.sstvRows) {
+          if (r && r.rgba && r.rgba.buffer) transfer.push(r.rgba.buffer);
+        }
+      }
+      if (res.decoded.noaaLines && res.decoded.noaaLines.length) {
+        for (const l of res.decoded.noaaLines) {
+          if (l && l.line && l.line.buffer) transfer.push(l.line.buffer);
+        }
+      }
+    }
     self.postMessage(
       {
         type: "result",

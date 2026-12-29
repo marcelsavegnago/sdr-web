@@ -3,6 +3,8 @@ import { AdsbDecoder } from "./adsb.js";
 import { AcarsDecoder } from "./acars.js";
 import { Ism433Decoder, EnvelopeDecimator, ISM_433_FREQ_HZ } from "./ism433.js";
 import { SubtoneDetector } from "./ctcss.js";
+import { SstvDecoder, SSTV_ISS_FREQ_HZ } from "./sstv.js";
+import { NoaaAptDecoder } from "./noaa.js";
 // Pure-JS Professional SDR DSP Engine
 // Radix-2 FFT (1024/2048/4096) with Peak Hold & S-meter,
 // 6 Demodulators (WFM, NFM, AM, USB, LSB, CW) with adjustable bandwidth, AGC, and Squelch.
@@ -11,7 +13,7 @@ export const MODES = Object.freeze(["WFM", "NFM", "AM", "USB", "LSB", "CW"]);
 
 export const MODE_CONFIG = Object.freeze({
   WFM: Object.freeze({ defaultBw: 180_000, minBw: 100_000, maxBw: 250_000, symmetric: true }),
-  NFM: Object.freeze({ defaultBw: 12_500, minBw: 5_000, maxBw: 30_000, symmetric: true }),
+  NFM: Object.freeze({ defaultBw: 12_500, minBw: 5_000, maxBw: 40_000, symmetric: true }),
   AM: Object.freeze({ defaultBw: 10_000, minBw: 4_000, maxBw: 20_000, symmetric: true }),
   USB: Object.freeze({ defaultBw: 2_700, minBw: 1_000, maxBw: 6_000, symmetric: false, side: "upper" }),
   LSB: Object.freeze({ defaultBw: 2_700, minBw: 1_000, maxBw: 6_000, symmetric: false, side: "lower" }),
@@ -620,7 +622,8 @@ export class SdrDemodulator {
           prevI = lp2I;
           prevQ = lp2Q;
           const dPhase = Math.atan2(im, re);
-          const fmNorm = (dPhase * effAudioRate) / (twoPi * 5_000);
+          const devRef = bw > 20_000 ? bw * 0.45 : 5_000;
+          const fmNorm = (dPhase * effAudioRate) / (twoPi * devRef);
           // Pre-de-emphasis / pre-DC-block tap keeps sub-audible CTCSS/DCS (<300 Hz)
           if (captureSub && this._subIdx < this._subBuf.length) this._subBuf[this._subIdx++] = fmNorm;
           deemph += deemphAlpha * (fmNorm - deemph);
@@ -696,6 +699,10 @@ export class DspEngine {
     this.subtoneDetector = new SubtoneDetector();
     this.ism433Mode = "auto"; // "auto" | "on" | "off"
     this.subtoneEnabled = true;
+    this.sstvDecoder = new SstvDecoder();
+    this.noaaDecoder = new NoaaAptDecoder();
+    this.sstvMode = "auto"; // "auto" | "on" | "off"
+    this.noaaMode = "auto"; // "auto" | "on" | "off"
     this._syncCaptureMpx();
   }
 
@@ -732,6 +739,8 @@ export class DspEngine {
       this.demod.setMode(cfg.mode, typeof cfg.bandwidthHz === "number");
       if (prevMode !== this.demod.mode) {
         this.rdsDecoder.reset();
+        this.sstvDecoder.reset();
+        this.noaaDecoder.reset();
         this.resetSquelch();
       }
     }
@@ -768,6 +777,18 @@ export class DspEngine {
     if (typeof cfg.subtoneEnabled === "boolean") {
       this.subtoneEnabled = cfg.subtoneEnabled;
     }
+    if (cfg.sstvMode === "auto" || cfg.sstvMode === "on" || cfg.sstvMode === "off") {
+      this.sstvMode = cfg.sstvMode;
+    }
+    if (cfg.noaaMode === "auto" || cfg.noaaMode === "on" || cfg.noaaMode === "off") {
+      this.noaaMode = cfg.noaaMode;
+    }
+    if (typeof cfg.sstvManualMode === "string") {
+      this.sstvDecoder.setManualMode(cfg.sstvManualMode);
+    }
+    if (typeof cfg.sstvSlantPct === "number") {
+      this.sstvDecoder.setSlantPct(cfg.sstvSlantPct);
+    }
     this._syncCaptureMpx();
   }
 
@@ -783,6 +804,8 @@ export class DspEngine {
     if (which === "all" || which === "acars") this.acarsDecoder.reset();
     if (which === "all" || which === "ism433") this.ism433Decoder.clear();
     if (which === "all" || which === "subtone") this.subtoneDetector.reset();
+    if (which === "all" || which === "sstv") this.sstvDecoder.reset();
+    if (which === "all" || which === "noaa") this.noaaDecoder.reset();
   }
 
   isIsm433Active() {
@@ -790,6 +813,32 @@ export class DspEngine {
     if (this.ism433Mode === "off") return false;
     const tuned = this.centerFreqHz + this.demod.offsetHz;
     return Math.abs(tuned - ISM_433_FREQ_HZ) <= 500_000;
+  }
+
+  isSstvActive() {
+    if (this.sstvMode === "on") return true;
+    if (this.sstvMode === "off") return false;
+    if (this.decoderMode === "sstv") return true;
+    if (this.decoderMode === "off") return false;
+    if (this.sstvDecoder.manualMode !== "auto") return true;
+    const mode = this.demod.mode;
+    if (mode !== "NFM" && mode !== "USB" && mode !== "LSB") return false;
+    const tuned = this.centerFreqHz + this.demod.offsetHz;
+    return (
+      Math.abs(tuned - SSTV_ISS_FREQ_HZ) <= 60_000 ||
+      Math.abs(tuned - 14_230_000) <= 30_000 ||
+      Math.abs(tuned - 145_500_000) <= 50_000
+    );
+  }
+
+  isNoaaActive() {
+    if (this.noaaMode === "on") return true;
+    if (this.noaaMode === "off") return false;
+    if (this.decoderMode === "noaa") return true;
+    if (this.decoderMode === "off") return false;
+    if (this.demod.mode !== "NFM") return false;
+    const tuned = this.centerFreqHz + this.demod.offsetHz;
+    return tuned >= 136_950_000 && tuned <= 138_100_000;
   }
 
   /** Clear squelch hysteresis/hold so a previous channel cannot leak into the next. */
@@ -886,6 +935,22 @@ export class DspEngine {
     }
     ismStats = { active: ismActive, mode: this.ism433Mode, ...this.ism433Decoder.getStats() };
 
+    let sstvRows = [];
+    const sstvActive = this.isSstvActive();
+    if (sstvActive && squelchOpen && audio.length) {
+      const sstvRes = this.sstvDecoder.processAudio(audio, effAudioRate);
+      sstvRows = sstvRes.rows;
+    }
+    const sstvStatus = { active: sstvActive, ...this.sstvDecoder.getStatus() };
+
+    let noaaLines = [];
+    const noaaActive = this.isNoaaActive();
+    if (noaaActive && squelchOpen && audio.length) {
+      const noaaRes = this.noaaDecoder.processAudio(audio, effAudioRate);
+      noaaLines = noaaRes.lines;
+    }
+    const noaaStatus = { active: noaaActive, ...this.noaaDecoder.getStatus() };
+
     const t1 = typeof performance !== "undefined" ? performance.now() : Date.now();
     const snrDb = Math.max(0, signalDb - spec.noiseFloorDb);
     // Channel power integrates noise over the demod bandwidth, while the noise
@@ -909,6 +974,10 @@ export class DspEngine {
         acarsMessages,
         ismPackets,
         ismStats,
+        sstvRows,
+        sstvStatus,
+        noaaLines,
+        noaaStatus,
       },
       metrics: {
         signalDb,
