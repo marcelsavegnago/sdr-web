@@ -782,3 +782,58 @@ test("IQ DC removal suppresses a large center DC spike and preserves off-center 
   adsb.processBlock(dcBlock, fsIn);
   assert.equal(received, dcBlock, "ADS-B receives the original IQ samples");
 });
+
+test("Strong stations next to the tuned channel do not leak into NFM or WFM", () => {
+  const level = (mode, bandwidthHz, sampleRate, deltaHz) => {
+    const demod = new SdrDemodulator(48_000);
+    demod.setMode(mode);
+    demod.setBandwidthHz(bandwidthHz);
+    demod.setOffsetHz(100_000);
+    demod.setSquelchDb(-140);
+    const step = (2 * Math.PI * (100_000 + deltaHz)) / sampleRate;
+    let phase = 0;
+    let signalDb = 0;
+    for (let block = 0; block < 4; block++) {
+      const iq = new Float32Array(32_768);
+      for (let i = 0; i < iq.length; i += 2) {
+        iq[i] = 0.3 * Math.cos(phase);
+        iq[i + 1] = 0.3 * Math.sin(phase);
+        phase += step;
+      }
+      signalDb = demod.process(iq, sampleRate).signalDb;
+    }
+    return signalDb;
+  };
+  for (const [mode, bw, rate, neighbors] of [
+    ["NFM", 12_500, 2_000_000, [25_000, 47_619, 52_000, 95_238]],
+    ["NFM", 12_500, 1_024_000, [25_000, 48_762, 97_524]],
+    ["WFM", 180_000, 2_000_000, [200_000, 250_000, 400_000]],
+    ["WFM", 180_000, 1_024_000, [200_000, 256_000, 400_000]],
+  ]) {
+    const tuned = level(mode, bw, rate, 0);
+    assert.ok(Math.abs(tuned - 20 * Math.log10(0.3)) < 0.5, `${mode} passband ${tuned}`);
+    for (const d of neighbors) {
+      const rejection = tuned - level(mode, bw, rate, d);
+      assert.ok(rejection > 60, `${mode} @ ${rate}: ${d} Hz away only ${rejection.toFixed(1)} dB down`);
+    }
+  }
+});
+
+test("Decimating filter output does not depend on how the input is split into blocks", () => {
+  const iq = new Float32Array(40_000);
+  for (let i = 0; i < iq.length; i++) iq[i] = Math.sin(i * i * 1e-5) * 0.4;
+  const run = (sizes) => {
+    const demod = new SdrDemodulator(48_000);
+    demod.setMode("AM");
+    demod.setSquelchDb(-140);
+    const out = [];
+    let pos = 0;
+    for (let k = 0; pos < iq.length; k++) {
+      const n = Math.min(iq.length - pos, sizes[k % sizes.length]);
+      out.push(...demod.process(iq.subarray(pos, pos + n), 2_000_000).audio);
+      pos += n;
+    }
+    return out;
+  };
+  assert.deepEqual(run([40_000]), run([10, 3_000, 82, 7_778]));
+});
