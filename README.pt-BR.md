@@ -1,0 +1,259 @@
+[English](README.md) · **Português (BR)** · [Español](README.es.md)
+
+<div align="center">
+
+<img src="icons/icon.svg" alt="Ícone do SDR Web" width="80" height="80" />
+
+# SDR Web
+
+**Um console de rádio definido por software, somente recepção, que roda inteiramente no seu navegador.**<br />
+Conecte um HackRF One ou RTL-SDR via WebUSB, explore o espectro e decodifique sinais de aeronaves, sensores meteorológicos e imagens de satélites — sem etapa de build e sem backend.
+
+[![Demo ao vivo no GitHub Pages](https://img.shields.io/badge/GitHub%20Pages-Demo%20ao%20vivo-2ea44f?style=for-the-badge&logo=githubpages&logoColor=white)](https://marcelsavegnago.github.io/sdr-web/)
+[![Somente recepção](https://img.shields.io/badge/Radio-RX--ONLY-blue?style=for-the-badge)](#garantia-estrita-rx-only-segurança-e-legalidade)
+[![Sem build](https://img.shields.io/badge/Zero%20Build-Pure%20ES%20Modules-f7df1e?style=for-the-badge&logo=javascript&logoColor=black)](#arquitetura-do-projeto)
+[![WebUSB](https://img.shields.io/badge/WebUSB-HackRF%20%26%20RTL--SDR-orange?style=for-the-badge)](#como-usar)
+[![Licença MIT](https://img.shields.io/badge/Licen%C3%A7a-MIT-green?style=for-the-badge)](LICENSE)
+
+### [▶ Abrir SDR Web ao vivo (GitHub Pages)](https://marcelsavegnago.github.io/sdr-web/)
+
+Ainda não tem um SDR? Clique em **Demo** para explorar o console com sinais simulados.
+
+</div>
+
+---
+
+- [Prévia visual](#prévia-visual)
+- [Recursos principais](#recursos-principais)
+- [Garantia estrita RX-only: segurança e legalidade](#garantia-estrita-rx-only-segurança-e-legalidade)
+- [Como usar](#como-usar)
+- [Atalhos de teclado](#atalhos-de-teclado)
+- [Arquitetura do projeto](#arquitetura-do-projeto)
+- [Rodando localmente e testes](#rodando-localmente-e-testes)
+- [Contribuindo](#contribuindo)
+- [Licença](#licença)
+
+## Prévia visual
+
+Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo Demo**, usando sinais simulados. A interface do aplicativo está em português brasileiro.
+
+### Console principal — espectro, waterfall e RDS
+
+![Console principal do SDR Web sintonizado em 99,500 MHz WFM, mostrando espectro, waterfall, S-meter e RDS decodificado](docs/screenshots/console-spectrum.png)
+
+### Radar ADS-B — acompanhamento de aeronaves
+
+![SDR Web na visão dividida em 1090 MHz, com marcadores de aeronaves ADS-B, trilhas de voo e tabela de aeronaves](docs/screenshots/radar-adsb.png)
+
+### Decodificadores de imagens — SSTV
+
+![Aba de decodificadores do SDR Web mostrando uma imagem SSTV decodificada linha a linha em 145,800 MHz](docs/screenshots/decoders-images.png)
+
+## Recursos principais
+
+### Hardware e conectividade
+
+- **HackRF One via WebUSB:** acesso direto pelo navegador, com controles de LNA, VGA e pré-amplificador de RF (1 MHz–6 GHz).
+- **RTL-SDR via WebUSB:** suporte a dispositivos RTL2832U com sintonizadores R820T/R820T2 (24 MHz–1,766 GHz), com ganho automático e manual.
+- **Modo Demo:** gera sinais I/Q sintéticos para todos os modos de demodulação e decodificadores, permitindo experimentar o aplicativo inteiro sem conectar nenhum hardware.
+- **PWA instalável:** um manifesto e um service worker armazenam o aplicativo em cache para uso offline após a primeira visita.
+- **Layout responsivo:** funciona em desktops, tablets e celulares. No Android, use o Chrome e um adaptador USB-OTG para conectar seu SDR.
+
+### Motor DSP em Web Worker e visualização
+
+- **DSP fora da thread principal:** o processamento de sinais e a decodificação rodam em um Web Worker de módulos, mantendo a interface fluida.
+- **Espectro e waterfall:** renderização HiDPI, FFT selecionável de **1024 / 2048 / 4096** pontos, retenção de pico (Peak Hold), suavização, zoom de **1×–16×** com deslocamento lateral e quatro paletas (Classic, Viridis, Turbo, Magma).
+- **Seis demoduladores:** `WFM`, `NFM`, `AM`, `USB`, `LSB` e `CW`, com largura de banda ajustável e filtro de canal **Butterworth de 4ª ordem**.
+- **Condicionamento de sinal:** remoção de DC no IQ e resampling contínuo para exatamente **48.000 Hz**, além de AGC rápido, médio, lento ou desligado e squelch ajustável.
+- **Medidores e sintonia:** S-meter (S1–S9+40 dB), indicadores de SNR e de saturação, VFO digital com dígitos clicáveis e ajustáveis pela rolagem, e entrada direta de frequência. Arraste as bordas do filtro ou a linha de squelch diretamente no espectro.
+- **Gravação de áudio:** gravação WAV PCM de 16 bits, manual ou acionada pelo squelch.
+
+### Memórias e Scanner inteligente
+
+- **Banco de memórias:** inclui predefinições de aviação, FM comercial, APRS, radioamadorismo e satélites. Salve, edite, pesquise e filtre canais por grupo; marcadores clicáveis aparecem acima do espectro. As memórias ficam salvas no `localStorage`, e novas predefinições do aplicativo são adicionadas automaticamente.
+- **Importação e exportação:** troque memórias em JSON ou CSV (RFC 4180), com detecção de duplicatas.
+- **Varredura de memórias e de faixa:** percorra os canais salvos (opcionalmente apenas de um grupo) ou faça a varredura de uma faixa em passos de 12,5, 25, 50 ou 100 kHz, com tempos de verificação e de espera configuráveis.
+- **Proteção contra o pico DC:** o Scanner sintoniza automaticamente o hardware **+200 kHz** acima do canal alvo e desloca o sinal de volta digitalmente, mantendo o pico DC central do HackRF fora do canal escaneado.
+- **Detecção por SNR normalizado:** usa um limiar de SNR normalizado pela largura do canal (padrão de 12 dB), independente do squelch de áudio. Ao mudar de frequência, o detector é reiniciado e os dados antigos do Worker são descartados.
+- **Limites e controle de ruído:** permanência máxima por canal (padrão de 15 segundos, ajustável até 60 segundos ou sem limite), **pausa temporária de 60 segundos** para canais que atingem esse limite e botão **Pular** para ignorar canais ruidosos durante a sessão.
+- **Histórico clicável:** clique em qualquer registro para parar a varredura e sintonizar sua frequência e modo. A sintonia manual também interrompe o Scanner.
+- **Gravação automática com metadados:** inicia um WAV somente após o sinal se manter por **150 ms**, sem interromper uma gravação manual em andamento. Os arquivos WAV incluem frequência, modo, largura de banda, fonte e SNR de pico como metadados padrão `LIST/INFO`.
+
+### Decodificadores ao vivo e Mapa Radar
+
+| Decodificador | O que faz | Frequência no Demo / sugerida |
+| --- | --- | --- |
+| **ADS-B** | Detecta preâmbulos Mode-S e quadros PPM, verifica o CRC-24 e decodifica mensagens **DF17** com indicativo de chamada, altitude, posição CPR, velocidade, proa e razão vertical. As aeronaves expiram após 90 segundos sem atividade. | 1090 MHz, 2 MSPS |
+| **ACARS** | Demodula MSK de 2400 baud, verifica a paridade e o CRC-16 e extrai matrícula da aeronave, voo, rótulo e texto da mensagem. | 131,550 MHz AM |
+| **APRS** | Demodula AFSK de 1200 baud (Bell 202), valida HDLC e CRC-16, interpreta pacotes AX.25 e exibe as estações no mapa. | 144,390 MHz NFM |
+| **RDS** | Extrai a subportadora de 57 kHz do WFM e decodifica os dados da emissora FM: PI, nome da estação (PS) e RadioText (RT). | 99,500 MHz WFM |
+| **CW Morse** | Usa um filtro Goertzel de 700 Hz e um limiar adaptativo, estimando automaticamente a velocidade entre 8 e 35 WPM. | 144,100 MHz CW |
+| **ISM 433,92 MHz** | Decodifica telemetria meteorológica OOK/PPM de sensores **Nexus/Rubicson** e **Prologue**: ID, canal, temperatura, umidade e estado da bateria. Exporta em JSON ou CSV. | 433,920 MHz AM |
+| **CTCSS / DCS** | Detecta **50 tons CTCSS** (67,0–254,1 Hz) e **104 códigos DCS** (normais e invertidos) em FM de banda estreita, antes do filtro de voz. | 146,520 MHz (88,5 Hz), 438,950 MHz (123,0 Hz) |
+| **SSTV** | Detecta automaticamente os códigos VIS e desenha linha a linha imagens **Martin M1/M2**, **Scottie S1/S2**, **Robot 36** e **PD120**. Inclui seleção manual de modo, correção de inclinação e download em PNG. | 145,800 MHz NFM |
+| **NOAA APT** | Demodula a subportadora AM de 2400 Hz e sincroniza com Sync A/B. Alterne entre as paletas preto e branco, falsa cor MSA e infravermelho térmico e baixe a imagem em PNG. | 137,100 MHz NFM alargado |
+
+- **Mapa Radar interativo:** alterne entre as visões **Espectro**, **Mapa Radar** e **Dividido**. Os marcadores de aeronaves giram conforme a proa e deixam trilhas de voo; a tabela ao lado mostra altitude, velocidade, proa e distância, e as estações APRS aparecem no mesmo mapa.
+- **Dois mecanismos de mapa:** um mapa escuro online com **Leaflet** e CARTO Dark Matter, ou um **radar vetorial offline** integrado que não precisa de internet. A referência padrão é a localização pública do Aeroporto de Ribeirão Preto (SBRP).
+- **ADS-B em um clique:** o botão **✈ Radar ADS-B** sintoniza 1090 MHz, configura 2 MSPS, aplica ganho alto de recepção, ativa o decodificador e abre o radar (visão dividida em telas maiores).
+- **Exportação dos decodificadores:** exporte as mensagens decodificadas em TXT ou JSON.
+
+## Garantia estrita RX-only: segurança e legalidade
+
+O SDR Web é um receptor **100% passivo**.
+
+- Os drivers WebUSB do [HackRF One](js/hackrf.js) e do [RTL-SDR](js/rtlsdr.js) **não contêm comandos de transmissão**. O driver do HackRF implementa somente os modos **OFF (0)** e **RECEIVE (1)** e rejeita qualquer outro modo; testes automatizados verificam essa restrição.
+- O decodificador **ISM 433,92 MHz** é restrito à **telemetria meteorológica** (temperatura, umidade, bateria e canal). Rajadas OOK não reconhecidas aparecem apenas como estatísticas agregadas de RF, como largura de pulso e SNR.
+- O processamento de sinais acontece localmente no seu navegador. O projeto não tem backend; o mapa online busca o Leaflet e os blocos do mapa em provedores externos, enquanto o radar vetorial funciona offline.
+- Os codificadores de sinal existem apenas para gerar os sinais simulados do Modo Demo e para os testes. Eles não transmitem nada.
+
+Use o SDR Web de acordo com a legislação de radiocomunicações e de privacidade do seu país. Algumas frequências e comunicações são restritas ou protegidas; você é responsável por garantir que a recepção, a gravação e o compartilhamento dos sinais sejam legais.
+
+## Como usar
+
+1. Abra o **[SDR Web no GitHub Pages](https://marcelsavegnago.github.io/sdr-web/)**.
+2. Conecte seu SDR e clique em **HackRF** ou **RTL-SDR**; depois, selecione o dispositivo na janela USB do navegador. Para experimentar sem dispositivo, clique em **Demo**.
+3. Escolha um canal em **Memórias**, clique no espectro ou use o botão **MHz** para digitar uma frequência. Para aeronaves, clique em **✈ Radar ADS-B**.
+4. Ajuste o ganho na aba **Rádio** e acompanhe os dados decodificados em **Decodif.** (Decodificadores).
+5. Clique em **Parar** para encerrar a recepção ou sair do Modo Demo. Conectar um dispositivo físico também encerra o Modo Demo automaticamente.
+
+Você pode instalar o SDR Web como aplicativo pela barra de endereços ou pelo menu do navegador.
+
+### Requisitos de navegador e sistema
+
+- **Recepção com hardware:** use **Google Chrome, Microsoft Edge ou Brave** via HTTPS (ou `localhost`), pois o WebUSB exige um contexto seguro e um navegador compatível. No Brave, pode ser necessário permitir o WebUSB nas configurações do site.
+- **Modo Demo:** funciona em qualquer navegador moderno, mesmo sem WebUSB.
+- **Android:** use o Chrome com um adaptador USB-OTG. Um adaptador com alimentação externa pode ajudar se o celular não fornecer energia suficiente ao SDR.
+- **Windows:** instale o driver **WinUSB** para o seu dispositivo com o [Zadig](https://zadig.akeo.ie/).
+
+### Permissões USB no Linux
+
+Feche qualquer outro programa que esteja usando o rádio (por exemplo, GQRX, SDR++, dump1090, `rtl_433`, `hackrf_transfer` ou um serviço de monitoramento em segundo plano) antes de conectá-lo pelo navegador. Apenas um aplicativo pode usar o dispositivo por vez.
+
+Se o dispositivo não aparecer ou o navegador informar um erro de permissão, adicione as regras udev:
+
+```bash
+sudo tee /etc/udev/rules.d/70-sdr-web.rules >/dev/null <<'EOF'
+# HackRF One
+SUBSYSTEM=="usb", ATTR{idVendor}=="1d50", ATTR{idProduct}=="6089", MODE="0660", TAG+="uaccess"
+# RTL-SDR
+SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="2838", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="2832", MODE="0660", TAG+="uaccess"
+EOF
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+```
+
+Em seguida, desconecte e reconecte o dispositivo. A maioria das distribuições Linux também instala essas regras com os pacotes `hackrf` e `rtl-sdr`. Se um RTL-SDR continuar ocupado, o driver DVB-T do kernel (`dvb_usb_rtl28xxu`) pode estar usando o dispositivo; descarregar esse módulo permite que o navegador acesse o receptor.
+
+### Ganhos recomendados para o HackRF
+
+| Uso | Amplificador de RF | LNA | VGA |
+| --- | --- | --- | --- |
+| **VHF/UHF, FM comercial, Scanner** | OFF | 24 dB | 20–30 dB |
+| **ADS-B 1090 MHz** | ON | 40 dB | 36–42 dB (o botão Radar ADS-B usa 40 dB) |
+
+- Comece com ganhos baixos e aumente aos poucos. Se o indicador **CLIP** ficar acima de 0%, reduza o ganho.
+- Ao ativar o ADS-B, o ganho de recepção aumenta e não é restaurado depois. **Reduza o ganho novamente** ao voltar para VHF/UHF.
+- Para ADS-B, use uma antena de 1090 MHz ou de banda larga com boa visão do céu, de preferência perto de uma janela.
+- Em ambientes com muito ruído, aumente o **Limiar SNR** do Scanner para 18–20 dB.
+
+## Atalhos de teclado
+
+| Tecla | Ação |
+| --- | --- |
+| <kbd>1</kbd> – <kbd>6</kbd> | Selecionar WFM, NFM, AM, USB, LSB ou CW |
+| <kbd>←</kbd> / <kbd>→</kbd> | Sintonia fina para baixo / cima, conforme o passo do modo atual |
+| <kbd>+</kbd> / <kbd>-</kbd> | Aumentar / diminuir o zoom do espectro |
+| <kbd>M</kbd> | Silenciar / ativar o áudio |
+| <kbd>R</kbd> | Iniciar / parar a gravação WAV |
+| <kbd>Espaço</kbd> | Pausar / retomar o áudio |
+
+Os atalhos são ignorados enquanto você digita em um campo ou usa uma lista de seleção.
+
+| Mouse ou toque | Ação |
+| --- | --- |
+| Clicar ou arrastar no espectro ou no waterfall | Sintonizar a frequência |
+| Arrastar as bordas do filtro | Alterar a largura de banda do canal |
+| Arrastar a linha amarela verticalmente | Ajustar o squelch |
+| Roda do mouse | Zoom entre 1× e 16× |
+| <kbd>Shift</kbd> + arrastar, ou arrastar a régua de frequência | Deslocar o espectro |
+| Clicar na metade superior ou inferior de um dígito do VFO, ou rolar sobre ele | Aumentar ou diminuir esse dígito |
+
+## Arquitetura do projeto
+
+O SDR Web é um site estático feito com **ES Modules puros**. Não há dependências npm, empacotadores nem etapas de build; somente o mapa online opcional carrega o Leaflet de uma CDN.
+
+```text
+HackRF One / RTL-SDR (WebUSB) ─┐
+                               ├─► Amostras I/Q ─► Web Worker DSP ─► Espectro e waterfall
+Gerador de sinais Demo ────────┘                   • Remoção de DC   Áudio e WAV
+                                                   • FFT             Decodificadores ─► Mapa Radar
+                                                   • Demodulação     Imagens
+```
+
+```text
+sdr-web/
+├── index.html            # Interface do aplicativo
+├── styles.css            # Estilos responsivos
+├── manifest.webmanifest  # Manifesto do PWA
+├── sw.js                 # Service worker (rede primeiro, cache como reserva)
+├── icons/                # Ícone do aplicativo
+├── js/                   # Drivers, DSP, decodificadores e módulos da interface
+├── tests/                # Testes automatizados (executor de testes do Node.js)
+└── docs/screenshots/     # Capturas de tela do README
+```
+
+| Módulo | Responsabilidade |
+| --- | --- |
+| [`js/app.js`](js/app.js) | Controlador principal: conexões, sintonia, estado da interface e integração entre módulos |
+| [`js/hackrf.js`](js/hackrf.js) | Driver WebUSB somente recepção do HackRF One |
+| [`js/rtlsdr.js`](js/rtlsdr.js) | Driver WebUSB somente recepção do RTL-SDR (RTL2832U + R820T/R820T2) |
+| [`js/demo.js`](js/demo.js) | Gerador de sinais I/Q sintéticos do Modo Demo |
+| [`js/dsp-worker.js`](js/dsp-worker.js) | Ponto de entrada do Web Worker e troca de mensagens |
+| [`js/dsp.js`](js/dsp.js) | FFT, filtragem, remoção de DC, demodulação, resampling e encaminhamento aos decodificadores |
+| [`js/spectrum.js`](js/spectrum.js) | Renderizador HiDPI de espectro e waterfall, zoom, deslocamento e paletas |
+| [`js/audio.js`](js/audio.js) | Reprodução via Web Audio com buffer circular (AudioWorklet, com ScriptProcessor como alternativa) |
+| [`js/wav.js`](js/wav.js) | Codificação e gravação WAV PCM de 16 bits com metadados `LIST/INFO` |
+| [`js/memories.js`](js/memories.js) | Banco persistente de memórias, predefinições e importação e exportação JSON/CSV |
+| [`js/scanner.js`](js/scanner.js) | Scanner de memórias e de faixa, confirmação por SNR, pausas temporárias e histórico de sinais |
+| [`js/decoders.js`](js/decoders.js) | Decodificadores de CW Morse, APRS/AX.25 e RDS de FM |
+| [`js/adsb.js`](js/adsb.js) | Decodificador ADS-B Mode-S, decodificação de posição e acompanhamento de aeronaves |
+| [`js/acars.js`](js/acars.js) | Demodulador ACARS MSK e interpretador de mensagens |
+| [`js/map.js`](js/map.js) | Radar vetorial offline e mapa escuro com Leaflet |
+| [`js/ism433.js`](js/ism433.js) | Decodificador de sensores meteorológicos Nexus/Rubicson e Prologue |
+| [`js/ctcss.js`](js/ctcss.js) | Detector de sinalização subaudível CTCSS e DCS |
+| [`js/sstv.js`](js/sstv.js) | Decodificador SSTV e gerador de imagem simulada |
+| [`js/noaa.js`](js/noaa.js) | Decodificador NOAA APT, paletas de cores e sinal de satélite simulado |
+
+## Rodando localmente e testes
+
+Sirva o repositório com qualquer servidor HTTP estático. Abrir o `index.html` diretamente como arquivo não funciona, porque os navegadores restringem ES Modules e Web Workers em URLs `file://`.
+
+```bash
+git clone https://github.com/marcelsavegnago/sdr-web.git
+cd sdr-web
+python3 -m http.server 8000
+```
+
+Depois, abra `http://localhost:8000`. Você pode publicar os mesmos arquivos em qualquer hospedagem estática com HTTPS.
+
+Execute os testes automatizados com Node.js (sem instalar dependências):
+
+```bash
+node --test tests/*.test.mjs
+```
+
+Os **52 testes** cobrem DSP e demodulação, o comportamento somente recepção dos drivers, memórias, Scanner, gravação WAV e todos os decodificadores.
+
+Se alterar arquivos do aplicativo para publicação, atualize `CACHE_NAME` em [`sw.js`](sw.js) para que os PWAs instalados substituam os caches antigos.
+
+## Contribuindo
+
+Relatos de problemas e pull requests são bem-vindos no [GitHub Issues](https://github.com/marcelsavegnago/sdr-web/issues). Mantenha o projeto somente recepção, sem dependências e sem etapa de build, e execute os testes antes de enviar alterações. Remova dados pessoais de localização de gravações, exportações ou capturas de tela antes de anexá-los a uma issue pública.
+
+## Licença
+
+Distribuído sob a [Licença MIT](LICENSE). Copyright (c) 2026 Marcel Savegnago.
+
+O mapa online opcional usa o [Leaflet](https://leafletjs.com/) e dados de mapa dos colaboradores do [OpenStreetMap](https://www.openstreetmap.org/copyright), com blocos da [CARTO](https://carto.com/attributions).
