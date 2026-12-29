@@ -1,0 +1,222 @@
+// Searchable log of what the station received, kept on disk by the browser.
+import { RecordingStore } from "./recording-store.js";
+
+export const EVENT_TYPES = Object.freeze({
+  aircraft: "Avião",
+  acars: "ACARS",
+  aprs: "APRS",
+  sensor: "Sensor 433 MHz",
+  rds: "Emissora FM",
+  subtone: "Subtom",
+  scanner: "Scanner",
+  recording: "Gravação",
+  radio: "Rádio",
+});
+
+export const MAX_EVENTS = 50_000;
+const FLUSH_MS = 2000;
+const QUIET_MS = 10 * 60_000;
+
+export const createEventStore = () => new RecordingStore("events", { dbName: "sdr-web-events", kinds: ["events"] });
+
+const fold = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase();
+
+export class EventLog {
+  constructor({
+    store = null,
+    max = MAX_EVENTS,
+    onChange = () => {},
+    now = () => Date.now(),
+    setTimer = (fn, ms) => setTimeout(fn, ms),
+  } = {}) {
+    Object.assign(this, { store, max, onChange, now, setTimer });
+    this.items = []; // oldest first
+    this.saveFailed = false;
+    this._ids = new Set();
+    this._dirty = new Set();
+    this._removed = [];
+    this._timer = null;
+    this._seq = 0;
+  }
+
+  /** Bring back the events of previous visits. */
+  async load() {
+    if (!this.store) return;
+    try {
+      const saved = (await this.store.all()).filter((ev) => !this._ids.has(ev.id));
+      this.items = [...saved, ...this.items].sort((a, b) => a.at - b.at);
+      for (const ev of saved) this._ids.add(ev.id);
+      this._prune();
+    } catch {
+      this.saveFailed = true;
+    }
+    this.onChange();
+  }
+
+  /** event: { type, text, detail, freqHz, mode, source }. keep = false leaves it out of the disk. */
+  add(event, keep = true) {
+    const at = event.at ?? this.now();
+    const ev = { ...event, at, id: `${at}-${this._seq++}-${Math.random().toString(36).slice(2, 8)}` };
+    this.items.push(ev);
+    this._ids.add(ev.id);
+    if (keep) this._save(ev);
+    this._prune();
+    this.onChange();
+    return ev;
+  }
+
+  update(ev, changes, keep = true) {
+    if (!this._ids.has(ev.id)) return; // cleared meanwhile
+    Object.assign(ev, changes);
+    if (keep) this._save(ev);
+    this.onChange();
+  }
+
+  _save(ev) {
+    if (!this.store) return;
+    this._dirty.add(ev);
+    this._timer ??= this.setTimer(() => this.flush(), FLUSH_MS);
+  }
+
+  _prune() {
+    if (this.items.length <= this.max) return;
+    // Some slack, so that a full log is not trimmed at every event
+    for (const ev of this.items.splice(0, this.items.length - Math.floor(this.max * 0.98))) {
+      this._ids.delete(ev.id);
+      this._dirty.delete(ev);
+      this._removed.push(ev.id);
+    }
+    if (this.store) this._timer ??= this.setTimer(() => this.flush(), FLUSH_MS);
+  }
+
+  /** Write what is pending now: also called when the page is being hidden or closed. */
+  async flush() {
+    clearTimeout(this._timer);
+    this._timer = null;
+    if (!this.store || (!this._dirty.size && !this._removed.length)) return;
+    const events = [...this._dirty];
+    const removed = this._removed;
+    this._dirty.clear();
+    this._removed = [];
+    const failed = await Promise.all([this.store.putAll(events), this.store.removeAll(removed)]).then(
+      () => false,
+      () => true
+    );
+    if (failed) for (const ev of events) if (this._ids.has(ev.id)) this._dirty.add(ev); // tried again with the next event
+    if (failed !== this.saveFailed) {
+      this.saveFailed = failed;
+      this.onChange();
+    }
+  }
+
+  async clear() {
+    this.items = [];
+    this._ids.clear();
+    this._dirty.clear();
+    this._removed = [];
+    this.onChange();
+    try {
+      await this.store?.clear();
+    } catch {
+      this.saveFailed = true;
+      this.onChange();
+    }
+  }
+
+  /** Newest first. Every word of the query must appear, accents ignored. */
+  search({ query = "", type = "", sinceMs = 0 } = {}) {
+    const words = fold(query.replaceAll(",", ".")).split(/\s+/).filter(Boolean);
+    const out = [];
+    for (let i = this.items.length - 1; i >= 0; i--) {
+      const ev = this.items[i];
+      if (ev.at < sinceMs) break;
+      if (type && ev.type !== type) continue;
+      if (words.length) {
+        const mhz = ev.freqHz ? (ev.freqHz / 1e6).toFixed(3) : "";
+        const hay = fold([EVENT_TYPES[ev.type], ev.text, ev.detail, mhz, ev.source].filter(Boolean).join(" ")).replaceAll(",", ".");
+        if (!words.every((w) => hay.includes(w))) continue;
+      }
+      out.push(ev);
+    }
+    return out;
+  }
+}
+
+/** Turns decoder output into events. Something heard all the time is logged once per visit. */
+export class DecodeEvents {
+  constructor(log, { quietMs = QUIET_MS } = {}) {
+    this.log = log;
+    this.quietMs = quietMs;
+    this._seen = new Map(); // key -> { at, ev }
+  }
+
+  _sighting(key, event, ctx) {
+    const now = this.log.now();
+    key = `${ctx.source}|${key}`;
+    const seen = this._seen.get(key);
+    if (seen && now - seen.at < this.quietMs) {
+      seen.at = now;
+      return seen.ev;
+    }
+    if (this._seen.size > 2000) {
+      for (const [k, s] of this._seen) if (now - s.at >= this.quietMs) this._seen.delete(k);
+    }
+    const ev = this._add(event, ctx);
+    this._seen.set(key, { at: now, ev });
+    return ev;
+  }
+
+  _add(event, { freqHz, mode, source, keep }) {
+    return this.log.add({ freqHz, mode, source, ...event }, keep);
+  }
+
+  /** ctx: { freqHz, mode, source, keep } of the block that was decoded. */
+  decoded(d, ctx) {
+    for (const f of d.adsbFrames || []) {
+      if (!f.icao) continue;
+      const ev = this._sighting(`a${f.icao}`, { type: "aircraft", text: f.icao, detail: "" }, ctx);
+      const callsign = f.callsign?.trim();
+      if (callsign && !ev.detail) this.log.update(ev, { detail: `Voo ${callsign}` }, ctx.keep);
+    }
+    for (const m of d.acarsMessages || []) {
+      this._add({ type: "acars", text: `${m.registration} ${m.flight}`.trim(), detail: `[${m.label}] ${m.text}` }, ctx);
+    }
+    for (const p of d.aprsPackets || []) {
+      this._add({ type: "aprs", text: `${p.src} → ${p.dst}`, detail: p.info }, ctx);
+    }
+    for (const p of d.ismPackets || []) {
+      const hum = p.humidity == null ? "" : ` · ${p.humidity} %`;
+      const detail = `${Number(p.tempC).toFixed(1).replace(".", ",")} °C${hum}${p.batteryOk ? "" : " · bateria baixa"}`;
+      this._sighting(`s${p.key}`, { type: "sensor", text: `${p.protocol} ID ${p.id} canal ${p.channel}`, detail }, ctx);
+    }
+    if (d.rds?.pi && d.rds.synced !== false) {
+      const { pi } = d.rds;
+      const ps = (d.rds.ps || "").trim();
+      const ev = this._sighting(`r${pi}|${ctx.freqHz}`, { type: "rds", text: ps || `PI ${pi}`, detail: ps ? `PI ${pi}` : "" }, ctx);
+      // The name arrives two letters at a time: keep the most complete one
+      const letters = (s) => s.replaceAll(" ", "").length;
+      if (ps && (!ev.detail || letters(ps) > letters(ev.text))) {
+        this.log.update(ev, { text: ps, detail: `PI ${pi}` }, ctx.keep);
+      }
+    }
+  }
+
+  subtone(sub, ctx) {
+    if (sub?.type && sub.stable !== false) this._sighting(`t${sub.label}|${ctx.freqHz}`, { type: "subtone", text: sub.label }, ctx);
+  }
+}
+
+/** Spreadsheets run cells that start with these: what came over the air must stay text. */
+const cell = (value) => {
+  const text = String(value ?? "");
+  return `"${(/^[=+\-@\t\r]/.test(text) ? `'${text}` : text).replaceAll('"', '""')}"`;
+};
+
+export function eventsToCsv(events) {
+  const rows = events.map((ev) =>
+    [new Date(ev.at).toISOString(), EVENT_TYPES[ev.type] || ev.type, ev.freqHz ? (ev.freqHz / 1e6).toFixed(6) : "", ev.mode, ev.text, ev.detail, ev.source]
+      .map(cell)
+      .join(",")
+  );
+  return ["data_utc,tipo,mhz,modo,evento,detalhe,receptor", ...rows].join("\r\n");
+}

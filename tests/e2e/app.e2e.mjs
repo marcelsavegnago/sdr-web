@@ -144,6 +144,33 @@ test("A manual recording appears in the list", async () => {
   await waitText("recCount", /^0$/);
 });
 
+test("The event log lists, filters, tunes and exports what was decoded", async () => {
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  await openTab("log");
+  await page.locator("#eventList .hit-item", { hasText: "SDR WEB" }).waitFor();
+  await page.click("#btnQuickAdsb");
+  await openTab("log");
+  await page.selectOption("#eventType", "aircraft");
+  await page.locator("#eventList .hit-item", { hasText: /Voo \w+/ }).first().waitFor();
+  assert.equal(await page.locator("#eventList .hit-item", { hasText: "Emissora FM" }).count(), 0);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.click("#btnEventExport")]);
+  const csv = await readFile(await download.path(), "utf8");
+  assert.match(csv, /^\uFEFFdata_utc,tipo/);
+  assert.match(csv, /"Avião","1090\.000000"/);
+
+  await page.selectOption("#eventType", "");
+  await page.fill("#eventSearch", "emissora 99,5");
+  await waitText("eventSummary", /^1 de /);
+  await page.click("#eventList .hit-item");
+  await page.waitForFunction(() => window.__sdrApp.state.centerFreqHz + window.__sdrApp.state.offsetHz === 99_500_000);
+
+  // Demo events are not part of the station's log
+  await page.reload();
+  await openTab("log");
+  await waitText("eventSummary", /^0 evento/);
+});
+
 test("Recordings and I/Q captures survive a reload until they are deleted", async () => {
   await page.click("#btnDemo");
   await waitText("statusText", /Demo/);
@@ -265,6 +292,9 @@ test("An unplugged radio is waited for and reconnected with the same settings", 
   await waitText("statusText", /Aguardando/);
   await page.click("#btnDisconnect");
   await waitText("statusText", /Desconectado/);
+  await openTab("log");
+  await page.fill("#eventSearch", "radio reconectado hackrf");
+  await waitText("eventSummary", /^1 de /);
   await page.evaluate(() => window.__plug("A"));
   await page.waitForTimeout(2500);
   assert.equal(await text("statusText"), "Desconectado");

@@ -197,6 +197,7 @@
           <button type="button" class="tab-btn" data-tab="recordings" role="tab" aria-selected="false">
             REC <span class="tab-count" id="recCount">0</span>
           </button>
+          <button type="button" class="tab-btn" data-tab="log" role="tab" aria-selected="false">Registro</button>
           <button type="button" class="tab-btn" data-tab="visual" role="tab" aria-selected="false">Visual</button>
         </div>
 
@@ -810,6 +811,33 @@
           </section>
 
           <!-- TAB 3: GRAVAÇÕES -->
+          <section class="tab-panel" id="tab-log" role="tabpanel">
+            <div class="ctrl-group">
+              <input type="search" id="eventSearch" placeholder="Buscar voo, matrícula, frequência…" aria-label="Buscar no registro" />
+              <div class="form-grid-2">
+                <select id="eventType" aria-label="Filtrar por tipo">
+                  <option value="">Todos os tipos</option>
+                </select>
+                <select id="eventPeriod" aria-label="Filtrar por período">
+                  <option value="">Todo o período</option>
+                  <option value="1">Última hora</option>
+                  <option value="24">Últimas 24 horas</option>
+                  <option value="168">Últimos 7 dias</option>
+                </select>
+              </div>
+              <div class="form-grid-2">
+                <button type="button" class="btn btn-ghost" id="btnEventExport" disabled>Exportar CSV</button>
+                <button type="button" class="btn btn-ghost hidden" id="btnEventClear">Apagar tudo</button>
+              </div>
+              <p class="ism-note" id="eventSummary" role="status"></p>
+              <p class="ism-note">Fica guardado neste navegador, até 50 mil eventos. O que vem do Demo ou de uma captura some ao fechar a página.</p>
+            </div>
+            <div class="ctrl-group">
+              <div class="hits-list" id="eventList"></div>
+              <button type="button" class="btn btn-ghost btn-full hidden" id="btnEventMore">Mostrar mais</button>
+            </div>
+          </section>
+
           <section class="tab-panel" id="tab-recordings" role="tabpanel">
             <div class="ctrl-group">
               <button type="button" class="btn btn-record btn-full" id="btnRecordSide">● Iniciar gravação .wav</button>

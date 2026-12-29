@@ -12,8 +12,10 @@ const done = (request) =>
 
 /** kind: "wav" or "iq". Records need a unique `id`; blobs are stored with them. */
 export class RecordingStore {
-  constructor(kind, { idb = globalThis.indexedDB, storage = globalThis.navigator?.storage } = {}) {
+  constructor(kind, { dbName = DB_NAME, kinds = RECORDING_KINDS, idb = globalThis.indexedDB, storage = globalThis.navigator?.storage } = {}) {
     this.kind = kind;
+    this._dbName = dbName;
+    this._kinds = kinds;
     this._idb = idb;
     this._storage = storage;
     this._db = null;
@@ -22,9 +24,9 @@ export class RecordingStore {
   _open() {
     this._db ??= (async () => {
       if (!this._idb) throw new Error("IndexedDB indisponível");
-      const request = this._idb.open(DB_NAME, 1);
+      const request = this._idb.open(this._dbName, 1);
       request.onupgradeneeded = () => {
-        for (const kind of RECORDING_KINDS) request.result.createObjectStore(kind, { keyPath: "id" });
+        for (const kind of this._kinds) request.result.createObjectStore(kind, { keyPath: "id" });
       };
       return done(request);
     })();
@@ -50,13 +52,26 @@ export class RecordingStore {
     return this._run("readonly", (store) => store.getAll());
   }
 
-  async put(rec) {
-    await this._run("readwrite", (store) => store.put(rec));
+  put(rec) {
+    return this.putAll([rec]);
+  }
+
+  async putAll(recs) {
+    if (!recs.length) return;
+    await this._run("readwrite", (store) => recs.map((rec) => store.put(rec)).at(-1));
     // Ask the browser not to evict the data when the disk gets full. It may say no.
     this._storage?.persist?.().catch(() => {});
   }
 
   remove(id) {
-    return this._run("readwrite", (store) => store.delete(id));
+    return this.removeAll([id]);
+  }
+
+  async removeAll(ids) {
+    if (ids.length) await this._run("readwrite", (store) => ids.map((id) => store.delete(id)).at(-1));
+  }
+
+  clear() {
+    return this._run("readwrite", (store) => store.clear());
   }
 }
