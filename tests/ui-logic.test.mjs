@@ -4,6 +4,7 @@ import { readFile, readdir } from "node:fs/promises";
 import { planTuning, isAdsbFrequency } from "../js/tuning.js";
 import { RecordingLibrary } from "../js/recordings.js";
 import { loadRadarReference, parseRadarReference, saveRadarReference } from "../js/radar-ref.js";
+import { loadSettings, sanitizeSettings, saveSettings } from "../js/settings.js";
 import { DEFAULT_RADAR_REF, AdsbTracker, encodeAdsbDf17, parseAdsbFrame } from "../js/adsb.js";
 import { MemoryStore } from "../js/memories.js";
 import { encodeAx25AprsFrame, parseAprsPosition, parseAx25Frame } from "../js/decoders.js";
@@ -134,4 +135,28 @@ test("Service worker caches every application module", async () => {
   for (const file of await readdir(new URL("../js/", import.meta.url))) {
     assert.ok(sw.includes(`"./js/${file}"`), `${file} missing from sw.js`);
   }
+});
+
+test("Settings are validated entry by entry, saved and restored", () => {
+  const data = new Map();
+  const storage = { getItem: (k) => data.get(k) ?? null, setItem: (k, v) => data.set(k, v) };
+  const good = { freqHz: 146_520_000, mode: "NFM", bandwidthHz: 12_500, volume: 30, squelchDb: -50, minDb: -120, maxDb: -20 };
+  saveSettings(storage, good);
+  assert.deepEqual(loadSettings(storage), good);
+  assert.deepEqual(
+    sanitizeSettings({ freqHz: "x", mode: "toString", bandwidthHz: 9, volume: 300, palette: "magma", minDb: -50, maxDb: -55 }),
+    { palette: "magma" }
+  );
+  assert.deepEqual(sanitizeSettings(null), {});
+  assert.deepEqual(loadSettings(null), {});
+});
+
+test("A removed memory is restored to its position only once", () => {
+  const store = new MemoryStore({ storage: null });
+  const before = store.getAll();
+  const mem = before[2];
+  store.remove(mem.id);
+  assert.equal(store.restore(mem, 2), true);
+  assert.deepEqual(store.getAll(), before);
+  assert.equal(store.restore(mem, 2), false);
 });

@@ -70,7 +70,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 
 ### Memórias e Scanner inteligente
 
-- **Banco de memórias:** inclui predefinições de aviação, FM comercial, APRS, radioamadorismo e satélites. Salve, edite, pesquise e filtre canais por grupo; marcadores clicáveis aparecem acima do espectro. As memórias ficam salvas no `localStorage`, e novas predefinições do aplicativo são adicionadas automaticamente.
+- **Banco de memórias:** inclui predefinições de aviação, FM comercial, APRS, radioamadorismo e satélites. Salve, edite, pesquise e filtre canais por grupo; marcadores clicáveis aparecem acima do espectro. As memórias ficam salvas no `localStorage`, e novas predefinições do aplicativo são adicionadas automaticamente. Volume, squelch, visual e o último canal também são lembrados entre visitas.
 - **Importação e exportação:** troque memórias em JSON ou CSV (RFC 4180), com detecção de duplicatas.
 - **Varredura de memórias e de faixa:** percorra os canais salvos (opcionalmente apenas de um grupo) ou faça a varredura de uma faixa em passos de 12,5, 25, 50 ou 100 kHz, com tempos de verificação e de espera configuráveis.
 - **Proteção contra o pico DC:** o Scanner sintoniza automaticamente o hardware **+200 kHz** acima do canal alvo e desloca o sinal de volta digitalmente, mantendo o pico DC central do HackRF fora do canal escaneado.
@@ -115,7 +115,7 @@ Use o SDR Web de acordo com a legislação de radiocomunicações e de privacida
 2. Conecte seu SDR e clique em **HackRF** ou **RTL-SDR**; depois, selecione o dispositivo na janela USB do navegador. Para experimentar sem dispositivo, clique em **Demo**.
 3. Escolha um canal em **Memórias**, clique no espectro ou use o botão **MHz** para digitar uma frequência. Para aeronaves, clique em **✈ Radar ADS-B**.
 4. Ajuste o ganho na aba **Rádio** e acompanhe os dados decodificados em **Decodif.** (Decodificadores).
-5. Clique em **Parar** para encerrar a recepção ou sair do Modo Demo. Conectar um dispositivo físico também encerra o Modo Demo automaticamente.
+5. Clique em **Parar** para encerrar a recepção ou sair do Modo Demo. Conectar um dispositivo físico também encerra o Modo Demo automaticamente. Em celulares e tablets, os botões de conexão ficam ocultos durante a recepção: toque em **Parar** antes de trocar de rádio.
 
 Você pode instalar o SDR Web como aplicativo pela barra de endereços ou pelo menu do navegador.
 
@@ -169,14 +169,14 @@ Em seguida, desconecte e reconecte o dispositivo. A maioria das distribuições 
 | <kbd>R</kbd> | Iniciar / parar a gravação WAV |
 | <kbd>Espaço</kbd> | Pausar / retomar o áudio |
 
-Os atalhos são ignorados enquanto você digita em um campo ou usa uma lista de seleção.
+Os atalhos são ignorados enquanto você digita em um campo ou usa uma lista de seleção, e os atalhos do navegador (com <kbd>Ctrl</kbd>, <kbd>Alt</kbd> ou <kbd>Cmd</kbd>) continuam funcionando.
 
 | Mouse ou toque | Ação |
 | --- | --- |
 | Clicar ou arrastar no espectro ou no waterfall | Sintonizar a frequência |
 | Arrastar as bordas do filtro | Alterar a largura de banda do canal |
 | Arrastar a linha amarela verticalmente | Ajustar o squelch |
-| Roda do mouse | Zoom entre 1× e 16× |
+| Roda do mouse ou pinça com dois dedos | Zoom entre 1× e 16× |
 | <kbd>Shift</kbd> + arrastar, ou arrastar a régua de frequência | Deslocar o espectro |
 | Clicar na metade superior ou inferior de um dígito do VFO, ou rolar sobre ele | Aumentar ou diminuir esse dígito |
 
@@ -227,6 +227,7 @@ sdr-web/
 | [`js/acars.js`](js/acars.js) | Demodulador ACARS MSK e interpretador de mensagens |
 | [`js/map.js`](js/map.js) | Radar vetorial offline e mapa escuro com Leaflet |
 | [`js/radar-ref.js`](js/radar-ref.js) | Posição de referência do radar |
+| [`js/settings.js`](js/settings.js) | Ajustes e último canal, guardados no navegador |
 | [`js/recordings.js`](js/recordings.js) | Gravações da sessão e limite de memória |
 | [`js/ism433.js`](js/ism433.js) | Decodificador de sensores meteorológicos Nexus/Rubicson e Prologue |
 | [`js/ctcss.js`](js/ctcss.js) | Detector de sinalização subaudível CTCSS e DCS |

@@ -41,9 +41,9 @@
 
       <!-- Quick Actions -->
       <div class="topbar-actions">
-        <button type="button" class="btn btn-accent" id="btnHackrf" title="Conectar HackRF One via WebUSB">HackRF</button>
-        <button type="button" class="btn btn-accent-alt" id="btnRtlsdr" title="Conectar RTL-SDR via WebUSB">RTL-SDR</button>
-        <button type="button" class="btn btn-demo" id="btnDemo" title="Modo Demo sem hardware">Demo</button>
+        <button type="button" class="btn btn-accent btn-connect" id="btnHackrf" title="Conectar HackRF One via WebUSB">HackRF</button>
+        <button type="button" class="btn btn-accent-alt btn-connect" id="btnRtlsdr" title="Conectar RTL-SDR via WebUSB">RTL-SDR</button>
+        <button type="button" class="btn btn-demo btn-connect" id="btnDemo" title="Modo Demo sem hardware">Demo</button>
         <button type="button" class="btn btn-danger hidden" id="btnDisconnect" title="Desconectar dispositivo">Parar</button>
         <button type="button" class="btn btn-ghost" id="btnMute" title="Mudo (M)" aria-pressed="false">🔊</button>
         <button type="button" class="btn btn-record" id="btnRecordTop" title="Gravar .wav (R)" aria-pressed="false">● REC</button>
@@ -58,6 +58,11 @@
     <div class="banner banner-error hidden" id="errorBanner" role="alert">
       <span id="errorText"></span>
       <button type="button" class="banner-close" id="btnCloseError" aria-label="Fechar aviso">×</button>
+    </div>
+
+    <div class="banner banner-info hidden" id="pausedBanner" role="status">
+      <span><strong>Áudio pausado.</strong> Pressione Espaço ou toque em Retomar para voltar a ouvir.</span>
+      <button type="button" class="btn btn-ghost btn-xs" id="btnResumeAudio">Retomar</button>
     </div>
 
     <div class="banner banner-info hidden" id="adsbHint" role="status">
@@ -349,8 +354,8 @@
                 </select>
                 <input type="search" id="memSearchInput" placeholder="Buscar..." aria-label="Buscar memórias" />
               </div>
+              <div class="import-feedback hidden" id="memFeedback" role="status"></div>
               <div class="mem-list" id="memList"></div>
-              <div class="import-feedback hidden" id="memFeedback"></div>
             </div>
           </section>
 
@@ -713,7 +718,7 @@
                 <li><strong>Clique / arraste:</strong> sintoniza o canal no espectro ou waterfall.</li>
                 <li><strong>Bordas do filtro:</strong> arraste a borda esquerda/direita para mudar a largura de banda.</li>
                 <li><strong>Linha amarela:</strong> arraste verticalmente para ajustar o squelch.</li>
-                <li><strong>Roda do mouse:</strong> zoom (1×–16×); <strong>Shift+arraste</strong> ou arraste na régua para mover (pan).</li>
+                <li><strong>Roda do mouse ou pinça com dois dedos:</strong> zoom (1×–16×); <strong>Shift+arraste</strong> ou arraste na régua para mover (pan).</li>
                 <li><strong>Dígitos VFO:</strong> clique na metade superior/inferior ou role sobre cada dígito.</li>
               </ul>
             </div>

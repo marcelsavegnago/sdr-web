@@ -129,9 +129,9 @@ export function createRadarPanel({
     refForm.classList.add("hidden");
   });
 
-  window.addEventListener("resize", () => {
-    if (state.viewMode !== "spectrum") radarMap.resize();
-  });
+  // The table, the reference form and the toolbar change the space left for the map,
+  // not only the window. While the panel is hidden the size is zero and resize() does nothing.
+  new ResizeObserver(() => radarMap.resize()).observe($("radarCanvas").parentElement);
 
   function refreshAdsbUi() {
     const list = adsbTracker.getAircraft();
