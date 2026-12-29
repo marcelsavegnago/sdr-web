@@ -1,5 +1,6 @@
 // Radio and display settings remembered between visits, persisted in this browser only
 import { MODE_CONFIG, clampBandwidth } from "./dsp.js";
+import { sanitizeChannels } from "./channels.js";
 import { BLANKER_LEVELS, NOTCH_MAX_HZ, NOTCH_MIN_HZ, NOTCH_MODES, NR_LEVELS } from "./noise.js";
 import { PPM_LIMIT } from "./ppm.js";
 import { MAX_TUNE_HZ, MIN_TUNE_HZ } from "./tuning.js";
@@ -27,6 +28,7 @@ const RULES = {
   averaging: num(0, 0.9),
   minDb: num(-130, -50),
   maxDb: num(-60, 5),
+  watchRecord: (v) => typeof v === "boolean",
   ppmHackrf: num(-PPM_LIMIT, PPM_LIMIT),
   ppmRtlsdr: num(-PPM_LIMIT, PPM_LIMIT),
 };
@@ -38,6 +40,8 @@ export function sanitizeSettings(raw) {
   for (const [key, valid] of Object.entries(RULES)) {
     if (valid(raw[key])) out[key] = raw[key];
   }
+  const watch = sanitizeChannels(raw.watch);
+  if (watch.length) out.watch = watch;
   // These only make sense in pairs
   if (!out.mode) delete out.bandwidthHz;
   else if (out.bandwidthHz) out.bandwidthHz = clampBandwidth(out.mode, out.bandwidthHz);

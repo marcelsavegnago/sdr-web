@@ -71,6 +71,7 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 - **Indicadores y sintonía:** medidor S (S1–S9+40 dB), indicadores de SNR y de saturación, VFO digital con dígitos que se ajustan con clic o con la rueda del ratón, y entrada directa de frecuencia. Arrastra los bordes del filtro o la línea del silenciador directamente sobre el espectro.
 - **Grabación de audio:** grabación WAV PCM de 16 bits, manual o activada por el silenciador. Las grabaciones de audio y las capturas I/Q quedan guardadas en el navegador, en tu disco, hasta que las borres; al superar 1 GB, se eliminan los audios automáticos más antiguos.
 - **Grabación y reproducción de I/Q:** guarda todo lo que recibe la radio en una captura [SigMF](https://sigmf.org) (hasta 1 GB) y reprodúcela después como si fuera una radio. También se abren capturas de otros programas (`ci8`, `cu8`, `ci16_le` y `cf32_le`).
+- **Canales vigilados:** hasta 4 canales de voz (NFM o AM) de la misma banda se reciben junto con el sintonizado. Cada transmisión se graba y se registra, y se pueden oír a la vez.
 - **Registro de eventos:** aviones, mensajes ACARS y APRS, sensores, emisoras, subtonos, aciertos del escáner, grabaciones y caídas de la radio quedan guardados en el navegador (hasta 50 000), con búsqueda, filtros y exportación en CSV.
 - **Reconexión automática:** si el cable USB se suelta, la recepción vuelve sola cuando la radio reaparece, con la misma sintonía, tasa y escáner. La alimentación de antena vuelve apagada.
 - **Diagnóstico de la recepción:** el indicador **PERDAS** cuenta los fallos con pérdida de muestras: bloques descartados por el ordenador, huecos en la entrega USB y desbordamientos informados por el firmware del HackRF (API USB 1.06 o posterior).
@@ -240,6 +241,7 @@ sdr-web/
 | [`js/settings.js`](js/settings.js) | Ajustes y último canal, guardados en el navegador |
 | [`js/recordings.js`](js/recordings.js) | Lista de grabaciones y límite de espacio |
 | [`js/event-log.js`](js/event-log.js) | Registro consultable de eventos y exportación en CSV |
+| [`js/channels.js`](js/channels.js) | Recepción de varios canales a la vez |
 | [`js/reconnect.js`](js/reconnect.js) | Reconexión automática de la radio |
 | [`js/recording-store.js`](js/recording-store.js) | Grabaciones guardadas en disco por el navegador (IndexedDB) |
 | [`js/sigmf.js`](js/sigmf.js), [`js/iq-recorder.js`](js/iq-recorder.js), [`js/replay.js`](js/replay.js) | Capturas I/Q: formato del archivo, grabación y reproducción |

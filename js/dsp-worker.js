@@ -38,6 +38,7 @@ self.onmessage = (event) => {
     const res = engine.processBlock(iq, msg.sampleRate, msg.clipRatio || 0);
     const transfer = [res.spectrumDb.buffer, res.audio.buffer];
     if (res.audioRight) transfer.push(res.audioRight.buffer);
+    for (const ch of res.channels) if (ch.audio) transfer.push(ch.audio.buffer);
     if (res.peakDb) transfer.push(res.peakDb.buffer);
     if (res.decoded) {
       if (res.decoded.sstvRows && res.decoded.sstvRows.length) {
@@ -58,6 +59,8 @@ self.onmessage = (event) => {
         peakDb: res.peakDb,
         audio: res.audio,
         audioRight: res.audioRight,
+        channels: res.channels,
+        centerFreqHz: engine.centerFreqHz,
         decoded: res.decoded,
         metrics: res.metrics,
         tuneSeq: res.metrics.tuneSeq,

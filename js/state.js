@@ -16,6 +16,8 @@ export const state = {
   squelchAuto: true,
   agcMode: "medium",
   stereo: true,
+  watch: [], // channels received along with the tuned one
+  watchRecord: true,
   noiseReduction: "off",
   notchMode: "off",
   notchHz: 1000,
