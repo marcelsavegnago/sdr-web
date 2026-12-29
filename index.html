@@ -82,6 +82,8 @@
             <div class="t-item"><span class="t-lbl">SQ</span><strong id="metricSquelch" data-open="false">FECHADO</strong></div>
             <div class="t-item"><span class="t-lbl">CLIP</span><strong id="metricClip">0.0%</strong></div>
             <div class="t-item"><span class="t-lbl">MODO</span><strong id="metricMode">WFM · 180 kHz</strong></div>
+            <div class="t-item t-pill hidden" id="rdsTopBadge"><span class="t-lbl">RDS</span><strong id="rdsTopPs">—</strong></div>
+            <div class="t-item t-pill hidden" id="scanTopBadge"><span class="t-lbl">SCAN</span><strong id="scanTopState">ATIVO</strong></div>
           </div>
 
           <div class="zoom-controls">
@@ -109,11 +111,17 @@
       <aside class="sidebar" id="sidebar" aria-label="Controles do console SDR">
         <div class="sidebar-tabs" role="tablist">
           <button type="button" class="tab-btn active" data-tab="radio" role="tab" aria-selected="true">Rádio</button>
-          <button type="button" class="tab-btn" data-tab="visual" role="tab" aria-selected="false">Visual</button>
-          <button type="button" class="tab-btn" data-tab="recordings" role="tab" aria-selected="false">
-            Gravações <span class="tab-count" id="recCount">0</span>
+          <button type="button" class="tab-btn" data-tab="memories" role="tab" aria-selected="false">
+            Memórias <span class="tab-count" id="memCount">0</span>
           </button>
-          <button type="button" class="tab-btn" data-tab="help" role="tab" aria-selected="false">Ajuda</button>
+          <button type="button" class="tab-btn" data-tab="scanner" role="tab" aria-selected="false">Scanner</button>
+          <button type="button" class="tab-btn" data-tab="decoders" role="tab" aria-selected="false">
+            Decodif. <span class="tab-count" id="decCount">0</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="recordings" role="tab" aria-selected="false">
+            REC <span class="tab-count" id="recCount">0</span>
+          </button>
+          <button type="button" class="tab-btn" data-tab="visual" role="tab" aria-selected="false">Visual</button>
         </div>
 
         <div class="sidebar-body">
@@ -222,7 +230,199 @@
             </div>
           </section>
 
-          <!-- TAB 2: VISUAL -->
+          <!-- TAB 2: MEMÓRIAS -->
+          <section class="tab-panel" id="tab-memories" role="tabpanel">
+            <div class="ctrl-group">
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary btn-sm" id="btnAddMemCurrent">+ Salvar atual</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnExportMemJson" title="Exportar JSON">JSON ↓</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnExportMemCsv" title="Exportar CSV">CSV ↓</button>
+                <button type="button" class="btn btn-ghost btn-sm" id="btnImportMem" title="Importar JSON ou CSV">Importar ↑</button>
+                <input type="file" id="memImportFile" accept=".json,.csv,application/json,text/csv" class="hidden" />
+              </div>
+
+              <form class="mem-form hidden" id="memForm">
+                <input type="hidden" id="memEditId" value="" />
+                <div class="form-row">
+                  <input type="text" id="memNameInput" placeholder="Nome da memória" required maxlength="64" />
+                </div>
+                <div class="form-grid-2">
+                  <input type="text" id="memFreqInput" inputmode="decimal" placeholder="MHz (ex: 119.750)" required />
+                  <select id="memModeInput">
+                    <option value="WFM">WFM</option>
+                    <option value="NFM">NFM</option>
+                    <option value="AM">AM</option>
+                    <option value="USB">USB</option>
+                    <option value="LSB">LSB</option>
+                    <option value="CW">CW</option>
+                  </select>
+                </div>
+                <div class="form-grid-2">
+                  <input type="number" id="memBwInput" min="100" max="250000" step="100" placeholder="Largura (Hz)" />
+                  <input type="text" id="memGroupInput" placeholder="Grupo (ex: HAM)" maxlength="32" />
+                </div>
+                <label class="toggle-row">
+                  <input type="checkbox" id="memScanInput" checked />
+                  <span>Incluir no Scanner automático</span>
+                </label>
+                <div class="btn-row">
+                  <button type="submit" class="btn btn-primary btn-sm">Salvar</button>
+                  <button type="button" class="btn btn-ghost btn-sm" id="btnCancelMemForm">Cancelar</button>
+                </div>
+              </form>
+            </div>
+
+            <div class="ctrl-group">
+              <div class="form-grid-2">
+                <select id="memGroupFilter" aria-label="Filtrar grupo">
+                  <option value="ALL">Todos os grupos</option>
+                </select>
+                <input type="search" id="memSearchInput" placeholder="Buscar..." aria-label="Buscar memórias" />
+              </div>
+              <div class="mem-list" id="memList"></div>
+              <div class="import-feedback hidden" id="memFeedback"></div>
+            </div>
+          </section>
+
+          <!-- TAB 3: SCANNER -->
+          <section class="tab-panel" id="tab-scanner" role="tabpanel">
+            <div class="ctrl-group">
+              <div class="ctrl-header">
+                <span>Modo do Scanner</span>
+                <span class="scan-badge" id="scanStatusBadge" data-state="idle">PARADO</span>
+              </div>
+              <div class="mode-grid mode-grid-2">
+                <button type="button" class="mode-btn active" id="btnScanModeMem" data-scan-mode="memories">Memórias</button>
+                <button type="button" class="mode-btn" id="btnScanModeRange" data-scan-mode="range">Faixa (Range)</button>
+              </div>
+            </div>
+
+            <div class="ctrl-group" id="scanMemoriesOpts">
+              <div class="ctrl-header"><label for="scanGroupSelect">Grupo de memórias (scan = ✓)</label></div>
+              <select id="scanGroupSelect">
+                <option value="ALL">Todos os grupos</option>
+              </select>
+            </div>
+
+            <div class="ctrl-group hidden" id="scanRangeOpts">
+              <div class="ctrl-header"><span>Faixa de varredura (MHz)</span></div>
+              <div class="form-grid-2">
+                <input type="text" id="scanStartMhz" inputmode="decimal" value="144.000" placeholder="Início MHz" aria-label="Início MHz" />
+                <input type="text" id="scanEndMhz" inputmode="decimal" value="148.000" placeholder="Fim MHz" aria-label="Fim MHz" />
+              </div>
+              <div class="form-grid-2">
+                <select id="scanStepSelect" aria-label="Passo">
+                  <option value="12500">12.5 kHz</option>
+                  <option value="25000" selected>25 kHz</option>
+                  <option value="50000">50 kHz</option>
+                  <option value="100000">100 kHz</option>
+                </select>
+                <select id="scanRangeModeSelect" aria-label="Modo da faixa">
+                  <option value="NFM" selected>NFM</option>
+                  <option value="AM">AM</option>
+                  <option value="WFM">WFM</option>
+                  <option value="USB">USB</option>
+                  <option value="LSB">LSB</option>
+                  <option value="CW">CW</option>
+                </select>
+              </div>
+            </div>
+
+            <div class="ctrl-group">
+              <div class="sub-ctrl">
+                <div class="ctrl-header"><label for="scanDwellSlider">Checagem (Dwell)</label><strong id="scanDwellValue">900 ms</strong></div>
+                <input type="range" id="scanDwellSlider" min="300" max="4000" step="100" value="900" />
+              </div>
+              <div class="sub-ctrl">
+                <div class="ctrl-header"><label for="scanHoldSlider">Espera pós-squelch (Hold)</label><strong id="scanHoldValue">3.0 s</strong></div>
+                <input type="range" id="scanHoldSlider" min="1000" max="15000" step="500" value="3000" />
+              </div>
+              <label class="toggle-row">
+                <input type="checkbox" id="scanAutoRecToggle" />
+                <span>Auto-gravar .wav nos hits</span>
+              </label>
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary" id="btnScanToggle">▶ Iniciar Scanner</button>
+                <button type="button" class="btn btn-ghost" id="btnScanSkip" disabled title="Ignorar canal atual nesta sessão">Pular (Skip)</button>
+              </div>
+              <div class="scan-now" id="scanCurrentInfo">Aguardando início...</div>
+            </div>
+
+            <div class="ctrl-group">
+              <div class="ctrl-header">
+                <span>Canais ignorados (<span id="scanSkippedCount">0</span>)</span>
+                <button type="button" class="btn btn-ghost btn-xs" id="btnScanClearSkipped">Limpar</button>
+              </div>
+              <div class="skipped-chips" id="scanSkippedList"></div>
+            </div>
+
+            <div class="ctrl-group">
+              <div class="ctrl-header">
+                <span>Log de hits (<span id="scanHitsCount">0</span>)</span>
+                <button type="button" class="btn btn-ghost btn-xs" id="btnScanClearHits">Limpar</button>
+              </div>
+              <div class="hits-list" id="scanHitsList">
+                <p class="empty-msg">Nenhum hit registrado ainda.</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 4: DECODIFICADORES -->
+          <section class="tab-panel" id="tab-decoders" role="tabpanel">
+            <div class="ctrl-group">
+              <div class="ctrl-header">
+                <span>Decodificador ao vivo</span>
+                <div class="btn-row-tight">
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnDecClear">Limpar</button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnDecExportTxt">.txt</button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnDecExportJson">.json</button>
+                </div>
+              </div>
+              <div class="mode-grid mode-grid-5">
+                <button type="button" class="mode-btn active" data-decoder-mode="auto">Auto</button>
+                <button type="button" class="mode-btn" data-decoder-mode="cw">CW</button>
+                <button type="button" class="mode-btn" data-decoder-mode="aprs">APRS</button>
+                <button type="button" class="mode-btn" data-decoder-mode="rds">RDS</button>
+                <button type="button" class="mode-btn" data-decoder-mode="off">Off</button>
+              </div>
+            </div>
+
+            <!-- FM RDS Card -->
+            <div class="dec-card" id="rdsCard">
+              <div class="dec-card-head">
+                <strong>FM RDS (57 kHz)</strong>
+                <span class="dec-badge" id="rdsSyncBadge" data-sync="false">SEM SYNC</span>
+              </div>
+              <div class="rds-grid">
+                <div><span class="t-lbl">PI</span><strong id="rdsPiValue">—</strong></div>
+                <div><span class="t-lbl">PS</span><strong id="rdsPsValue">—</strong></div>
+                <div><span class="t-lbl">GRUPOS</span><strong id="rdsGroupsValue">0</strong></div>
+              </div>
+              <div class="rds-rt" id="rdsRtValue">Sintonize uma emissora WFM (ex.: 99.500 MHz no Demo).</div>
+            </div>
+
+            <!-- CW Morse Card -->
+            <div class="dec-card" id="cwCard">
+              <div class="dec-card-head">
+                <strong>Morse CW (700 Hz)</strong>
+                <span class="dec-badge" id="cwWpmBadge">17 WPM</span>
+              </div>
+              <pre class="cw-console" id="cwConsole">Aguardando sinal CW...</pre>
+            </div>
+
+            <!-- APRS Card -->
+            <div class="dec-card" id="aprsCard">
+              <div class="dec-card-head">
+                <strong>APRS (AFSK 1200 / AX.25)</strong>
+                <span class="dec-badge" id="aprsCountBadge">0 pct</span>
+              </div>
+              <div class="aprs-feed" id="aprsFeed">
+                <p class="empty-msg">Nenhum pacote AX.25 válido recebido (tente 144.390 MHz NFM).</p>
+              </div>
+            </div>
+          </section>
+
+          <!-- TAB 6: VISUAL & AJUDA -->
           <section class="tab-panel" id="tab-visual" role="tabpanel">
             <div class="ctrl-group">
               <div class="ctrl-header"><label for="paletteSelect">Paleta do Waterfall</label></div>
@@ -275,27 +475,9 @@
               </label>
               <button type="button" class="btn btn-ghost btn-full" id="btnResetPeak">Limpar Pico</button>
             </div>
-          </section>
-
-          <!-- TAB 3: GRAVAÇÕES -->
-          <section class="tab-panel" id="tab-recordings" role="tabpanel">
-            <div class="ctrl-group">
-              <button type="button" class="btn btn-record btn-full" id="btnRecordSide">● Iniciar gravação .wav</button>
-              <label class="toggle-row">
-                <input type="checkbox" id="autoRecordToggle" />
-                <span>Auto-gravar quando squelch abrir</span>
-              </label>
-            </div>
-            <div class="ctrl-group">
-              <div class="ctrl-header"><span>Gravações da sessão</span></div>
-              <div class="recordings-list" id="recordingsList">
-                <p class="empty-msg">Nenhuma gravação ainda. Clique em ● REC ou pressione R.</p>
-              </div>
-            </div>
-          </section>
-
-          <!-- TAB 4: AJUDA -->
-          <section class="tab-panel" id="tab-help" role="tabpanel">
+            <details class="help-details">
+              <summary>Ajuda, Atalhos &amp; Guia WebUSB</summary>
+              <div class="help-details-body">
             <div class="ctrl-group">
               <div class="ctrl-header"><span>Atalhos de teclado</span></div>
               <table class="shortcuts-table">
@@ -330,7 +512,27 @@
                 <li><strong>Segurança RX-only:</strong> este app nunca envia comandos de transmissão (TX).</li>
               </ul>
             </div>
+</div>
+            </details>
           </section>
+
+          <!-- TAB 3: GRAVAÇÕES -->
+          <section class="tab-panel" id="tab-recordings" role="tabpanel">
+            <div class="ctrl-group">
+              <button type="button" class="btn btn-record btn-full" id="btnRecordSide">● Iniciar gravação .wav</button>
+              <label class="toggle-row">
+                <input type="checkbox" id="autoRecordToggle" />
+                <span>Auto-gravar quando squelch abrir</span>
+              </label>
+            </div>
+            <div class="ctrl-group">
+              <div class="ctrl-header"><span>Gravações da sessão</span></div>
+              <div class="recordings-list" id="recordingsList">
+                <p class="empty-msg">Nenhuma gravação ainda. Clique em ● REC ou pressione R.</p>
+              </div>
+            </div>
+          </section>
+
         </div>
       </aside>
     </div>

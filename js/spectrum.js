@@ -103,6 +103,8 @@ export class SpectrumView {
     this._dragStartPan = 0;
     this._hover = null; // { x, y, freqHz, db }
     this._rulerHeight = 22;
+    this.memories = [];
+    this._markerRects = [];
 
     // Waterfall offscreen buffer (logical pixels for smooth scrolling)
     this._wfWidth = 0;
@@ -181,6 +183,7 @@ export class SpectrumView {
       this.palette = partial.palette;
     }
     if (typeof partial.peakHold === "boolean") this.peakHold = partial.peakHold;
+    if (Array.isArray(partial.memories)) this.memories = partial.memories;
   }
 
   setZoom(newZoom, anchorOffsetHz = null) {
@@ -278,6 +281,16 @@ export class SpectrumView {
       const isSpec = canvas === this.specCanvas;
       const plotH = isSpec ? rect.height - this._rulerHeight : rect.height;
 
+      // Memory marker click on top of spectrum
+      if (isSpec && this._markerRects.length > 0) {
+        for (const r of this._markerRects) {
+          if (x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h) {
+            this.callbacks.onMemoryClick?.(r.mem);
+            return;
+          }
+        }
+      }
+
       // Ruler drag or Shift+drag -> pan
       if (e.shiftKey || (isSpec && y > plotH)) {
         this._dragMode = "pan";
@@ -343,7 +356,12 @@ export class SpectrumView {
         const xR = this.offsetToX(rightHz, rect.width);
         const sqY = isSpec ? this.dbToY(this.squelchDb, plotH) : -999;
 
-        if (isSpec && y > plotH) {
+        const overMarker =
+          isSpec &&
+          this._markerRects.some((r) => x >= r.x && x <= r.x + r.w && y >= r.y && y <= r.y + r.h);
+        if (overMarker) {
+          canvas.style.cursor = "pointer";
+        } else if (isSpec && y > plotH) {
           canvas.style.cursor = this.zoom > 1 ? "grab" : "crosshair";
         } else if (Math.abs(x - xL) <= 8 || Math.abs(x - xR) <= 8) {
           canvas.style.cursor = "ew-resize";
@@ -574,6 +592,59 @@ export class SpectrumView {
       grad.addColorStop(0, "rgba(56, 189, 248, 0.38)");
       grad.addColorStop(1, "rgba(56, 189, 248, 0.02)");
       this._drawTrace(ctx, this._binsDb, w, plotH, "#38bdf8", grad);
+    }
+
+    // Memory bookmark tags along top of spectrum (with 2-row anti-overlap)
+    this._markerRects = [];
+    if (this.memories && this.memories.length > 0 && plotH > 60) {
+      const { minOffsetHz, maxOffsetHz } = this.getVisibleBoundsHz();
+      const visible = [];
+      for (const mem of this.memories) {
+        const off = mem.freqHz - this.centerFreqHz;
+        if (off >= minOffsetHz && off <= maxOffsetHz) {
+          visible.push({ mem, x: this.offsetToX(off, w) });
+        }
+      }
+      visible.sort((a, b) => a.x - b.x);
+      ctx.font = "600 10px ui-sans-serif, system-ui, sans-serif";
+      const rowRight = [-999, -999];
+      const tagH = 16;
+      const padX = 5;
+
+      for (const item of visible) {
+        const label = item.mem.name.length > 16 ? item.mem.name.slice(0, 15) + "…" : item.mem.name;
+        const tagW = Math.ceil(ctx.measureText(label).width) + padX * 2;
+        const rx = Math.max(4, Math.min(w - tagW - 4, item.x - tagW * 0.5));
+        let row = 0;
+        if (rx < rowRight[0] + 4) {
+          if (rx >= rowRight[1] + 4) row = 1;
+          else continue; // skip crowded marker
+        }
+        const ry = 4 + row * (tagH + 3);
+        rowRight[row] = rx + tagW;
+
+        // Subtle drop-line
+        ctx.strokeStyle = "rgba(52, 211, 153, 0.28)";
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(item.x, ry + tagH);
+        ctx.lineTo(item.x, plotH);
+        ctx.stroke();
+
+        const isActive = Math.abs(item.mem.freqHz - (this.centerFreqHz + this.offsetHz)) < 1500;
+        ctx.fillStyle = isActive ? "rgba(16, 185, 129, 0.26)" : "rgba(15, 23, 42, 0.86)";
+        ctx.strokeStyle = isActive ? "#34d399" : "rgba(52, 211, 153, 0.55)";
+        ctx.lineWidth = 1;
+        ctx.fillRect(rx, ry, tagW, tagH);
+        ctx.strokeRect(rx, ry, tagW, tagH);
+
+        ctx.fillStyle = isActive ? "#ecfdf5" : "#a7f3d0";
+        ctx.textBaseline = "middle";
+        ctx.fillText(label, rx + padX, ry + tagH * 0.54);
+
+        this._markerRects.push({ x: rx, y: ry, w: tagW, h: tagH, mem: item.mem });
+      }
+      ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
     }
 
     // Hover crosshair & tooltip

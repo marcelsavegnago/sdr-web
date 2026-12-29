@@ -1,47 +1,32 @@
-# SDR Web — Console SDR RX-Only via WebUSB
+# SDR Web — Console SDR RX-Only no Navegador (WebUSB + PWA)
 
-Console SDR profissional **100% estático no navegador**, sem servidor e sem bundler, servido diretamente pelo **GitHub Pages** em HTTPS:
+Console SDR profissional **100% estático** (zero servidor, zero bundler) rodando direto no navegador via **WebUSB**, com suporte **RX-only** para **HackRF One** e **RTL-SDR** (+ **Modo Demo** sintético completo), publicado no GitHub Pages:
 
-- **Demo ao vivo:** https://marcelsavegnago.github.io/sdr-web/
+👉 **[https://marcelsavegnago.github.io/sdr-web/](https://marcelsavegnago.github.io/sdr-web/)**
 
-## Recursos (Fase 1)
+## Segurança RX-Only
+- O driver WebUSB do HackRF One (`js/hackrf.js`) é estritamente **somente recepção**: implementa apenas `TRANSCEIVER_MODE_OFF (0)` e `TRANSCEIVER_MODE_RECEIVE (1)`, sem nenhum comando de transmissão (`TX`, `TXVGA`, etc.), verificado em testes automatizados.
 
-- **WebUSB RX-Only:** suporte nativo no navegador (Chrome, Edge, Brave no desktop e Android via USB-OTG) para **HackRF One** e **RTL-SDR (RTL2832U + R820T/R820T2)**, além de **Modo Demo** com sinais IQ sintéticos para testar todos os modos sem rádio conectado.
-- **Segurança estritamente RX-Only:** o driver do HackRF implementa apenas os modos `OFF (0)` e `RECEIVE (1)` — zero comandos de transmissão (`TX`) ou `TXVGA`.
-- **Motor DSP em Web Worker (zero-copy):** processamento de FFT e demodulação fora da thread da interface com transferência de `ArrayBuffer` e fallback transparente na thread principal.
-- **6 Demoduladores com largura de banda ajustável:**
-  - `WFM` (100–250 kHz, de-ênfase 75 µs)
-  - `NFM` (5–30 kHz, de-ênfase 75 µs)
-  - `AM` (4–20 kHz, envelope + DC blocker + AGC)
-  - `USB` / `LSB` (1–6 kHz, deslocamento de banda lateral + filtro complexo + AGC)
-  - `CW` (200–1500 Hz, filtro estreito + tom BFO 700 Hz + AGC)
-- **Espectro + Waterfall HiDPI:**
-  - Zoom `1×–16×` (roda do mouse ou botões) e Pan (arraste na régua ou `Shift+arraste`).
-  - **Filtro passband interativo:** arraste o centro para sintonizar ou as bordas esquerda/direita para alterar `bandwidthHz` em tempo real.
-  - **4 paletas de Waterfall:** `Classic`, `Viridis`, `Turbo` e `Magma`.
-  - **Peak Hold** com reset, linha de squelch arrastável, tooltip de frequência/dB e **S-meter graduado** (`S1–S9+40 dB`).
-  - FFT selecionável (`1024 / 2048 / 4096` pontos) e AGC (`Fast / Medium / Slow / Off`).
-- **VFO Digital Interativo:** clique na metade superior/inferior ou role a roda do mouse sobre qualquer dígito (`100 MHz` até `1 Hz`) ou digite a frequência direta em MHz.
-- **Gravação `.wav`:** gravação manual ou automática por squelch com player integrado e download PCM 16-bit mono.
-- **PWA Instalável:** manifesto, ícone vetorial e Service Worker (`network-first`) para instalação como app no desktop e no Android.
+## Recursos
 
-## Atalhos de Teclado
+### Fase 1 — Console SDR + DSP em Web Worker
+- **WebUSB RX-Only:** HackRF One e RTL-SDR (R820T/R820T2) no Chrome/Edge/Brave (Desktop e Android via USB-OTG).
+- **Motor DSP em Web Worker (`js/dsp-worker.js`):** FFT `1024 / 2048 / 4096` com **Peak Hold**, **S-meter** (`S1–S9+40 dB`), **AGC** (`fast / medium / slow / off`) e 6 demoduladores (**WFM, NFM, AM, USB, LSB, CW**) com filtro Butterworth de 4ª ordem e largura ajustável.
+- **Espectro + Waterfall HiDPI:** zoom `1×–16×`, pan na régua/Shift+arraste, bordas do filtro e linha de squelch arrastáveis, 4 paletas (`Classic`, `Viridis`, `Turbo`, `Magma`), VFO digital com dígitos clicáveis/roláveis e gravação `.wav` (manual ou auto-gravar no squelch).
+- **PWA instalável** (`manifest.webmanifest` + `sw.js`).
 
-| Tecla | Ação |
-| --- | --- |
-| `1`–`6` | Alternar modo (`WFM / NFM / AM / USB / LSB / CW`) |
-| `←` / `→` | Sintonia fina (± passo do modo) |
-| `+` / `-` | Zoom no espectro |
-| `M` | Mudo / ativar áudio |
-| `R` | Iniciar / parar gravação `.wav` |
-| `Space` | Pausar / retomar áudio |
+### Fase 2 — Memórias, Scanner Automático & Decodificadores ao Vivo
+- **Banco de Memórias (`js/memories.js`):** persistência em `localStorage`, pré-populado com frequências úteis (Aviação SBRP, FM, APRS Brasil, HAM VHF/UHF, Demo CW/SSB), CRUD completo, busca e filtro por grupo, **Importar/Exportar JSON e CSV** (RFC 4180 com deduplicação) e **marcadores clicáveis no topo do espectro**.
+- **Scanner Automático (`js/scanner.js`):** varredura por **Memórias** (por grupo) ou por **Faixa (Range)** com passo configurável (`12.5 / 25 / 50 / 100 kHz`), controles de `Dwell` e `Hold`, botão **Pular (Skip)** de canais ruidosos, integração com **Auto-gravar `.wav`** e **Log de hits**.
+- **Decodificadores ao Vivo (`js/decoders.js`):**
+  - **Morse CW (`CwDecoder`):** filtro Goertzel `700 Hz`, limiar adaptativo, estimativa automática de WPM (`8–35 WPM`) e tabela ITU completa.
+  - **APRS AFSK 1200 / AX.25 (`AprsDecoder`):** demodulador Bell 202 (`1200 / 2200 Hz`), PLL de bit, NRZI, HDLC (`0x7E` + bit-unstuffing), verificação real de **CRC-16 CCITT** e parser AX.25 completo.
+  - **FM RDS (`RdsDecoder` — IEC 62106):** extração da subportadora `57 kHz` do MPX em modo WFM, Costas loop BPSK `1187.5 bps`, sincronização de blocos com **CRC-10** (offsets A/B/C/C'/D) e decodificação de **PI**, **PS** e **RadioText (RT)**.
 
 ## Testes locais
-
 ```bash
-node --test tests/dsp.test.mjs
+node --test tests/*.test.mjs
 ```
 
 ## Licença
-
 MIT

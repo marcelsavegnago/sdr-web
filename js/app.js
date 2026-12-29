@@ -6,6 +6,8 @@ import { DspEngine, MODES, MODE_CONFIG, clampBandwidth } from "./dsp.js";
 import { SpectrumView } from "./spectrum.js";
 import { AudioPlayer } from "./audio.js";
 import { WavRecorder } from "./wav.js";
+import { MemoryStore } from "./memories.js";
+import { ScannerController } from "./scanner.js";
 
 const AUDIO_RATE = 48_000;
 const VFO_PLACES = [
@@ -60,8 +62,13 @@ const state = {
   audioPaused: false,
   dspMs: 0,
   usingWorker: false,
-  workerBusy: false,
+  workerInFlight: 0,
   recordings: [],
+  decoderMode: "auto",
+  cwText: "",
+  cwWpm: 17,
+  aprsPackets: [],
+  rds: null,
 };
 
 // DSP Worker with transparent main-thread fallback
@@ -172,6 +179,9 @@ const spectrumView = new SpectrumView($("spectrumCanvas"), $("waterfallCanvas"),
   onZoomChange: (z) => {
     zoomLabel.textContent = `${z.toFixed(z % 1 === 0 ? 0 : 1)}×`;
   },
+  onMemoryClick: (mem) => {
+    tuneToMemory(mem);
+  },
 });
 
 // Expose minimal test/debug handle for headless verification
@@ -189,7 +199,7 @@ function initDsp() {
     w.onmessage = (e) => {
       const msg = e.data;
       if (msg && msg.type === "result") {
-        state.workerBusy = false;
+        state.workerInFlight = Math.max(0, state.workerInFlight - 1);
         handleDspResult(msg);
       }
     };
@@ -199,7 +209,7 @@ function initDsp() {
         dspWorker = null;
       }
       state.usingWorker = false;
-      state.workerBusy = false;
+      state.workerInFlight = 0;
       fallbackEngine = new DspEngine(AUDIO_RATE, state.fftSize);
       dspEngineLabel.textContent = "Main thread";
       syncDspConfig();
@@ -225,6 +235,7 @@ function syncDspConfig() {
     peakHold: state.peakHold,
     squelchDb: state.squelchDb,
     agcMode: state.agcMode,
+    decoderMode: state.decoderMode,
   };
   if (dspWorker) {
     dspWorker.postMessage({ type: "config", config: cfg });
@@ -242,6 +253,7 @@ function syncDspConfig() {
     maxDb: state.maxDb,
     palette: state.palette,
     peakHold: state.peakHold,
+    memories: memoryStore.getAll(),
   });
 }
 
@@ -251,8 +263,8 @@ function handleIqBlock(iq, sampleRate, clipRatio) {
     spectrumView.setState({ sampleRate });
   }
   if (dspWorker) {
-    if (state.workerBusy) return; // drop frame if worker is still busy to preserve 60fps UI
-    state.workerBusy = true;
+    if (state.workerInFlight >= 2) return; // drop frame only if worker queue is backed up
+    state.workerInFlight++;
     dspWorker.postMessage(
       { type: "iq", iq, sampleRate: state.sampleRate, clipRatio },
       [iq.buffer]
@@ -264,7 +276,7 @@ function handleIqBlock(iq, sampleRate, clipRatio) {
 }
 
 function handleDspResult(res) {
-  const { spectrumDb, peakDb, audio, metrics } = res;
+  const { spectrumDb, peakDb, audio, metrics, decoded } = res;
   spectrumView.pushSpectrum(spectrumDb, peakDb);
 
   if (audio && audio.length) {
@@ -284,6 +296,12 @@ function handleDspResult(res) {
   metricSquelch.textContent = metrics.squelchOpen ? "ABERTO" : "FECHADO";
   metricSquelch.dataset.open = metrics.squelchOpen ? "true" : "false";
   metricClip.textContent = `${metrics.clipPct.toFixed(1)}%`;
+  if (scanner.running) {
+    scanner.tick(metrics);
+  }
+  if (decoded) {
+    handleDecodedOutput(decoded);
+  }
   updateStatusPill();
 }
 
@@ -378,6 +396,7 @@ async function tuneToFrequency(targetHz, keepOffset = false) {
       }
     }
   }
+  resetDecoders("rds");
   syncDspConfig();
   renderVfo();
 }
@@ -427,6 +446,7 @@ function hideError() {
 }
 
 async function disconnectCurrent() {
+  if (scanner.running) scanner.stop();
   if (recorder.recording) recorder.stop();
   if (state.device) {
     try {
@@ -805,6 +825,538 @@ window.addEventListener("resize", () => spectrumView.resize());
 window.addEventListener("beforeunload", () => {
   if (state.device) state.device.close();
 });
+
+
+// ============================================================================
+// Phase 2: Memories, Scanner & Live Decoders Controllers
+// ============================================================================
+
+const memoryStore = new MemoryStore();
+
+const memCount = $("memCount");
+const decCount = $("decCount");
+const btnAddMemCurrent = $("btnAddMemCurrent");
+const btnExportMemJson = $("btnExportMemJson");
+const btnExportMemCsv = $("btnExportMemCsv");
+const btnImportMem = $("btnImportMem");
+const memImportFile = $("memImportFile");
+const memForm = $("memForm");
+const memEditId = $("memEditId");
+const memNameInput = $("memNameInput");
+const memFreqInput = $("memFreqInput");
+const memModeInput = $("memModeInput");
+const memBwInput = $("memBwInput");
+const memGroupInput = $("memGroupInput");
+const memScanInput = $("memScanInput");
+const btnCancelMemForm = $("btnCancelMemForm");
+const memGroupFilter = $("memGroupFilter");
+const memSearchInput = $("memSearchInput");
+const memList = $("memList");
+const memFeedback = $("memFeedback");
+
+const scanStatusBadge = $("scanStatusBadge");
+const scanTopBadge = $("scanTopBadge");
+const scanTopState = $("scanTopState");
+const btnScanModeMem = $("btnScanModeMem");
+const btnScanModeRange = $("btnScanModeRange");
+const scanMemoriesOpts = $("scanMemoriesOpts");
+const scanRangeOpts = $("scanRangeOpts");
+const scanGroupSelect = $("scanGroupSelect");
+const scanStartMhz = $("scanStartMhz");
+const scanEndMhz = $("scanEndMhz");
+const scanStepSelect = $("scanStepSelect");
+const scanRangeModeSelect = $("scanRangeModeSelect");
+const scanDwellSlider = $("scanDwellSlider");
+const scanDwellValue = $("scanDwellValue");
+const scanHoldSlider = $("scanHoldSlider");
+const scanHoldValue = $("scanHoldValue");
+const scanAutoRecToggle = $("scanAutoRecToggle");
+const btnScanToggle = $("btnScanToggle");
+const btnScanSkip = $("btnScanSkip");
+const scanCurrentInfo = $("scanCurrentInfo");
+const scanSkippedCount = $("scanSkippedCount");
+const scanSkippedList = $("scanSkippedList");
+const btnScanClearSkipped = $("btnScanClearSkipped");
+const scanHitsCount = $("scanHitsCount");
+const scanHitsList = $("scanHitsList");
+const btnScanClearHits = $("btnScanClearHits");
+
+const decoderModeBtns = Array.from(document.querySelectorAll("[data-decoder-mode]"));
+const btnDecClear = $("btnDecClear");
+const btnDecExportTxt = $("btnDecExportTxt");
+const btnDecExportJson = $("btnDecExportJson");
+const rdsTopBadge = $("rdsTopBadge");
+const rdsTopPs = $("rdsTopPs");
+const rdsSyncBadge = $("rdsSyncBadge");
+const rdsPiValue = $("rdsPiValue");
+const rdsPsValue = $("rdsPsValue");
+const rdsGroupsValue = $("rdsGroupsValue");
+const rdsRtValue = $("rdsRtValue");
+const cwWpmBadge = $("cwWpmBadge");
+const cwConsole = $("cwConsole");
+const aprsCountBadge = $("aprsCountBadge");
+const aprsFeed = $("aprsFeed");
+
+function triggerDownload(filename, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+function escapeHtml(str) {
+  return String(str ?? "")
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;");
+}
+
+async function tuneToMemory(mem) {
+  if (!mem) return;
+  setMode(mem.mode);
+  if (Number.isFinite(mem.bandwidthHz)) {
+    state.bandwidthHz = clampBandwidth(mem.mode, mem.bandwidthHz);
+    syncBwUi();
+  }
+  await tuneToFrequency(mem.freqHz, false);
+}
+
+function showMemFeedback(msg, isError = false) {
+  memFeedback.textContent = msg;
+  memFeedback.style.color = isError ? "#fb7185" : "#34d399";
+  memFeedback.classList.remove("hidden");
+  clearTimeout(showMemFeedback._t);
+  showMemFeedback._t = setTimeout(() => memFeedback.classList.add("hidden"), 4500);
+}
+
+function refreshGroupSelects() {
+  const groups = memoryStore.getGroups();
+  for (const sel of [memGroupFilter, scanGroupSelect]) {
+    const prev = sel.value || "ALL";
+    sel.innerHTML = '<option value="ALL">Todos os grupos</option>';
+    for (const g of groups) {
+      const opt = document.createElement("option");
+      opt.value = g;
+      opt.textContent = g;
+      sel.appendChild(opt);
+    }
+    sel.value = groups.includes(prev) ? prev : "ALL";
+  }
+}
+
+function renderMemories() {
+  const all = memoryStore.getAll();
+  memCount.textContent = String(all.length);
+  spectrumView.setState({ memories: all });
+  refreshGroupSelects();
+
+  const filtered = memoryStore.filter({
+    group: memGroupFilter.value,
+    query: memSearchInput.value,
+  });
+
+  if (filtered.length === 0) {
+    memList.innerHTML = '<p class="empty-msg">Nenhuma memória encontrada.</p>';
+    return;
+  }
+
+  memList.innerHTML = "";
+  for (const m of filtered) {
+    const item = document.createElement("div");
+    item.className = "mem-item";
+    item.innerHTML = `
+      <div class="mem-main" title="Clique para sintonizar">
+        <div class="mem-name">${escapeHtml(m.name)}</div>
+        <div class="mem-meta">${(m.freqHz / 1e6).toFixed(3)} MHz · ${escapeHtml(m.mode)} · ${escapeHtml(m.group)}</div>
+      </div>
+      <div class="mem-actions">
+        <button type="button" class="mem-scan-btn ${m.scan ? "active" : ""}" data-act="scan" title="Ativar/desativar no Scanner">SCAN</button>
+        <button type="button" class="btn btn-ghost btn-xs" data-act="edit" title="Editar">✎</button>
+        <button type="button" class="btn btn-ghost btn-xs" data-act="del" title="Excluir">×</button>
+      </div>
+    `;
+    item.querySelector(".mem-main").addEventListener("click", () => tuneToMemory(m));
+    item.querySelector('[data-act="scan"]').addEventListener("click", () => {
+      memoryStore.toggleScan(m.id);
+    });
+    item.querySelector('[data-act="edit"]').addEventListener("click", () => openMemoryForm(m));
+    item.querySelector('[data-act="del"]').addEventListener("click", () => {
+      memoryStore.remove(m.id);
+    });
+    memList.appendChild(item);
+  }
+}
+
+function openMemoryForm(mem = null) {
+  if (mem) {
+    memEditId.value = mem.id;
+    memNameInput.value = mem.name;
+    memFreqInput.value = (mem.freqHz / 1e6).toFixed(4);
+    memModeInput.value = mem.mode;
+    memBwInput.value = String(mem.bandwidthHz);
+    memGroupInput.value = mem.group;
+    memScanInput.checked = Boolean(mem.scan);
+  } else {
+    const f = getTunedFreqHz();
+    memEditId.value = "";
+    memNameInput.value = `${(f / 1e6).toFixed(3)} MHz ${state.mode}`;
+    memFreqInput.value = (f / 1e6).toFixed(4);
+    memModeInput.value = state.mode;
+    memBwInput.value = String(state.bandwidthHz);
+    memGroupInput.value = "Geral";
+    memScanInput.checked = true;
+  }
+  memForm.classList.remove("hidden");
+  memNameInput.focus();
+}
+
+btnAddMemCurrent.addEventListener("click", () => openMemoryForm(null));
+btnCancelMemForm.addEventListener("click", () => memForm.classList.add("hidden"));
+
+memForm.addEventListener("submit", (e) => {
+  e.preventDefault();
+  const freqMhz = parseFloat(memFreqInput.value.replace(",", "."));
+  if (!Number.isFinite(freqMhz) || freqMhz < 0.1 || freqMhz > 6000) {
+    showMemFeedback("Frequência inválida (0.1–6000 MHz).", true);
+    return;
+  }
+  const payload = {
+    name: memNameInput.value.trim(),
+    freqHz: Math.round(freqMhz * 1e6),
+    mode: memModeInput.value,
+    bandwidthHz: Number(memBwInput.value) || MODE_CONFIG[memModeInput.value].defaultBw,
+    group: memGroupInput.value.trim() || "Geral",
+    scan: memScanInput.checked,
+  };
+  if (memEditId.value) {
+    memoryStore.update(memEditId.value, payload);
+    showMemFeedback("Memória atualizada.");
+  } else {
+    memoryStore.add(payload);
+    showMemFeedback("Memória salva.");
+  }
+  memForm.classList.add("hidden");
+});
+
+memGroupFilter.addEventListener("change", renderMemories);
+memSearchInput.addEventListener("input", renderMemories);
+
+btnExportMemJson.addEventListener("click", () => {
+  triggerDownload("sdr-web-memories.json", memoryStore.exportJson(), "application/json");
+});
+
+btnExportMemCsv.addEventListener("click", () => {
+  triggerDownload("sdr-web-memories.csv", memoryStore.exportCsv(), "text/csv;charset=utf-8");
+});
+
+btnImportMem.addEventListener("click", () => memImportFile.click());
+memImportFile.addEventListener("change", async () => {
+  const file = memImportFile.files?.[0];
+  if (!file) return;
+  try {
+    const text = await file.text();
+    const isJson = file.name.toLowerCase().endsWith(".json") || text.trim().startsWith("{") || text.trim().startsWith("[");
+    const res = isJson ? memoryStore.importJson(text, { merge: true }) : memoryStore.importCsv(text, { merge: true });
+    showMemFeedback(`Importado: +${res.added} novas (${res.skipped} ignoradas/duplicadas).`);
+  } catch (err) {
+    showMemFeedback(`Erro ao importar: ${err.message}`, true);
+  } finally {
+    memImportFile.value = "";
+  }
+});
+
+memoryStore.onChange(renderMemories);
+
+// --- Scanner Controller ---
+const scanner = new ScannerController({
+  onTune: (ch) => {
+    setMode(ch.mode);
+    if (Number.isFinite(ch.bandwidthHz)) {
+      state.bandwidthHz = clampBandwidth(ch.mode, ch.bandwidthHz);
+      syncBwUi();
+    }
+    tuneToFrequency(ch.freqHz, false);
+  },
+  onStateChange: () => renderScannerUi(),
+  onHit: () => renderScannerUi(),
+  onRecordStart: (ch) => {
+    if (!recorder.recording) {
+      recorder.start({ freqHz: ch.freqHz, mode: ch.mode });
+      updateRecordButtons();
+    }
+  },
+  onRecordStop: () => {
+    if (recorder.recording) {
+      recorder.stop();
+      updateRecordButtons();
+    }
+  },
+});
+
+function renderScannerUi() {
+  const st = scanner.getStatus();
+  scanStatusBadge.dataset.state = st.state;
+  scanStatusBadge.textContent =
+    st.state === "holding" ? "SINAL (HOLD)" : st.state === "scanning" ? "VARRENDO" : "PARADO";
+
+  scanTopBadge.classList.toggle("hidden", !st.running);
+  if (st.running) {
+    scanTopState.textContent = st.state === "holding" ? "HOLD" : "SCAN";
+  }
+
+  btnScanToggle.textContent = st.running ? "■ Parar Scanner" : "▶ Iniciar Scanner";
+  btnScanToggle.classList.toggle("btn-danger", st.running);
+  btnScanToggle.classList.toggle("btn-primary", !st.running);
+  btnScanSkip.disabled = !st.running;
+
+  if (st.running && st.currentChannel) {
+    const ch = st.currentChannel;
+    scanCurrentInfo.textContent = `[${st.currentIndex + 1}/${st.channelCount}] ${(ch.freqHz / 1e6).toFixed(3)} MHz · ${ch.mode} · ${ch.name}`;
+  } else {
+    scanCurrentInfo.textContent = "Aguardando início...";
+  }
+
+  const skipped = scanner.getSkipped();
+  scanSkippedCount.textContent = String(skipped.length);
+  scanSkippedList.innerHTML = "";
+  for (const s of skipped) {
+    const chip = document.createElement("span");
+    chip.className = "skip-chip";
+    chip.textContent = `${(s.freqHz / 1e6).toFixed(3)} MHz`;
+    scanSkippedList.appendChild(chip);
+  }
+
+  scanHitsCount.textContent = String(scanner.hits.length);
+  if (scanner.hits.length === 0) {
+    scanHitsList.innerHTML = '<p class="empty-msg">Nenhum hit registrado ainda.</p>';
+  } else {
+    scanHitsList.innerHTML = "";
+    for (const h of scanner.hits.slice(0, 30)) {
+      const el = document.createElement("div");
+      el.className = "hit-item";
+      const timeStr = new Date(h.timestamp).toLocaleTimeString("pt-BR");
+      el.innerHTML = `
+        <div class="hit-top">
+          <span>${escapeHtml(h.name)} (${(h.freqHz / 1e6).toFixed(3)} MHz)</span>
+          <span>${timeStr}</span>
+        </div>
+        <div class="hit-sub">${escapeHtml(h.mode)} · ${escapeHtml(h.group)} · Pico SNR ${h.peakSnrDb.toFixed(1)} dB · ${(h.durationMs / 1000).toFixed(1)}s</div>
+      `;
+      scanHitsList.appendChild(el);
+    }
+  }
+}
+
+function setScanModeUi(mode) {
+  scanner.configure({ mode });
+  btnScanModeMem.classList.toggle("active", mode === "memories");
+  btnScanModeRange.classList.toggle("active", mode === "range");
+  scanMemoriesOpts.classList.toggle("hidden", mode !== "memories");
+  scanRangeOpts.classList.toggle("hidden", mode !== "range");
+}
+
+btnScanModeMem.addEventListener("click", () => setScanModeUi("memories"));
+btnScanModeRange.addEventListener("click", () => setScanModeUi("range"));
+
+scanDwellSlider.addEventListener("input", () => {
+  const v = Number(scanDwellSlider.value);
+  scanDwellValue.textContent = `${v} ms`;
+  scanner.configure({ dwellMs: v });
+});
+
+scanHoldSlider.addEventListener("input", () => {
+  const v = Number(scanHoldSlider.value);
+  scanHoldValue.textContent = `${(v / 1000).toFixed(1)} s`;
+  scanner.configure({ holdMs: v });
+});
+
+scanAutoRecToggle.addEventListener("change", () => {
+  scanner.configure({ autoRecord: scanAutoRecToggle.checked });
+});
+
+btnScanToggle.addEventListener("click", async () => {
+  if (scanner.running) {
+    scanner.stop();
+    return;
+  }
+  if (!state.device) {
+    await connectDevice("demo");
+  }
+  const startMhz = parseFloat(scanStartMhz.value.replace(",", ".")) || 144.0;
+  const endMhz = parseFloat(scanEndMhz.value.replace(",", ".")) || 148.0;
+  scanner.configure({
+    group: scanGroupSelect.value,
+    startHz: Math.round(startMhz * 1e6),
+    endHz: Math.round(endMhz * 1e6),
+    stepHz: Number(scanStepSelect.value) || 25_000,
+    rangeMode: scanRangeModeSelect.value,
+    dwellMs: Number(scanDwellSlider.value),
+    holdMs: Number(scanHoldSlider.value),
+    autoRecord: scanAutoRecToggle.checked,
+  });
+  const res = scanner.start(memoryStore.getAll());
+  if (!res.ok) {
+    showError(res.reason || "Nenhum canal disponível para o scanner.");
+  }
+});
+
+btnScanSkip.addEventListener("click", () => scanner.skipCurrent());
+btnScanClearSkipped.addEventListener("click", () => scanner.clearSkipped());
+btnScanClearHits.addEventListener("click", () => scanner.clearHits());
+
+// --- Live Decoders UI ---
+function resetDecoders(which = "all") {
+  if (which === "all" || which === "cw") {
+    state.cwText = "";
+    cwConsole.textContent = "Aguardando sinal CW...";
+  }
+  if (which === "all" || which === "aprs") {
+    state.aprsPackets = [];
+    renderAprsFeed();
+  }
+  if (which === "all" || which === "rds") {
+    state.rds = null;
+    renderRdsUi();
+  }
+  updateDecoderBadgeCount();
+  if (dspWorker) dspWorker.postMessage({ type: "resetDecoders", which });
+  else if (fallbackEngine) fallbackEngine.resetDecoders(which);
+}
+
+function updateDecoderBadgeCount() {
+  const count = state.aprsPackets.length + (state.rds && state.rds.synced ? 1 : 0);
+  decCount.textContent = String(count);
+}
+
+function renderRdsUi() {
+  const r = state.rds;
+  if (!r || !r.synced) {
+    rdsSyncBadge.dataset.sync = "false";
+    rdsSyncBadge.textContent = "SEM SYNC";
+    rdsPiValue.textContent = "—";
+    rdsPsValue.textContent = "—";
+    rdsGroupsValue.textContent = "0";
+    rdsRtValue.textContent = "Sintonize uma emissora WFM (ex.: 99.500 MHz no Demo).";
+    rdsTopBadge.classList.add("hidden");
+    return;
+  }
+  rdsSyncBadge.dataset.sync = "true";
+  rdsSyncBadge.textContent = "SYNC";
+  rdsPiValue.textContent = r.pi || "—";
+  rdsPsValue.textContent = (r.ps || "").trim() || "—";
+  rdsGroupsValue.textContent = String(r.groupsDecoded || 0);
+  rdsRtValue.textContent = r.rt || "Aguardando RadioText...";
+  if ((r.ps || "").trim()) {
+    rdsTopPs.textContent = r.ps.trim();
+    rdsTopBadge.classList.remove("hidden");
+  }
+}
+
+function renderAprsFeed() {
+  aprsCountBadge.textContent = `${state.aprsPackets.length} pct`;
+  if (state.aprsPackets.length === 0) {
+    aprsFeed.innerHTML = '<p class="empty-msg">Nenhum pacote AX.25 válido recebido (tente 144.390 MHz NFM).</p>';
+    return;
+  }
+  aprsFeed.innerHTML = "";
+  for (const p of state.aprsPackets.slice(0, 40)) {
+    const el = document.createElement("div");
+    el.className = "aprs-item";
+    const t = new Date(p.timestamp).toLocaleTimeString("pt-BR");
+    const pathStr = p.path && p.path.length ? ` via ${p.path.join(",")}` : "";
+    el.innerHTML = `
+      <div class="aprs-top">
+        <span>${escapeHtml(p.src)} → ${escapeHtml(p.dst)}</span>
+        <span>${t}</span>
+      </div>
+      <div class="aprs-path">${escapeHtml(pathStr)}</div>
+      <div class="aprs-info">${escapeHtml(p.info)}</div>
+    `;
+    aprsFeed.appendChild(el);
+  }
+}
+
+function handleDecodedOutput(decoded) {
+  if (decoded.cwWpm) {
+    state.cwWpm = decoded.cwWpm;
+    cwWpmBadge.textContent = `${decoded.cwWpm} WPM`;
+  }
+  if (decoded.cwAppended) {
+    state.cwText += decoded.cwAppended;
+    if (state.cwText.length > 4000) state.cwText = state.cwText.slice(-4000);
+    cwConsole.textContent = state.cwText;
+    cwConsole.scrollTop = cwConsole.scrollHeight;
+  }
+  if (decoded.aprsPackets && decoded.aprsPackets.length > 0) {
+    for (const pkt of decoded.aprsPackets) {
+      state.aprsPackets.unshift(pkt);
+    }
+    if (state.aprsPackets.length > 100) state.aprsPackets.length = 100;
+    renderAprsFeed();
+    updateDecoderBadgeCount();
+  }
+  if (decoded.rds) {
+    state.rds = decoded.rds;
+    renderRdsUi();
+    updateDecoderBadgeCount();
+  }
+}
+
+decoderModeBtns.forEach((btn) => {
+  btn.addEventListener("click", () => {
+    state.decoderMode = btn.dataset.decoderMode;
+    decoderModeBtns.forEach((b) => b.classList.toggle("active", b === btn));
+    syncDspConfig();
+  });
+});
+
+btnDecClear.addEventListener("click", () => resetDecoders("all"));
+
+btnDecExportJson.addEventListener("click", () => {
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    rds: state.rds,
+    cw: { wpm: state.cwWpm, text: state.cwText },
+    aprs: state.aprsPackets,
+  };
+  triggerDownload("sdr-web-decoders.json", JSON.stringify(payload, null, 2), "application/json");
+});
+
+btnDecExportTxt.addEventListener("click", () => {
+  const lines = [
+    `=== SDR Web Decodificadores (${new Date().toISOString()}) ===`,
+    "",
+    "--- FM RDS ---",
+    state.rds && state.rds.synced
+      ? `PI: ${state.rds.pi} | PS: ${state.rds.ps} | RT: ${state.rds.rt}`
+      : "(sem sync)",
+    "",
+    `--- Morse CW (${state.cwWpm} WPM) ---`,
+    state.cwText || "(vazio)",
+    "",
+    `--- APRS (${state.aprsPackets.length} pacotes) ---`,
+    ...state.aprsPackets.map((p) => `[${new Date(p.timestamp).toISOString()}] ${p.raw}`),
+  ];
+  triggerDownload("sdr-web-decoders.txt", lines.join("\n"), "text/plain;charset=utf-8");
+});
+
+// Expose Phase 2 handles on debug hook
+window.__sdrApp.memoryStore = memoryStore;
+window.__sdrApp.scanner = scanner;
+window.__sdrApp.tuneToMemory = tuneToMemory;
+window.__sdrApp.tuneToFrequency = tuneToFrequency;
+window.__sdrApp.setMode = setMode;
+
+renderMemories();
+renderScannerUi();
+renderRdsUi();
+renderAprsFeed();
 
 // Boot
 if (!("usb" in navigator)) {

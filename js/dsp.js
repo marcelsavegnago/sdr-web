@@ -1,3 +1,4 @@
+import { CwDecoder, AprsDecoder, RdsDecoder } from "./decoders.js";
 // Pure-JS Professional SDR DSP Engine
 // Radix-2 FFT (1024/2048/4096) with Peak Hold & S-meter,
 // 6 Demodulators (WFM, NFM, AM, USB, LSB, CW) with adjustable bandwidth, AGC, and Squelch.
@@ -267,6 +268,7 @@ export class SdrDemodulator {
     this.offsetHz = 0;
     this.squelchDb = -70;
     this.agcMode = "medium";
+    this.captureMpx = false;
 
     // NCO phase for baseband frequency shift
     this._ncoPhase = 0;
@@ -446,6 +448,9 @@ export class SdrDemodulator {
       const maxOut = Math.ceil(numPairs / (dec1 * dec2)) + 4;
       const out = new Float32Array(maxOut);
       let outIdx = 0;
+      const maxMpx = this.captureMpx ? Math.ceil(numPairs / dec1) + 4 : 0;
+      const mpxOut = maxMpx ? new Float32Array(maxMpx) : null;
+      let mpxIdx = 0;
 
       let accI = this._stage1AccI;
       let accQ = this._stage1AccQ;
@@ -496,6 +501,7 @@ export class SdrDemodulator {
 
           // Scale FM deviation (~75 kHz full scale)
           const fmNorm = (dPhase * ifRate) / (twoPi * 75_000);
+          if (mpxOut && mpxIdx < maxMpx) mpxOut[mpxIdx++] = fmNorm;
           acc2 += fmNorm;
           c2++;
 
@@ -531,6 +537,9 @@ export class SdrDemodulator {
         audio: Float32Array.from(audio),
         signalDb: this._signalDb,
         squelchOpen: this._squelchOpen,
+        mpx: mpxOut ? mpxOut.subarray(0, mpxIdx) : null,
+        mpxRate: ifRate,
+        audioRate: ifRate / dec2,
       };
     }
 
@@ -651,6 +660,9 @@ export class SdrDemodulator {
       audio: Float32Array.from(audio),
       signalDb: this._signalDb,
       squelchOpen: this._squelchOpen,
+      mpx: null,
+      mpxRate: 0,
+      audioRate: effAudioRate,
     };
   }
 }
@@ -661,6 +673,17 @@ export class DspEngine {
     this.demod = new SdrDemodulator(audioSampleRate);
     this.averaging = 0.62;
     this.peakHold = false;
+    this.decoderMode = "auto"; // "auto" | "cw" | "aprs" | "rds" | "off"
+    this.cwDecoder = new CwDecoder({ toneHz: MODE_CONFIG.CW.bfoHz });
+    this.aprsDecoder = new AprsDecoder();
+    this.rdsDecoder = new RdsDecoder();
+    this._syncCaptureMpx();
+  }
+
+  _syncCaptureMpx() {
+    this.demod.captureMpx =
+      this.demod.mode === "WFM" &&
+      (this.decoderMode === "auto" || this.decoderMode === "rds");
   }
 
   configure(cfg = {}) {
@@ -677,7 +700,11 @@ export class DspEngine {
       this.peakHold = cfg.peakHold;
     }
     if (cfg.mode) {
+      const prevMode = this.demod.mode;
       this.demod.setMode(cfg.mode, typeof cfg.bandwidthHz === "number");
+      if (prevMode !== this.demod.mode) {
+        this.rdsDecoder.reset();
+      }
     }
     if (typeof cfg.bandwidthHz === "number") {
       this.demod.setBandwidthHz(cfg.bandwidthHz);
@@ -691,24 +718,66 @@ export class DspEngine {
     if (cfg.agcMode) {
       this.demod.setAgcMode(cfg.agcMode);
     }
+    if (typeof cfg.decoderMode === "string") {
+      this.decoderMode = cfg.decoderMode;
+    }
+    this._syncCaptureMpx();
   }
 
   resetPeakHold() {
     this.fft.resetPeakHold();
   }
 
+  resetDecoders(which = "all") {
+    if (which === "all" || which === "cw") this.cwDecoder.reset();
+    if (which === "all" || which === "aprs") this.aprsDecoder.reset();
+    if (which === "all" || which === "rds") this.rdsDecoder.reset();
+  }
+
   reset() {
     this.fft.resetSmoothing();
     this.fft.resetPeakHold();
     this.demod.reset();
+    this.resetDecoders("all");
   }
 
   processBlock(iqInterleaved, sampleRate, clipRatio = 0) {
     const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+    this._syncCaptureMpx();
     const spec = this.fft.computeSpectrumDb(iqInterleaved, this.averaging, this.peakHold);
-    const { audio, signalDb, squelchOpen } = this.demod.process(iqInterleaved, sampleRate);
-    const t1 = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const { audio, signalDb, squelchOpen, mpx, mpxRate, audioRate } = this.demod.process(
+      iqInterleaved,
+      sampleRate
+    );
 
+    const effAudioRate = audioRate || this.demod.audioSampleRate;
+    const mode = this.demod.mode;
+    const decMode = this.decoderMode;
+
+    let cwAppended = "";
+    let cwWpm = this.cwDecoder.wpm;
+    let aprsPackets = [];
+    let rds = null;
+
+    if (decMode !== "off") {
+      const runCw = decMode === "cw" || (decMode === "auto" && mode === "CW");
+      const runAprs = decMode === "aprs" || (decMode === "auto" && mode === "NFM");
+      const runRds = (decMode === "rds" || (decMode === "auto" && mode === "WFM")) && mpx && mpx.length > 0;
+
+      if (runCw && squelchOpen) {
+        const cwRes = this.cwDecoder.processAudio(audio, effAudioRate);
+        cwAppended = cwRes.appended;
+        cwWpm = cwRes.wpm;
+      }
+      if (runAprs && squelchOpen) {
+        aprsPackets = this.aprsDecoder.processAudio(audio, effAudioRate);
+      }
+      if (runRds) {
+        rds = this.rdsDecoder.processMpx(mpx, mpxRate);
+      }
+    }
+
+    const t1 = typeof performance !== "undefined" ? performance.now() : Date.now();
     const snrDb = Math.max(0, signalDb - spec.noiseFloorDb);
     const sUnits = dbfsToSUnits(signalDb);
 
@@ -716,6 +785,12 @@ export class DspEngine {
       spectrumDb: spec.binsDb,
       peakDb: spec.peakBinsDb,
       audio,
+      decoded: {
+        cwAppended,
+        cwWpm,
+        aprsPackets,
+        rds,
+      },
       metrics: {
         signalDb,
         noiseDb: spec.noiseFloorDb,

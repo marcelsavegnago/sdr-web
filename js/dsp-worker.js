@@ -1,4 +1,4 @@
-// ES Module Web Worker for zero-copy SDR DSP processing
+// ES Module Web Worker for zero-copy SDR DSP & Live Decoders processing
 import { DspEngine } from "./dsp.js";
 
 const engine = new DspEngine(48_000, 2048);
@@ -14,6 +14,11 @@ self.onmessage = (event) => {
 
   if (msg.type === "resetPeak") {
     engine.resetPeakHold();
+    return;
+  }
+
+  if (msg.type === "resetDecoders") {
+    engine.resetDecoders(msg.which || "all");
     return;
   }
 
@@ -34,6 +39,7 @@ self.onmessage = (event) => {
         spectrumDb: res.spectrumDb,
         peakDb: res.peakDb,
         audio: res.audio,
+        decoded: res.decoded,
         metrics: res.metrics,
       },
       transfer

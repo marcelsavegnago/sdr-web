@@ -1,0 +1,412 @@
+// Memory Bank / Bookmarks with localStorage persistence + JSON/CSV import/export
+
+export const MEMORIES_STORAGE_KEY = "sdr-web-memories-v1";
+
+const VALID_MODES = new Set(["WFM", "NFM", "AM", "USB", "LSB", "CW"]);
+
+const DEFAULT_BW_BY_MODE = {
+  WFM: 180_000,
+  NFM: 12_500,
+  AM: 8_000,
+  USB: 2_700,
+  LSB: 2_700,
+  CW: 500,
+};
+
+export const DEFAULT_MEMORIES = Object.freeze([
+  {
+    id: "mem-sbrp-app",
+    name: "Aviação SBRP App",
+    freqHz: 119_750_000,
+    mode: "AM",
+    bandwidthHz: 8_000,
+    group: "Aviação",
+    scan: true,
+    notes: "Aproximação Ribeirão Preto (SBRP)",
+  },
+  {
+    id: "mem-sbrp-twr",
+    name: "Aviação SBRP TWR",
+    freqHz: 126_800_000,
+    mode: "AM",
+    bandwidthHz: 8_000,
+    group: "Aviação",
+    scan: true,
+    notes: "Torre Ribeirão Preto (SBRP)",
+  },
+  {
+    id: "mem-fm-995",
+    name: "Rádio FM 99.5",
+    freqHz: 99_500_000,
+    mode: "WFM",
+    bandwidthHz: 180_000,
+    group: "FM",
+    scan: false,
+    notes: "FM Comercial + RDS Demo",
+  },
+  {
+    id: "mem-aprs-br",
+    name: "APRS Brasil",
+    freqHz: 144_390_000,
+    mode: "NFM",
+    bandwidthHz: 12_500,
+    group: "Digital",
+    scan: true,
+    notes: "AFSK 1200 baud AX.25",
+  },
+  {
+    id: "mem-ham-vhf",
+    name: "HAM VHF Simplex",
+    freqHz: 146_520_000,
+    mode: "NFM",
+    bandwidthHz: 12_500,
+    group: "HAM",
+    scan: true,
+    notes: "Chamada nacional 2m FM",
+  },
+  {
+    id: "mem-ham-uhf",
+    name: "HAM UHF",
+    freqHz: 438_950_000,
+    mode: "NFM",
+    bandwidthHz: 12_500,
+    group: "HAM",
+    scan: true,
+    notes: "Faixa 70cm FM",
+  },
+  {
+    id: "mem-cw-demo",
+    name: "Beacon CW Demo",
+    freqHz: 144_100_000,
+    mode: "CW",
+    bandwidthHz: 500,
+    group: "Demo",
+    scan: false,
+    notes: "Morse CW 17 WPM",
+  },
+  {
+    id: "mem-ssb-demo",
+    name: "SSB Demo",
+    freqHz: 144_200_000,
+    mode: "USB",
+    bandwidthHz: 2_700,
+    group: "Demo",
+    scan: false,
+    notes: "Subfaixa SSB 2m",
+  },
+]);
+
+function generateId() {
+  return "mem-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
+}
+
+export function normalizeMemory(raw) {
+  if (!raw || typeof raw !== "object") return null;
+  let freqHz = Number(raw.freqHz ?? raw.freq_hz);
+  if ((!Number.isFinite(freqHz) || freqHz <= 0) && raw.freq_mhz !== undefined) {
+    freqHz = Number(raw.freq_mhz) * 1e6;
+  }
+  if (!Number.isFinite(freqHz) || freqHz < 100_000 || freqHz > 6_000_000_000) {
+    return null;
+  }
+  freqHz = Math.round(freqHz);
+
+  const modeRaw = String(raw.mode || "NFM").trim().toUpperCase();
+  const mode = VALID_MODES.has(modeRaw) ? modeRaw : "NFM";
+
+  let bandwidthHz = Number(raw.bandwidthHz ?? raw.bandwidth_hz);
+  if (!Number.isFinite(bandwidthHz) || bandwidthHz < 100 || bandwidthHz > 250_000) {
+    bandwidthHz = DEFAULT_BW_BY_MODE[mode];
+  } else {
+    bandwidthHz = Math.round(bandwidthHz);
+  }
+
+  const name = String(raw.name || `${(freqHz / 1e6).toFixed(3)} MHz`).trim().slice(0, 64);
+  const group = String(raw.group || "Geral").trim().slice(0, 32) || "Geral";
+  const notes = String(raw.notes || "").trim().slice(0, 160);
+
+  let scan = false;
+  if (typeof raw.scan === "boolean") scan = raw.scan;
+  else if (typeof raw.scan === "string") {
+    const s = raw.scan.trim().toLowerCase();
+    scan = s === "true" || s === "1" || s === "yes" || s === "sim";
+  } else if (typeof raw.scan === "number") {
+    scan = raw.scan !== 0;
+  }
+
+  const id = raw.id && typeof raw.id === "string" ? raw.id.trim() : generateId();
+  return { id, name, freqHz, mode, bandwidthHz, group, scan, notes };
+}
+
+function dedupeKey(mem) {
+  return `${mem.freqHz}:${mem.mode}`;
+}
+
+// RFC 4180 compliant CSV parser (handles quoted commas, escaped quotes, CRLF/LF)
+export function parseCsv(text) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let inQuotes = false;
+
+  for (let i = 0; i < text.length; i++) {
+    const ch = text[i];
+    if (inQuotes) {
+      if (ch === '"') {
+        if (text[i + 1] === '"') {
+          field += '"';
+          i++;
+        } else {
+          inQuotes = false;
+        }
+      } else {
+        field += ch;
+      }
+    } else if (ch === '"') {
+      inQuotes = true;
+    } else if (ch === ",") {
+      row.push(field);
+      field = "";
+    } else if (ch === "\r") {
+      if (text[i + 1] === "\n") i++;
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else if (ch === "\n") {
+      row.push(field);
+      rows.push(row);
+      row = [];
+      field = "";
+    } else {
+      field += ch;
+    }
+  }
+  if (field.length > 0 || row.length > 0) {
+    row.push(field);
+    rows.push(row);
+  }
+  return rows.filter((r) => r.some((cell) => cell.trim() !== ""));
+}
+
+function csvEscape(val) {
+  const s = String(val ?? "");
+  if (s.includes(",") || s.includes('"') || s.includes("\n") || s.includes("\r")) {
+    return '"' + s.replace(/"/g, '""') + '"';
+  }
+  return s;
+}
+
+export class MemoryStore {
+  constructor(options = {}) {
+    this.key = options.key || MEMORIES_STORAGE_KEY;
+    this.storage =
+      options.storage !== undefined
+        ? options.storage
+        : typeof globalThis.localStorage !== "undefined"
+          ? globalThis.localStorage
+          : null;
+    this._items = [];
+    this._listeners = new Set();
+    this._load();
+  }
+
+  _load() {
+    if (this.storage) {
+      try {
+        const raw = this.storage.getItem(this.key);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (Array.isArray(parsed)) {
+            const valid = parsed.map(normalizeMemory).filter(Boolean);
+            if (valid.length > 0) {
+              this._items = valid;
+              return;
+            }
+          }
+        }
+      } catch {
+        // Fallback to defaults on corrupted storage
+      }
+    }
+    this._items = DEFAULT_MEMORIES.map((m) => ({ ...m }));
+    this._save();
+  }
+
+  _save() {
+    if (this.storage) {
+      try {
+        this.storage.setItem(this.key, JSON.stringify(this._items));
+      } catch {
+        // Ignore quota errors
+      }
+    }
+    for (const fn of this._listeners) {
+      try {
+        fn(this.getAll());
+      } catch {
+        // Ignore listener error
+      }
+    }
+  }
+
+  onChange(fn) {
+    this._listeners.add(fn);
+    return () => this._listeners.delete(fn);
+  }
+
+  getAll() {
+    return this._items.map((m) => ({ ...m }));
+  }
+
+  getById(id) {
+    const found = this._items.find((m) => m.id === id);
+    return found ? { ...found } : null;
+  }
+
+  getGroups() {
+    const set = new Set(this._items.map((m) => m.group));
+    return Array.from(set).sort((a, b) => a.localeCompare(b, "pt-BR"));
+  }
+
+  filter({ group = "ALL", query = "", scanOnly = false } = {}) {
+    const q = String(query || "").trim().toLowerCase();
+    return this._items
+      .filter((m) => {
+        if (scanOnly && !m.scan) return false;
+        if (group && group !== "ALL" && m.group !== group) return false;
+        if (q) {
+          const mhz = (m.freqHz / 1e6).toFixed(3);
+          const hay = `${m.name} ${m.group} ${m.mode} ${mhz} ${m.notes}`.toLowerCase();
+          if (!hay.includes(q)) return false;
+        }
+        return true;
+      })
+      .map((m) => ({ ...m }));
+  }
+
+  add(entry) {
+    const mem = normalizeMemory({ ...entry, id: entry?.id || generateId() });
+    if (!mem) throw new Error("Memória inválida: frequência fora da faixa.");
+    this._items.push(mem);
+    this._save();
+    return { ...mem };
+  }
+
+  update(id, patch) {
+    const idx = this._items.findIndex((m) => m.id === id);
+    if (idx === -1) return null;
+    const merged = normalizeMemory({ ...this._items[idx], ...patch, id });
+    if (!merged) return null;
+    this._items[idx] = merged;
+    this._save();
+    return { ...merged };
+  }
+
+  remove(id) {
+    const before = this._items.length;
+    this._items = this._items.filter((m) => m.id !== id);
+    if (this._items.length !== before) {
+      this._save();
+      return true;
+    }
+    return false;
+  }
+
+  toggleScan(id) {
+    const idx = this._items.findIndex((m) => m.id === id);
+    if (idx === -1) return null;
+    this._items[idx] = { ...this._items[idx], scan: !this._items[idx].scan };
+    this._save();
+    return { ...this._items[idx] };
+  }
+
+  resetDefaults() {
+    this._items = DEFAULT_MEMORIES.map((m) => ({ ...m }));
+    this._save();
+    return this.getAll();
+  }
+
+  exportJson() {
+    return JSON.stringify(
+      {
+        version: 1,
+        exportedAt: new Date().toISOString(),
+        memories: this._items,
+      },
+      null,
+      2
+    );
+  }
+
+  importJson(jsonText, { merge = true } = {}) {
+    const parsed = JSON.parse(jsonText);
+    const list = Array.isArray(parsed) ? parsed : parsed?.memories;
+    if (!Array.isArray(list)) {
+      throw new Error("Formato JSON inválido: esperado array de memórias.");
+    }
+    return this._importList(list, merge);
+  }
+
+  exportCsv() {
+    const header = "name,freq_hz,freq_mhz,mode,bandwidth_hz,group,scan,notes";
+    const lines = this._items.map((m) =>
+      [
+        csvEscape(m.name),
+        m.freqHz,
+        (m.freqHz / 1e6).toFixed(6),
+        csvEscape(m.mode),
+        m.bandwidthHz,
+        csvEscape(m.group),
+        m.scan ? "true" : "false",
+        csvEscape(m.notes),
+      ].join(",")
+    );
+    return [header, ...lines].join("\n");
+  }
+
+  importCsv(csvText, { merge = true } = {}) {
+    const rows = parseCsv(String(csvText || ""));
+    if (rows.length < 2) {
+      throw new Error("CSV vazio ou sem registros.");
+    }
+    const headers = rows[0].map((h) => h.trim().toLowerCase());
+    const objects = [];
+    for (let i = 1; i < rows.length; i++) {
+      const row = rows[i];
+      const obj = {};
+      for (let c = 0; c < headers.length; c++) {
+        obj[headers[c]] = row[c] ?? "";
+      }
+      objects.push(obj);
+    }
+    return this._importList(objects, merge);
+  }
+
+  _importList(rawList, merge) {
+    const existingKeys = new Set(merge ? this._items.map(dedupeKey) : []);
+    const nextItems = merge ? [...this._items] : [];
+    let added = 0;
+    let skipped = 0;
+
+    for (const raw of rawList) {
+      const mem = normalizeMemory({ ...raw, id: generateId() });
+      if (!mem) {
+        skipped++;
+        continue;
+      }
+      const key = dedupeKey(mem);
+      if (existingKeys.has(key)) {
+        skipped++;
+        continue;
+      }
+      existingKeys.add(key);
+      nextItems.push(mem);
+      added++;
+    }
+
+    this._items = nextItems;
+    this._save();
+    return { added, skipped, total: this._items.length };
+  }
+}
