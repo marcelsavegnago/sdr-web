@@ -19,7 +19,7 @@ import {
 } from "../js/acars.js";
 import { parseAprsPosition, encodeAx25AprsFrame, parseAx25Frame } from "../js/decoders.js";
 import { DspEngine } from "../js/dsp.js";
-import { DEFAULT_MEMORIES } from "../js/memories.js";
+import { DEFAULT_MEMORIES, MemoryStore, MEMORIES_STORAGE_KEY } from "../js/memories.js";
 
 test("ADS-B CRC-24 and DF17 parser decode TC 1-4 callsign, TC 9-18 altitude+CPR, TC 19 velocity, and reject bad CRC", () => {
   const idBytes = encodeAdsbDf17({
@@ -182,4 +182,62 @@ test("DspEngine integrates ADS-B and ACARS decoders and DEFAULT_MEMORIES include
   const res = engine.processBlock(iq, 2_000_000, 0);
   assert.equal(res.decoded.adsbFrames.length, 1);
   assert.equal(res.decoded.adsbFrames[0].callsign, "AZU2841");
+});
+
+test("MemoryStore merges new ADS-B and ACARS presets into saved Phase 2 memories", () => {
+  const data = new Map();
+  let writes = 0;
+  const storage = {
+    getItem: (k) => (data.has(k) ? data.get(k) : null),
+    setItem: (k, v) => {
+      writes++;
+      data.set(k, String(v));
+    },
+  };
+  const isNew = (m) => m.id === "mem-adsb-1090" || m.id === "mem-acars-br";
+  const userMem = {
+    id: "user-custom-1",
+    name: "Meu canal",
+    freqHz: 145_500_000,
+    mode: "NFM",
+    bandwidthHz: 12_500,
+    group: "HAM",
+    scan: true,
+    notes: "Canal salvo pelo usuário",
+  };
+  const old = DEFAULT_MEMORIES.filter((m) => !isNew(m)).map((m) => ({ ...m }));
+  old[0] = { ...old[0], notes: "Nota editada pelo usuário", scan: false };
+  old.push(userMem);
+  data.set(MEMORIES_STORAGE_KEY, JSON.stringify(old));
+
+  const store = new MemoryStore({ storage });
+  const loaded = store.getAll();
+  assert.deepEqual(loaded.slice(0, old.length), old);
+  assert.equal(loaded.length, old.length + 2);
+  assert.equal(loaded.filter((m) => m.id === "mem-adsb-1090").length, 1);
+  assert.equal(loaded.filter((m) => m.id === "mem-acars-br").length, 1);
+  assert.equal(store.getById("mem-adsb-1090").freqHz, 1_090_000_000);
+  assert.equal(store.getById("mem-adsb-1090").adsb, true);
+  assert.equal(store.getById("mem-acars-br").freqHz, 131_550_000);
+  assert.deepEqual(JSON.parse(data.get(MEMORIES_STORAGE_KEY)), loaded);
+  assert.equal(writes, 1);
+
+  // Reloading is idempotent and does not rewrite storage.
+  const reloaded = new MemoryStore({ storage });
+  assert.deepEqual(reloaded.getAll(), loaded);
+  assert.equal(writes, 1);
+
+  // A user-created equivalent preset (same frequency + name) is not duplicated.
+  const manualAdsb = { ...DEFAULT_MEMORIES.find((m) => m.id === "mem-adsb-1090"), id: "user-adsb" };
+  data.set(MEMORIES_STORAGE_KEY, JSON.stringify([...old, manualAdsb]));
+  const deduped = new MemoryStore({ storage });
+  assert.equal(deduped.getAll().filter((m) => m.name === "ADS-B 1090 MHz").length, 1);
+  assert.deepEqual(deduped.getById("user-adsb"), manualAdsb);
+  assert.ok(deduped.getById("mem-acars-br"));
+  assert.deepEqual(deduped.getById(userMem.id), userMem);
+
+  deduped.remove("mem-adsb-1090");
+  deduped.resetDefaults();
+  assert.deepEqual(deduped.getAll(), DEFAULT_MEMORIES.map((m) => ({ ...m })));
+  assert.deepEqual(new MemoryStore({ storage }).getAll(), DEFAULT_MEMORIES.map((m) => ({ ...m })));
 });

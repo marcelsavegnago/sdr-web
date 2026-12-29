@@ -60,6 +60,11 @@
       <button type="button" class="banner-close" id="btnCloseError" aria-label="Fechar aviso">×</button>
     </div>
 
+    <div class="banner banner-info hidden" id="adsbHint" role="status">
+      <span>Radar ADS-B configurado: 1090 MHz, 2 MSPS e ganhos altos. Conecte seu HackRF ou RTL-SDR, ou clique em Demo para testar.</span>
+      <button type="button" class="banner-close" id="btnCloseAdsbHint" aria-label="Fechar aviso">×</button>
+    </div>
+
     <!-- Main Console Workspace -->
     <div class="workspace" id="workspace">
       <!-- Spectrum + Waterfall Stage (~75%+ viewport) -->
@@ -89,10 +94,13 @@
             <div class="t-item t-pill hidden" id="scanTopBadge"><span class="t-lbl">SCAN</span><strong id="scanTopState">ATIVO</strong></div>
           </div>
 
-          <div class="view-mode-switch" id="viewModeSwitch" role="group" aria-label="Modo de visualização">
-            <button type="button" class="view-btn active" data-view-mode="spectrum" title="Mostrar Espectro e Waterfall">Espectro</button>
-            <button type="button" class="view-btn" data-view-mode="map" title="Mostrar Mapa Radar ADS-B / APRS">Mapa Radar</button>
-            <button type="button" class="view-btn" data-view-mode="split" title="Dividir Espectro + Mapa Radar">Dividido</button>
+          <div class="view-toolbar">
+            <div class="view-mode-switch" id="viewModeSwitch" role="group" aria-label="Modo de visualização">
+              <button type="button" class="view-btn active" data-view-mode="spectrum" title="Mostrar Espectro e Waterfall">Espectro</button>
+              <button type="button" class="view-btn" data-view-mode="map" title="Mostrar Mapa Radar ADS-B / APRS">Mapa Radar</button>
+              <button type="button" class="view-btn" data-view-mode="split" title="Dividir Espectro + Mapa Radar">Dividido</button>
+            </div>
+            <button type="button" class="btn btn-quick-adsb" id="btnQuickAdsb" title="Configurar 1090 MHz, 2 MSPS, ganhos altos e abrir Mapa Radar" aria-pressed="false">✈ Radar ADS-B</button>
           </div>
 
           <div class="zoom-controls">
@@ -248,7 +256,7 @@
               </div>
               <label class="toggle-row">
                 <input type="checkbox" id="ampToggle" />
-                <span>Pré-amplificador RF (+14 dB)</span>
+                <span>Pré-amplificador RF (+14 dB) · <strong id="ampValue">OFF</strong></span>
               </label>
             </div>
 

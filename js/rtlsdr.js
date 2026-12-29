@@ -431,6 +431,10 @@ export class RTLSDRDevice {
     await this._setI2CRepeater(false);
   }
 
+  async setGainMode(manual) {
+    await this.setAutoGain(!manual);
+  }
+
   async setGain(gainDb) {
     this.gainDb = Math.max(0, Math.min(49.6, Number(gainDb) || 0));
     if (this.autoGain) return;

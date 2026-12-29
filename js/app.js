@@ -76,6 +76,9 @@ const state = {
   rds: null,
   adsbEnabled: false,
   acarsEnabled: false,
+  lnaGain: 24,
+  vgaGain: 20,
+  amp: false,
   acarsMessages: [],
   viewMode: "spectrum",
 };
@@ -253,6 +256,14 @@ function syncDspConfig() {
     dspWorker.postMessage({ type: "config", config: cfg });
   } else if (fallbackEngine) {
     fallbackEngine.configure(cfg);
+  }
+  const quickAdsb = $("btnQuickAdsb");
+  if (quickAdsb) {
+    const active =
+      state.adsbEnabled &&
+      Math.abs(state.centerFreqHz + state.offsetHz - 1_090_000_000) <= 500_000;
+    quickAdsb.classList.toggle("active", active);
+    quickAdsb.setAttribute("aria-pressed", active ? "true" : "false");
   }
   spectrumView.setState({
     centerFreqHz: state.centerFreqHz,
@@ -499,6 +510,86 @@ async function disconnectCurrent() {
   updateRecordButtons();
 }
 
+// One-click ADS-B setup (receive only)
+let quickAdsbPromise = null;
+
+function isAdsbTuned() {
+  return (
+    state.adsbEnabled &&
+    Math.abs(state.centerFreqHz + state.offsetHz - 1_090_000_000) <= 500_000
+  );
+}
+
+async function applyCurrentGains(dev, type) {
+  if (!dev) return;
+  if (type === "rtlsdr") {
+    await dev.setGainMode(!rtlAgcToggle.checked);
+    if (!rtlAgcToggle.checked) {
+      await dev.setGain(R820T_GAINS_DB[Number(rtlGainSlider.value)] ?? 42.1);
+    }
+    return;
+  }
+  if (typeof dev.setLnaGain === "function") await dev.setLnaGain(state.lnaGain);
+  if (typeof dev.setVgaGain === "function") await dev.setVgaGain(state.vgaGain);
+  if (typeof dev.setAmpEnable === "function") await dev.setAmpEnable(state.amp);
+}
+
+async function activateAdsbRadar() {
+  hideError();
+  if (scanner.running) scanner.stop();
+
+  setMode("AM");
+  if (state.decoderMode !== "auto" && state.decoderMode !== "adsb") {
+    state.decoderMode = "auto";
+    decoderModeBtns.forEach((b) =>
+      b.classList.toggle("active", b.dataset.decoderMode === "auto")
+    );
+  }
+
+  const rtl = Boolean(state.device && state.deviceType === "rtlsdr");
+  if (!rtl) {
+    state.lnaGain = 40;
+    state.vgaGain = 40;
+    state.amp = true;
+    lnaSlider.value = "40";
+    vgaSlider.value = "40";
+    ampToggle.checked = true;
+    lnaValue.textContent = "40 dB";
+    vgaValue.textContent = "40 dB";
+    $("ampValue").textContent = "ON";
+  }
+  if (rtl || !state.device) {
+    const idx = R820T_GAINS_DB.findIndex((g) => g >= 42);
+    rtlAgcToggle.checked = false;
+    rtlGainSlider.disabled = false;
+    rtlGainSlider.value = String(idx);
+    rtlGainValue.textContent = R820T_GAINS_DB[idx].toFixed(1) + " dB";
+  }
+
+  setViewMode(window.innerWidth >= 768 ? "split" : "map");
+  const decoderTab = tabButtons.find((b) => b.dataset.tab === "decoders");
+  if (decoderTab) decoderTab.click();
+  // Keep the map visible on mobile instead of covering it with the drawer.
+  toggleSidebar(!isMobileLayout());
+
+  $("adsbHint").classList.toggle("hidden", Boolean(state.device));
+
+  await tuneToFrequency(1_090_000_000, false);
+  if (state.sampleRate !== 2_000_000) await setSampleRateValue(2_000_000);
+  state.adsbEnabled = true;
+
+  try {
+    if (state.device) await applyCurrentGains(state.device, state.deviceType);
+  } catch (err) {
+    showError("Erro ao ajustar ganhos: " + err.message);
+  }
+
+  populateSampleRates(state.deviceType || "demo");
+  syncDspConfig();
+  renderVfo();
+  updateStatusPill();
+}
+
 async function connectDevice(type) {
   hideError();
   await disconnectCurrent();
@@ -511,9 +602,9 @@ async function connectDevice(type) {
       await dev.open();
       state.sampleRate = dev.sampleRate;
       await dev.setFrequency(state.centerFreqHz);
-      await dev.setLnaGain(Number(lnaSlider.value));
-      await dev.setVgaGain(Number(vgaSlider.value));
-      await dev.setAmpEnable(ampToggle.checked);
+      await dev.setLnaGain(state.lnaGain);
+      await dev.setVgaGain(state.vgaGain);
+      await dev.setAmpEnable(state.amp);
       gainHackrf.classList.remove("hidden");
     } else if (type === "rtlsdr") {
       dev = await RTLSDRDevice.requestDevice();
@@ -533,8 +624,20 @@ async function connectDevice(type) {
       await dev.setFrequency(state.centerFreqHz);
     }
 
+    // Preserve ADS-B settings chosen before or during connection.
+    if (quickAdsbPromise) await quickAdsbPromise;
+    if (isAdsbTuned()) {
+      state.sampleRate = 2_000_000;
+      if (type !== "hackrf" || dev.sampleRate !== 2_000_000) {
+        await dev.setSampleRate(2_000_000);
+      }
+      await dev.setFrequency(state.centerFreqHz);
+      await applyCurrentGains(dev, type);
+    }
+
     state.device = dev;
     state.deviceType = type;
+    $("adsbHint").classList.add("hidden");
     populateSampleRates(type);
     btnDisconnect.classList.remove("hidden");
     spectrumView.clearWaterfall();
@@ -743,17 +846,21 @@ volumeSlider.addEventListener("input", () => {
 // Hardware gains
 lnaSlider.addEventListener("input", async () => {
   const v = Number(lnaSlider.value);
+  state.lnaGain = v;
   lnaValue.textContent = `${v} dB`;
   if (state.deviceType === "hackrf" && state.device) await state.device.setLnaGain(v);
 });
 
 vgaSlider.addEventListener("input", async () => {
   const v = Number(vgaSlider.value);
+  state.vgaGain = v;
   vgaValue.textContent = `${v} dB`;
   if (state.deviceType === "hackrf" && state.device) await state.device.setVgaGain(v);
 });
 
 ampToggle.addEventListener("change", async () => {
+  state.amp = ampToggle.checked;
+  $("ampValue").textContent = state.amp ? "ON" : "OFF";
   if (state.deviceType === "hackrf" && state.device) {
     await state.device.setAmpEnable(ampToggle.checked);
   }
@@ -1299,6 +1406,16 @@ viewModeBtns.forEach((btn) => {
 });
 
 btnOpenRadarFromDec.addEventListener("click", () => setViewMode("map"));
+
+$("btnQuickAdsb").addEventListener("click", () => {
+  if (quickAdsbPromise) return;
+  quickAdsbPromise = activateAdsbRadar()
+    .catch((err) => showError("Erro ao configurar ADS-B: " + err.message))
+    .finally(() => {
+      quickAdsbPromise = null;
+    });
+});
+$("btnCloseAdsbHint").addEventListener("click", () => $("adsbHint").classList.add("hidden"));
 btnRadarEngine.addEventListener("click", () => radarMap.toggleEngine());
 btnRadarCenter.addEventListener("click", () =>
   radarMap.centerOn(DEFAULT_RADAR_REF.lat, DEFAULT_RADAR_REF.lon, 120)

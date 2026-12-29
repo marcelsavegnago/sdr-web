@@ -246,7 +246,20 @@ export class MemoryStore {
           if (Array.isArray(parsed)) {
             const valid = parsed.map(normalizeMemory).filter(Boolean);
             if (valid.length > 0) {
+              let merged = false;
+              for (const preset of DEFAULT_MEMORIES) {
+                const exists = valid.some(
+                  (m) =>
+                    m.id === preset.id ||
+                    (m.freqHz === preset.freqHz && m.name === preset.name)
+                );
+                if (!exists) {
+                  valid.push({ ...preset });
+                  merged = true;
+                }
+              }
               this._items = valid;
+              if (merged) this._save();
               return;
             }
           }
