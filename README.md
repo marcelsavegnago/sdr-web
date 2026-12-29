@@ -65,6 +65,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 - **Spectrum and waterfall:** HiDPI rendering, selectable **1024 / 2048 / 4096**-point FFT, peak hold, averaging, **1×–16×** zoom and pan, and four palettes (Classic, Viridis, Turbo, Magma).
 - **Six demodulators:** `WFM`, `NFM`, `AM`, `USB`, `LSB`, and `CW`, with adjustable bandwidth, a **4th-order Butterworth** channel filter for the narrow modes, and a FIR filter that rejects neighboring stations.
 - **Signal conditioning:** I/Q DC offset removal and continuous resampling to an exact **48,000 Hz**, plus fast, medium, slow, or disabled AGC and adjustable squelch.
+- **Antenna power (HackRF):** turns on 3.3 V (up to 50 mA) for active antennas. It asks for confirmation, never turns on by itself, and turns off on disconnect.
 - **FM stereo:** separates the left and right channels of broadcast stations, blending gradually to mono as the signal weakens. Recordings are saved in stereo.
 - **Noise handling:** three-level noise reduction, whistle notch (automatic or manual), and impulse blanker. They only affect the audio you hear and record, except the blanker, which acts before demodulation. ADS-B and 433 MHz always receive the original signal.
 - **Metering and tuning:** S-meter (S1–S9+40 dB), SNR and clipping indicators, a digital VFO with clickable and scrollable digits, and direct frequency entry. Drag the filter edges or the squelch line directly on the spectrum.
