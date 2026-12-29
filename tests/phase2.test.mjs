@@ -217,6 +217,8 @@ test("ScannerController cycles memories, holds on squelch open, logs hit, and sk
   // Squelch opens on Ch2 -> holding + autoRecord starts
   now += 100;
   scanner.tick({ squelchOpen: true, snrDb: 18.5 });
+  now += 150;
+  scanner.tick({ squelchOpen: true, snrDb: 18.5 });
   assert.equal(scanner.state, "holding");
   assert.equal(recStarts, 1);
 
@@ -288,6 +290,8 @@ test("Scanner SNR threshold ignores flat noise floor even when radio squelch is 
   // Real signal with SNR >= 12 dB locks.
   now += 200;
   scanner.processMetrics({ squelchOpen: true, squelchDb: -70, snrDb: 15 });
+  now += 150;
+  scanner.processMetrics({ squelchOpen: true, squelchDb: -70, snrDb: 15 });
   assert.equal(scanner.state, "holding");
   assert.equal(recStarts, 1);
 
@@ -312,6 +316,8 @@ test("Scanner ignores stale metrics (tuneSeq) and settles after a channel hop / 
   scanner.start(scanMems);
   scanner.expectTuneSeq(5);
   now += 200;
+  scanner.processMetrics({ squelchOpen: true, snrDb: 25, tuneSeq: 5 });
+  now += 150;
   scanner.processMetrics({ squelchOpen: true, snrDb: 25, tuneSeq: 5 });
   assert.equal(scanner.state, "holding");
   assert.equal(recStarts, 1);
@@ -357,6 +363,8 @@ test("Scanner max-hold timeout releases a continuous carrier", () => {
   scanner.start(scanMems);
   now += 200;
   scanner.processMetrics({ squelchOpen: true, snrDb: 30 });
+  now += 150;
+  scanner.processMetrics({ squelchOpen: true, snrDb: 30 });
   assert.equal(scanner.state, "holding");
   for (let t = 0; t < 14; t++) {
     now += 1000;
@@ -374,6 +382,8 @@ test("Scanner max-hold timeout releases a continuous carrier", () => {
   scanner.configure({ maxHoldSec: 0 });
   scanner.start(scanMems);
   now += 200;
+  scanner.processMetrics({ squelchOpen: true, snrDb: 30 });
+  now += 150;
   scanner.processMetrics({ squelchOpen: true, snrDb: 30 });
   now += 120_000;
   scanner.processMetrics({ squelchOpen: true, snrDb: 30 });
@@ -428,4 +438,202 @@ test("DspEngine resetSquelch clears squelch hold and tuneSeq change resets squel
   const res = eng.processBlock(iq, 1_024_000, 0);
   assert.equal(res.metrics.tuneSeq, 3);
   assert.equal(res.metrics.squelchDb, -60);
+});
+
+// ---------------------------------------------------------------------------
+// Scanner cooldown, signal confirmation and WAV metadata
+// ---------------------------------------------------------------------------
+import { encodeWavPcm16Mono, WavRecorder } from "../js/wav.js";
+
+test("Scanner skips a timed-out channel until its 60 s cooldown expires", () => {
+  let now = 0;
+  const tuned = [];
+  const scanner = new ScannerController({ nowFn: () => now, onTune: (ch) => tuned.push(ch.freqHz) });
+  scanner.configure({ mode: "memories", dwellMs: 300, maxHoldSec: 15 });
+  assert.equal(scanner.config.cooldownMs, 60_000);
+  scanner.start(scanMems);
+  const sig = { squelchOpen: true, channelSnrDb: 25 };
+  const quiet = { squelchOpen: false, channelSnrDb: 0 };
+
+  now += 100;
+  scanner.tick(sig);
+  now += 150;
+  scanner.tick(sig);
+  assert.equal(scanner.state, "holding");
+  now += 15_000;
+  scanner.tick(sig);
+  const timeoutAt = now;
+  assert.equal(scanner.getCurrentChannel().freqHz, 126_800_000);
+
+  for (let i = 0; i < 6; i++) {
+    now += 400;
+    scanner.tick(quiet);
+    assert.notEqual(scanner.getCurrentChannel().freqHz, 119_750_000, "cooled-down channel is skipped");
+  }
+
+  now = timeoutAt + 59_700;
+  scanner.tick(quiet);
+  now = timeoutAt + 60_000;
+  // Move through the remaining channels; the expired channel must be visited again.
+  let returned = false;
+  for (let i = 0; i < 4 && !returned; i++) {
+    now += 400;
+    scanner.tick(quiet);
+    returned = scanner.getCurrentChannel().freqHz === 119_750_000;
+  }
+  assert.equal(scanner.getCurrentChannel().freqHz, 119_750_000, "channel returns after cooldown expires");
+
+  // Stop and clear-skipped both clear cooldowns.
+  scanner.stop();
+  scanner.start(scanMems.slice(0, 2));
+  for (let i = 0; i < 2; i++) {
+    now += 100;
+    scanner.tick(sig);
+    now += 150;
+    scanner.tick(sig);
+    now += 15_000;
+    scanner.tick(sig);
+  }
+  assert.equal(scanner.running, true);
+  assert.equal(scanner.getStatus().waitingCooldown, true);
+  const before = tuned.length;
+  for (let i = 0; i < 20; i++) {
+    now += 100;
+    scanner.tick(sig);
+  }
+  assert.equal(tuned.length, before, "no busy retuning while all channels cool down");
+
+  scanner.clearSkipped();
+  assert.equal(scanner.getStatus().waitingCooldown, false);
+  assert.equal(scanner.getStatus().cooldownCount, 0);
+  assert.equal(tuned.length, before + 1);
+
+  now += 100;
+  scanner.tick(sig);
+  now += 150;
+  scanner.tick(sig);
+  now += 15_000;
+  scanner.tick(sig);
+  assert.equal(scanner.getStatus().cooldownCount, 1);
+  scanner.stop();
+  assert.equal(scanner.getStatus().cooldownCount, 0);
+  scanner.start(scanMems.slice(0, 1));
+  assert.equal(scanner.getCurrentChannel().freqHz, 119_750_000);
+
+  now += 100;
+  scanner.tick(sig);
+  now += 150;
+  scanner.tick(sig);
+  now += 15_000;
+  scanner.tick(sig);
+  assert.equal(scanner.getStatus().waitingCooldown, true);
+  now += 60_000;
+  scanner.tick(quiet);
+  assert.equal(scanner.getStatus().waitingCooldown, false, "single cooled-down channel resumes automatically");
+  assert.equal(scanner.state, "scanning");
+  scanner.stop();
+});
+
+test("Scanner requires 150 ms of sustained signal before locking or recording", () => {
+  let now = 0;
+  let starts = 0;
+  const scanner = new ScannerController({ nowFn: () => now, onRecordStart: () => starts++ });
+  scanner.configure({ mode: "memories", autoRecord: true, dwellMs: 900 });
+  assert.equal(scanner.config.confirmMs, 150);
+  scanner.start(scanMems);
+  const sig = { squelchOpen: true, channelSnrDb: 22 };
+  const quiet = { squelchOpen: false, channelSnrDb: 1 };
+
+  now = 100;
+  scanner.tick(sig);
+  now = 130;
+  scanner.tick(quiet);
+  assert.equal(starts, 0);
+  assert.equal(scanner.state, "scanning");
+
+  now = 200;
+  scanner.tick({ squelchOpen: true, channelSnrDb: 28 });
+  now = 349;
+  scanner.tick(sig);
+  assert.equal(starts, 0, "149 ms is not enough");
+  assert.equal(scanner.state, "scanning");
+
+  now = 350;
+  scanner.tick(sig);
+  assert.equal(starts, 1);
+  assert.equal(scanner.state, "holding");
+  assert.equal(scanner.getStatus().activePeakSnrDb, 28);
+
+  // Changing channels clears a pending confirmation.
+  scanner.skipCurrent();
+  now += 100;
+  scanner.tick(sig);
+  scanner.skipCurrent();
+  now += 200;
+  scanner.tick(sig);
+  assert.equal(scanner.state, "scanning");
+  scanner.stop();
+  assert.equal(scanner.hits.length, 1);
+});
+
+test("WAV recorder writes standard PCM plus even-padded RIFF LIST/INFO metadata", async () => {
+  const originalCreate = URL.createObjectURL;
+  URL.createObjectURL = () => "blob:test";
+  try {
+    const rec = new WavRecorder(48_000);
+    rec.start(
+      { freqHz: 119_750_000, mode: "AM", bandwidthHz: 8000, source: "HackRF One", peakSnrDb: 18.5 },
+      "scanner"
+    );
+    rec.push(new Float32Array([0, 0.25, -0.25, 0.5]), true, { peakSnrDb: 23.4 });
+    const item = rec.stop();
+    assert.ok(item);
+    const bytes = new Uint8Array(await item.blob.arrayBuffer());
+    const view = new DataView(bytes.buffer);
+    const ascii = (off, len) => String.fromCharCode(...bytes.subarray(off, off + len));
+    assert.equal(ascii(0, 4), "RIFF");
+    assert.equal(ascii(8, 4), "WAVE");
+    assert.equal(view.getUint32(4, true), bytes.length - 8);
+    assert.equal(ascii(12, 4), "fmt ");
+    assert.equal(view.getUint16(20, true), 1);
+    assert.equal(view.getUint16(22, true), 1);
+    assert.equal(view.getUint32(24, true), 48_000);
+    assert.equal(view.getUint16(32, true), 2);
+    assert.equal(view.getUint16(34, true), 16);
+    assert.equal(ascii(36, 4), "data");
+    assert.equal(view.getUint32(40, true), 8);
+    assert.equal(view.getInt16(46, true), Math.round(0.25 * 32767));
+
+    const list = 44 + 8;
+    assert.equal(ascii(list, 4), "LIST");
+    assert.equal(ascii(list + 8, 4), "INFO");
+    const end = list + 8 + view.getUint32(list + 4, true);
+    assert.equal(end, bytes.length);
+    const info = {};
+    for (let off = list + 12; off < end; ) {
+      assert.equal(off % 2, 0);
+      const id = ascii(off, 4);
+      const len = view.getUint32(off + 4, true);
+      assert.equal(bytes[off + 8 + len - 1], 0, "INFO strings are NUL terminated");
+      if (len & 1) assert.equal(bytes[off + 8 + len], 0, "odd INFO chunk has zero padding");
+      info[id] = new TextDecoder().decode(bytes.subarray(off + 8, off + 8 + len - 1));
+      off += 8 + len + (len & 1);
+      if (off >= end) assert.equal(off, end);
+    }
+    assert.equal(info.INAM, "119.750000 MHz AM");
+    assert.match(info.ICMT, /freqHz=119750000/);
+    assert.match(info.ICMT, /mode=AM/);
+    assert.match(info.ICMT, /bandwidthHz=8000/);
+    assert.match(info.ICMT, /source=HackRF One/);
+    assert.match(info.ICMT, /peakSnrDb=23.4/);
+    assert.equal(info.ISFT, "SDR Web RX-only");
+    assert.equal(bytes.length % 2, 0);
+
+    const odd = encodeWavPcm16Mono(new Float32Array([0]), 48_000, { freqHz: 146_520_000, mode: "NFM", source: "X" });
+    assert.equal(odd.length % 2, 0);
+    assert.equal(new DataView(odd.buffer).getUint32(4, true), odd.length - 8);
+    assert.equal(encodeWavPcm16Mono(new Float32Array([0]), 48_000).length, 46);
+  } finally {
+    URL.createObjectURL = originalCreate;
+  }
 });

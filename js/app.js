@@ -1,6 +1,6 @@
 // SDR Web — Professional Console Application Controller
-import { HackRFDevice } from "./hackrf.js";
-import { RTLSDRDevice, R820T_GAINS_DB } from "./rtlsdr.js";
+import { HackRFDevice, HACKRF_MAX_FREQ_HZ } from "./hackrf.js";
+import { RTLSDRDevice, R820T_GAINS_DB, RTLSDR_MAX_FREQ_HZ } from "./rtlsdr.js";
 import { DemoSDRDevice } from "./demo.js";
 import { DspEngine, MODES, MODE_CONFIG, clampBandwidth } from "./dsp.js";
 import { SpectrumView } from "./spectrum.js";
@@ -13,6 +13,8 @@ import { RadarMapView } from "./map.js";
 import { renderNoaaLineRgba, NOAA_LINE_WIDTH } from "./noaa.js";
 
 const AUDIO_RATE = 48_000;
+// Tune the scanner's hardware LO 200 kHz above the channel to avoid the DC spike.
+const SCANNER_OFFSET_HZ = 200_000;
 const VFO_PLACES = [
   1_000_000_000,
   100_000_000, 10_000_000, 1_000_000,
@@ -343,7 +345,14 @@ function handleDspResult(res) {
     if (!state.audioPaused) {
       audioPlayer.push(audio);
     }
-    recorder.push(audio, metrics.squelchOpen, { freqHz: getTunedFreqHz(), mode: state.mode });
+    const snr = ScannerController.metricSnr(metrics);
+    recorder.push(audio, metrics.squelchOpen, {
+      freqHz: getTunedFreqHz(),
+      mode: state.mode,
+      bandwidthHz: state.bandwidthHz,
+      source: recordingSource(),
+      peakSnrDb: snr,
+    });
     updateRecordButtons();
   }
 
@@ -449,9 +458,18 @@ async function tuneToFrequency(targetHz, keepOffset = false, options = {}) {
     scanner.stop();
   }
   const clamped = Math.max(1_000_000, Math.min(6_000_000_000, Math.round(targetHz)));
+  const isAdsbTarget = Math.abs(clamped - 1_090_000_000) <= 500_000;
+  const deviceMaxHz =
+    state.deviceType === "rtlsdr" ? RTLSDR_MAX_FREQ_HZ :
+    state.deviceType === "hackrf" ? HACKRF_MAX_FREQ_HZ : 6_000_000_000;
+  const scannerOffset =
+    options.fromScanner &&
+    state.sampleRate >= 1_000_000 &&
+    !isAdsbTarget &&
+    clamped + SCANNER_OFFSET_HZ <= deviceMaxHz;
   const useOffset = keepOffset && Math.abs(clamped - state.centerFreqHz) <= state.sampleRate * 0.44;
-  const nextOffset = useOffset ? clamped - state.centerFreqHz : 0;
-  const nextCenter = useOffset ? state.centerFreqHz : clamped;
+  const nextOffset = scannerOffset ? -SCANNER_OFFSET_HZ : useOffset ? clamped - state.centerFreqHz : 0;
+  const nextCenter = scannerOffset ? clamped + SCANNER_OFFSET_HZ : useOffset ? state.centerFreqHz : clamped;
   const changed = nextCenter !== state.centerFreqHz || nextOffset !== state.offsetHz;
 
   // Serialize concurrent tunes: only the newest request may apply post-tune state.
@@ -461,11 +479,11 @@ async function tuneToFrequency(targetHz, keepOffset = false, options = {}) {
   if (useOffset) {
     state.offsetHz = nextOffset;
   } else {
-    state.centerFreqHz = clamped;
-    state.offsetHz = 0;
+    state.centerFreqHz = nextCenter;
+    state.offsetHz = nextOffset;
     if (state.device && typeof state.device.setFrequency === "function") {
       try {
-        await state.device.setFrequency(clamped);
+        await state.device.setFrequency(nextCenter);
       } catch (err) {
         if (reqSeq === state.tuneSeq) showError("Erro ao sintonizar: " + err.message);
       }
@@ -749,12 +767,27 @@ function updateRecordButtons() {
   btnRecordSide.textContent = active ? "■ Parar gravação .wav" : "● Iniciar gravação .wav";
 }
 
+function recordingSource() {
+  if (state.deviceType === "hackrf") return "HackRF One";
+  if (state.deviceType === "rtlsdr") return "RTL-SDR";
+  if (state.deviceType === "demo") return "Demo";
+  return "SDR";
+}
+
 function toggleRecording() {
   if (recorder.recording) {
     recorder.stop();
     scannerOwnedRecording = false;
   } else {
-    recorder.start({ freqHz: getTunedFreqHz(), mode: state.mode }, "manual");
+    recorder.start(
+      {
+        freqHz: getTunedFreqHz(),
+        mode: state.mode,
+        bandwidthHz: state.bandwidthHz,
+        source: recordingSource(),
+      },
+      "manual"
+    );
   }
   updateRecordButtons();
 }
@@ -1319,7 +1352,16 @@ const scanner = new ScannerController({
   onRecordStart: (ch) => {
     // Never take over (or later stop) a recording the user started manually.
     if (!recorder.recording) {
-      recorder.start({ freqHz: ch.freqHz, mode: ch.mode }, "scanner");
+      recorder.start(
+        {
+          freqHz: ch.freqHz,
+          mode: ch.mode,
+          bandwidthHz: state.bandwidthHz,
+          source: recordingSource(),
+          peakSnrDb: scanner.getStatus().activePeakSnrDb,
+        },
+        "scanner"
+      );
       scannerOwnedRecording = true;
       updateRecordButtons();
     }
@@ -1336,8 +1378,13 @@ const scanner = new ScannerController({
 function renderScannerUi() {
   const st = scanner.getStatus();
   scanStatusBadge.dataset.state = st.state;
-  scanStatusBadge.textContent =
-    st.state === "holding" ? "SINAL (HOLD)" : st.state === "scanning" ? "VARRENDO" : "PARADO";
+  scanStatusBadge.textContent = st.waitingCooldown
+    ? "AGUARDANDO COOLDOWN"
+    : st.state === "holding"
+    ? "SINAL (HOLD)"
+    : st.state === "scanning"
+    ? "VARRENDO"
+    : "PARADO";
 
   scanTopBadge.classList.toggle("hidden", !st.running);
   if (st.running) {

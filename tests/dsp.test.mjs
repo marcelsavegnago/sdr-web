@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { FFT, SdrDemodulator, DspEngine, dbfsToSUnits, MODE_CONFIG, clampBandwidth } from "../js/dsp.js";
+import { FFT, SdrDemodulator, DspEngine, LinearResampler, dbfsToSUnits, MODE_CONFIG, clampBandwidth } from "../js/dsp.js";
 import {
   HACKRF_REQUESTS,
   HACKRF_TRANSCEIVER_MODE,
@@ -582,6 +582,13 @@ test("Bandwidth clamping, S-meter conversion, and DspEngine integration", () => 
     iq[i * 2] = 0.25;
     iq[i * 2 + 1] = 0;
   }
+  // Use an off-center carrier so the default DC blocker does not remove the test signal.
+  engine.configure({ mode: "AM", bandwidthHz: 8_000, offsetHz: 100_000 });
+  for (let i = 0; i < 16384; i++) {
+    const ph = (2 * Math.PI * 100_000 * i) / 1_024_000;
+    iq[i * 2] = 0.25 * Math.cos(ph);
+    iq[i * 2 + 1] = 0.25 * Math.sin(ph);
+  }
   const res = engine.processBlock(iq, 1_024_000, 0.01);
   assert.equal(res.spectrumDb.length, 2048);
   assert.equal(res.peakDb.length, 2048);
@@ -589,4 +596,189 @@ test("Bandwidth clamping, S-meter conversion, and DspEngine integration", () => 
   assert.equal(typeof res.metrics.dspMs, "number");
   assert.equal(res.metrics.sUnits.sValue, 9);
   assert.ok(Math.abs(res.metrics.clipPct - 1.0) < 0.001);
+});
+
+// ---------------------------------------------------------------------------
+// Real-hardware fixes: exact audio rate, DC removal, WAV metadata
+// ---------------------------------------------------------------------------
+test("DspEngine resamples 2 MSPS audio to exact 48 kHz for playback and all audio decoders", () => {
+  const fsIn = 2_000_000;
+  const cases = [
+    { decoder: "cw", mode: "CW", center: 14_060_000 },
+    { decoder: "aprs", mode: "NFM", center: 144_390_000 },
+    { decoder: "sstv", mode: "NFM", center: 145_800_000 },
+    { decoder: "noaa", mode: "NFM", center: 137_100_000 },
+  ];
+
+  // USB tone at 1 kHz, with hardware tuned 200 kHz above the channel.
+  const engine = new DspEngine(48_000, 2048);
+  engine.configure({ mode: "USB", bandwidthHz: 2_700, offsetHz: -200_000, squelchDb: -120, agcMode: "off", decoderMode: "off" });
+  const chunks = [];
+  const block = 32_768;
+  for (let start = 0; start < fsIn; start += block) {
+    const n = Math.min(block, fsIn - start);
+    const iq = new Float32Array(n * 2);
+    for (let i = 0; i < n; i++) {
+      const ph = (2 * Math.PI * -199_000 * (start + i)) / fsIn;
+      iq[2 * i] = 0.3 * Math.cos(ph);
+      iq[2 * i + 1] = 0.3 * Math.sin(ph);
+    }
+    const res = engine.processBlock(iq, fsIn);
+    assert.equal(res.metrics.audioRate, 48_000);
+    chunks.push(res.audio);
+  }
+  const total = chunks.reduce((sum, c) => sum + c.length, 0);
+  assert.ok(Math.abs(total - 48_000) <= 2, "sample count: " + total);
+  const audio = new Float32Array(total);
+  let pos = 0;
+  for (const c of chunks) {
+    audio.set(c, pos);
+    pos += c.length;
+  }
+  // Measure frequency from rising zero crossings after filter startup.
+  let first = -1;
+  let last = -1;
+  let cycles = 0;
+  for (let i = 4801; i < audio.length; i++) {
+    if (audio[i - 1] < 0 && audio[i] >= 0) {
+      const at = i - 1 + -audio[i - 1] / (audio[i] - audio[i - 1]);
+      if (first < 0) first = at;
+      else cycles++;
+      last = at;
+    }
+  }
+  const measured = (cycles * 48_000) / (last - first);
+  assert.ok(Math.abs(measured - 1000) <= 2, "measured tone: " + measured);
+
+  for (const c of cases) {
+    const e = new DspEngine(48_000, 2048);
+    e.configure({
+      mode: c.mode,
+      centerFreqHz: c.center + 200_000,
+      offsetHz: -200_000,
+      squelchDb: -120,
+      decoderMode: c.decoder,
+      sstvMode: c.decoder === "sstv" ? "on" : "off",
+      noaaMode: c.decoder === "noaa" ? "on" : "off",
+    });
+    const seen = {};
+    const targets = {
+      cw: e.cwDecoder,
+      aprs: e.aprsDecoder,
+      sstv: e.sstvDecoder,
+      noaa: e.noaaDecoder,
+      subtone: e.subtoneDetector,
+    };
+    for (const [name, target] of Object.entries(targets)) {
+      const original = target.processAudio.bind(target);
+      target.processAudio = (samples, rate) => {
+        seen[name] = { rate, length: samples.length };
+        return original(samples, rate);
+      };
+    }
+    const iq = new Float32Array(32768 * 2);
+    for (let i = 0; i < 32768; i++) {
+      const ph = (2 * Math.PI * -200_000 * i) / fsIn;
+      iq[2 * i] = 0.3 * Math.cos(ph);
+      iq[2 * i + 1] = 0.3 * Math.sin(ph);
+    }
+    e.processBlock(iq, fsIn);
+    assert.equal(seen[c.decoder]?.rate, 48_000, c.decoder + " receives 48 kHz");
+    if (c.mode === "NFM") assert.equal(seen.subtone?.rate, 48_000, "CTCSS receives 48 kHz");
+  }
+
+  // WFM audio is resampled too, while its multiplex tap remains at the IF rate.
+  const wfm = new DspEngine();
+  wfm.configure({ mode: "WFM", decoderMode: "off", squelchDb: -120 });
+  let wfmCount = 0;
+  for (let b = 0; b < 10; b++) {
+    const iq = new Float32Array(200_000 * 2);
+    for (let i = 0; i < 200_000; i++) iq[2 * i] = 0.2;
+    // Centered WFM preserves the stationary demodulation carrier.
+    wfmCount += wfm.processBlock(iq, fsIn).audio.length;
+  }
+  assert.ok(Math.abs(wfmCount - 48_000) <= 2, "WFM sample count: " + wfmCount);
+
+  const r = new LinearResampler();
+  const same = new Float32Array([0, 0.1, 0.2]);
+  assert.equal(r.process(same, 48_000, 48_000), same, "exact rate bypasses resampling");
+
+  const signal = new Float32Array(4000);
+  for (let i = 0; i < signal.length; i++) signal[i] = Math.sin((2 * Math.PI * 1000 * i) / (2_000_000 / 42));
+  const whole = new LinearResampler().process(signal, 2_000_000 / 42, 48_000);
+  const split = new LinearResampler();
+  const joined = [];
+  for (let i = 0; i < signal.length; ) {
+    const n = Math.min(signal.length - i, 1 + (i % 97));
+    joined.push(...split.process(signal.subarray(i, i + n), 2_000_000 / 42, 48_000));
+    i += n;
+  }
+  assert.equal(joined.length, whole.length);
+  for (let i = 0; i < whole.length; i++) {
+    assert.ok(Math.abs(joined[i] - whole[i]) < 1e-5, "block continuity at " + i);
+  }
+});
+
+test("IQ DC removal suppresses a large center DC spike and preserves off-center signals and ADS-B input", () => {
+  const fsIn = 2_000_000;
+  let seed = 12345;
+  const noise = () => {
+    seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
+    return (seed / 4294967296 - 0.5) * 0.02;
+  };
+  const makeBlock = (tone = false) => {
+    const iq = new Float32Array(16384 * 2);
+    for (let i = 0; i < 16384; i++) {
+      const ph = (2 * Math.PI * -200_000 * i) / fsIn;
+      iq[2 * i] = 0.25 + noise() + (tone ? 0.2 * Math.cos(ph) : 0);
+      iq[2 * i + 1] = 0.25 + noise() + (tone ? 0.2 * Math.sin(ph) : 0);
+    }
+    return iq;
+  };
+
+  for (const offsetHz of [-200_000]) {
+    const enabled = new DspEngine();
+    const disabled = new DspEngine();
+    enabled.configure({ mode: "NFM", offsetHz });
+    disabled.configure({ mode: "NFM", offsetHz, dcRemove: false });
+    assert.equal(enabled.dcRemove, true);
+    let on;
+    let off;
+    for (let b = 0; b < 4; b++) {
+      const iq = makeBlock();
+      on = enabled.processBlock(iq, fsIn);
+      off = disabled.processBlock(iq, fsIn);
+      assert.ok(on.metrics.channelSnrDb < 6, "empty channel SNR " + on.metrics.channelSnrDb);
+    }
+    const center = 1024;
+    assert.ok(off.spectrumDb[center] - on.spectrumDb[center] > 30, "center DC spike suppressed in spectrum");
+
+    const signal = enabled.processBlock(makeBlock(true), fsIn);
+    assert.ok(signal.metrics.channelSnrDb > 20, "off-center signal preserved: " + signal.metrics.channelSnrDb);
+  }
+
+  // A residual DC spike centered on the channel is removed from the spectrum.
+  const centered = new DspEngine();
+  centered.configure({ mode: "AM" });
+  const dcBlock = makeBlock();
+  const original = Float32Array.from(dcBlock);
+  centered.processBlock(dcBlock, fsIn);
+  assert.deepEqual(dcBlock, original, "caller IQ buffer is not mutated");
+
+  centered.configure({ tuneSeq: 1, centerFreqHz: 120_000_000 });
+  assert.equal(centered._dcReady, false);
+  centered.processBlock(dcBlock, fsIn);
+  assert.equal(centered._dcReady, true);
+  centered.reset();
+  assert.equal(centered._dcReady, false);
+
+  const adsb = new DspEngine();
+  adsb.configure({ mode: "AM", centerFreqHz: 1_090_000_000, adsbEnabled: true });
+  let received = null;
+  adsb.adsbDecoder.processIq = (iq) => {
+    received = iq;
+    return [];
+  };
+  adsb.processBlock(dcBlock, fsIn);
+  assert.equal(received, dcBlock, "ADS-B receives the original IQ samples");
 });

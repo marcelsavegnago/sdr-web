@@ -1,9 +1,52 @@
 // WAV PCM 16-bit mono encoder & session recorder (manual + squelch-triggered)
 
-export function encodeWavPcm16Mono(samples, sampleRate = 48_000) {
+function buildInfoChunk(meta) {
+  if (!meta || typeof meta !== "object") return null;
+  const hasFreq = Number.isFinite(meta.freqHz) && meta.freqHz > 0;
+  const mode = meta.mode ? String(meta.mode) : "";
+  const title = hasFreq
+    ? (meta.freqHz / 1_000_000).toFixed(6) + " MHz" + (mode ? " " + mode : "")
+    : "SDR Web recording" + (mode ? " " + mode : "");
+  const details = [];
+  if (hasFreq) details.push("freqHz=" + Math.round(meta.freqHz));
+  if (mode) details.push("mode=" + mode);
+  if (Number.isFinite(meta.bandwidthHz) && meta.bandwidthHz > 0) details.push("bandwidthHz=" + Math.round(meta.bandwidthHz));
+  if (meta.source) details.push("source=" + String(meta.source));
+  if (Number.isFinite(meta.peakSnrDb)) details.push("peakSnrDb=" + meta.peakSnrDb.toFixed(1));
+  const fields = [
+    ["INAM", title],
+    ["ICMT", details.join("; ") || "SDR Web receive-only recording"],
+    ["ISFT", "SDR Web RX-only"],
+  ];
+  const encoder = new TextEncoder();
+  const encoded = fields.map(([id, value]) => ({
+    id,
+    bytes: encoder.encode(value.split(String.fromCharCode(0)).join("") + String.fromCharCode(0)),
+  }));
+  const bodySize = 4 + encoded.reduce((sum, f) => sum + 8 + f.bytes.length + (f.bytes.length & 1), 0);
+  const chunk = new Uint8Array(8 + bodySize);
+  const view = new DataView(chunk.buffer);
+  const ascii = (off, str) => {
+    for (let i = 0; i < 4; i++) chunk[off + i] = str.charCodeAt(i);
+  };
+  ascii(0, "LIST");
+  view.setUint32(4, bodySize, true);
+  ascii(8, "INFO");
+  let off = 12;
+  for (const f of encoded) {
+    ascii(off, f.id);
+    view.setUint32(off + 4, f.bytes.length, true);
+    chunk.set(f.bytes, off + 8);
+    off += 8 + f.bytes.length + (f.bytes.length & 1);
+  }
+  return chunk;
+}
+
+export function encodeWavPcm16Mono(samples, sampleRate = 48_000, metadata = null) {
   const numSamples = samples.length;
   const dataBytes = numSamples * 2;
-  const buffer = new ArrayBuffer(44 + dataBytes);
+  const info = buildInfoChunk(metadata);
+  const buffer = new ArrayBuffer(44 + dataBytes + (info ? info.length : 0));
   const view = new DataView(buffer);
 
   const writeAscii = (offset, str) => {
@@ -13,7 +56,7 @@ export function encodeWavPcm16Mono(samples, sampleRate = 48_000) {
   };
 
   writeAscii(0, "RIFF");
-  view.setUint32(4, 36 + dataBytes, true);
+  view.setUint32(4, buffer.byteLength - 8, true);
   writeAscii(8, "WAVE");
   writeAscii(12, "fmt ");
   view.setUint32(16, 16, true); // PCM fmt chunk size
@@ -36,7 +79,9 @@ export function encodeWavPcm16Mono(samples, sampleRate = 48_000) {
     offset += 2;
   }
 
-  return new Uint8Array(buffer);
+  const result = new Uint8Array(buffer);
+  if (info) result.set(info, 44 + dataBytes);
+  return result;
 }
 
 export class WavRecorder {
@@ -60,11 +105,25 @@ export class WavRecorder {
     this.trigger = trigger;
     this._chunks = [];
     this._totalSamples = 0;
+    const m = meta || {};
     this._meta = {
-      freqHz: meta.freqHz || 0,
-      mode: meta.mode || "AM",
+      freqHz: m.freqHz || 0,
+      mode: m.mode || "AM",
       startedAt: new Date(),
     };
+    if (Number.isFinite(m.bandwidthHz)) this._meta.bandwidthHz = m.bandwidthHz;
+    if (m.source) this._meta.source = String(m.source);
+    if (Number.isFinite(m.peakSnrDb)) this._meta.peakSnrDb = m.peakSnrDb;
+  }
+
+  updateMetadata(partial = {}) {
+    if (!this.recording || !this._meta || !partial) return;
+    if (Number.isFinite(partial.peakSnrDb)) {
+      const prev = this._meta.peakSnrDb;
+      this._meta.peakSnrDb = Number.isFinite(prev)
+        ? Math.max(prev, partial.peakSnrDb)
+        : partial.peakSnrDb;
+    }
   }
 
   push(samples, squelchOpen, meta) {
@@ -82,6 +141,9 @@ export class WavRecorder {
     const copy = new Float32Array(samples);
     this._chunks.push(copy);
     this._totalSamples += copy.length;
+    if (meta && Number.isFinite(meta.peakSnrDb)) {
+      this.updateMetadata({ peakSnrDb: meta.peakSnrDb });
+    }
 
     if (this._totalSamples >= this._maxSamples) {
       this.stop();
@@ -116,7 +178,7 @@ export class WavRecorder {
       pos += c.length;
     }
 
-    const wavBytes = encodeWavPcm16Mono(merged, this.sampleRate);
+    const wavBytes = encodeWavPcm16Mono(merged, this.sampleRate, meta);
     const blob = new Blob([wavBytes], { type: "audio/wav" });
     const url = URL.createObjectURL(blob);
     const dt = meta.startedAt;

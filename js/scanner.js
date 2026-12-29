@@ -24,6 +24,8 @@ export class ScannerController {
       minSnrDb: 12,
       maxHoldSec: 15,
       settleMs: 80,
+      cooldownMs: 60_000,
+      confirmMs: 150,
     };
 
     this.running = false;
@@ -35,6 +37,10 @@ export class ScannerController {
     this._squelchClosedAt = null;
     this._recordingForHit = false;
     this._skipped = new Map(); // key -> { key, freqHz, mode, name }
+    this._cooldowns = new Map(); // key -> expiresAt
+    this._waitingCooldown = false;
+    this._confirmStartedAt = null;
+    this._confirmPeakSnrDb = 0;
     this._expectedTuneSeq = null;
     this._holdStartedAt = 0;
     this.hits = [];
@@ -74,6 +80,12 @@ export class ScannerController {
     }
     if (Number.isFinite(partial.maxHoldSec)) {
       this.config.maxHoldSec = Math.max(0, Math.min(600, partial.maxHoldSec));
+    }
+    if (Number.isFinite(partial.cooldownMs)) {
+      this.config.cooldownMs = Math.max(0, Math.round(partial.cooldownMs));
+    }
+    if (Number.isFinite(partial.confirmMs)) {
+      this.config.confirmMs = Math.max(0, Math.round(partial.confirmMs));
     }
     if (Number.isFinite(partial.settleMs)) {
       this.config.settleMs = Math.max(0, Math.min(1_000, Math.round(partial.settleMs)));
@@ -145,6 +157,8 @@ export class ScannerController {
       return { ok: false, reason: "Nenhum canal habilitado para varredura." };
     }
     this._channels = channels;
+    this._cooldowns.clear();
+    this._waitingCooldown = false;
     this._index = -1;
     this._activeHit = null;
     this._squelchClosedAt = null;
@@ -165,6 +179,9 @@ export class ScannerController {
     this.state = "idle";
     this._activeHit = null;
     this._squelchClosedAt = null;
+    this._cooldowns.clear();
+    this._waitingCooldown = false;
+    this._resetConfirmation();
     this._emitState();
   }
 
@@ -184,7 +201,36 @@ export class ScannerController {
 
   clearSkipped() {
     this._skipped.clear();
+    this._cooldowns.clear();
+    if (this.running && this._waitingCooldown) {
+      this._advance(this.nowFn());
+      return;
+    }
     this._emitState();
+  }
+
+  _resetConfirmation() {
+    this._confirmStartedAt = null;
+    this._confirmPeakSnrDb = 0;
+  }
+
+  _isCoolingDown(ch, now) {
+    const key = this._channelKey(ch);
+    const until = this._cooldowns.get(key);
+    if (until === undefined) return false;
+    if (now >= until) {
+      this._cooldowns.delete(key);
+      return false;
+    }
+    return true;
+  }
+
+  _timeoutCurrent(now, cur) {
+    this._finalizeHit(now);
+    if (this.config.cooldownMs > 0) {
+      this._cooldowns.set(this._channelKey(cur), now + this.config.cooldownMs);
+    }
+    this._advance(now);
   }
 
   clearHits() {
@@ -194,6 +240,7 @@ export class ScannerController {
 
   skipCurrent() {
     if (!this.running) return false;
+    if (this._waitingCooldown) return false;
     const cur = this.getCurrentChannel();
     if (!cur) return false;
     const key = this._channelKey(cur);
@@ -216,20 +263,35 @@ export class ScannerController {
   _advance(now) {
     if (this._channels.length === 0) return false;
     const n = this._channels.length;
+    let hasEnabled = false;
     for (let step = 1; step <= n; step++) {
       const nextIdx = (this._index + step) % n;
       const ch = this._channels[nextIdx];
-      if (!this._skipped.has(this._channelKey(ch))) {
-        this._index = nextIdx;
-        this._enteredAt = now;
-        this._expectedTuneSeq = null;
-        this._activeHit = null;
-        this._squelchClosedAt = null;
-        this.state = "scanning";
-        this.callbacks.onTune(ch);
-        this._emitState();
-        return true;
-      }
+      if (this._skipped.has(this._channelKey(ch))) continue;
+      hasEnabled = true;
+      if (this._isCoolingDown(ch, now)) continue;
+      this._index = nextIdx;
+      this._enteredAt = now;
+      this._expectedTuneSeq = null;
+      this._activeHit = null;
+      this._squelchClosedAt = null;
+      this._waitingCooldown = false;
+      this._resetConfirmation();
+      this.state = "scanning";
+      this.callbacks.onTune(ch);
+      this._emitState();
+      return true;
+    }
+    if (hasEnabled) {
+      // Every remaining channel is cooling down. Wait for later ticks and
+      // resume automatically when a cooldown expires; never busy-loop.
+      this._waitingCooldown = true;
+      this._activeHit = null;
+      this._squelchClosedAt = null;
+      this._resetConfirmation();
+      this.state = "scanning";
+      this._emitState();
+      return true;
     }
     return false;
   }
@@ -262,6 +324,14 @@ export class ScannerController {
   tick(metrics = {}, nowOverride = null) {
     if (!this.running) return;
     const now = nowOverride !== null ? nowOverride : this.nowFn();
+    if (this._waitingCooldown) {
+      const ready = this._channels.some(
+        (ch) => !this._skipped.has(this._channelKey(ch)) && !this._isCoolingDown(ch, now)
+      );
+      if (ready) this._advance(now);
+      return;
+    }
+
     const cur = this.getCurrentChannel();
     if (!cur) return;
 
@@ -286,9 +356,26 @@ export class ScannerController {
 
     if (signal) {
       if (!this._activeHit) {
+        if (this._confirmStartedAt === null) {
+          this._confirmStartedAt = now;
+          this._confirmPeakSnrDb = snrDb;
+        } else if (snrDb > this._confirmPeakSnrDb) {
+          this._confirmPeakSnrDb = snrDb;
+        }
+        if (now - this._confirmStartedAt < this.config.confirmMs) {
+          // A signal beginning near the end of the dwell gets time to confirm.
+          const maxDwell = Math.max(
+            this.config.dwellMs,
+            this._confirmStartedAt - this._enteredAt + this.config.confirmMs
+          );
+          if (now - this._enteredAt >= maxDwell) this._advance(now);
+          return;
+        }
+        const confirmedPeak = Math.max(snrDb, this._confirmPeakSnrDb);
+        this._resetConfirmation();
         this._activeHit = {
           startedAt: now,
-          peakSnrDb: snrDb,
+          peakSnrDb: confirmedPeak,
           target: cur,
         };
         this._holdStartedAt = now;
@@ -307,13 +394,13 @@ export class ScannerController {
         this.config.maxHoldSec > 0 &&
         now - this._holdStartedAt >= this.config.maxHoldSec * 1000
       ) {
-        this._finalizeHit(now);
-        this._advance(now);
+        this._timeoutCurrent(now, cur);
       }
       return;
     }
 
     // No signal
+    this._resetConfirmation();
     if (this._activeHit) {
       if (this._squelchClosedAt === null) {
         this._squelchClosedAt = now;
@@ -321,9 +408,12 @@ export class ScannerController {
       const heldTooLong =
         this.config.maxHoldSec > 0 &&
         now - this._holdStartedAt >= this.config.maxHoldSec * 1000;
-      if (now - this._squelchClosedAt >= this.config.holdMs || heldTooLong) {
+      // A transmission that ended normally does not put its channel on cooldown.
+      if (now - this._squelchClosedAt >= this.config.holdMs) {
         this._finalizeHit(now);
         this._advance(now);
+      } else if (heldTooLong) {
+        this._timeoutCurrent(now, cur);
       }
       return;
     }
@@ -347,6 +437,9 @@ export class ScannerController {
       currentIndex: this._index,
       channelCount: this._channels.length,
       skippedCount: this._skipped.size,
+      cooldownCount: Array.from(this._cooldowns.values()).filter((until) => until > this.nowFn()).length,
+      waitingCooldown: this._waitingCooldown,
+      activePeakSnrDb: this._activeHit ? this._activeHit.peakSnrDb : null,
       hitCount: this.hits.length,
     };
   }

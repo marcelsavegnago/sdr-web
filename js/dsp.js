@@ -678,9 +678,84 @@ export class SdrDemodulator {
   }
 }
 
+/** Continuous linear resampler; keeps fractional phase and the last sample across blocks. */
+export class LinearResampler {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {
+    this._started = false;
+    this._last = 0;
+    this._pos = 0;
+    this._inputRate = 0;
+    this._outputRate = 0;
+  }
+
+  process(input, inputRate, outputRate = 48_000) {
+    if (!(inputRate > 0) || Math.abs(inputRate - outputRate) < 0.5) {
+      if (this._started) this.reset();
+      return input;
+    }
+    const n = input.length;
+    if (n === 0) return input;
+    if (
+      this._started &&
+      (this._inputRate !== inputRate || this._outputRate !== outputRate)
+    ) {
+      this.reset();
+    }
+
+    const step = inputRate / outputRate;
+    const capacity = Math.ceil((n + 2) / step) + 4;
+    const out = new Float32Array(capacity);
+    let k = 0;
+    let pos = this._pos;
+    if (!this._started) {
+      this._started = true;
+      this._inputRate = inputRate;
+      this._outputRate = outputRate;
+      pos = 0;
+    }
+
+    // Index -1 is the last sample of the previous block.
+    while (pos <= n - 1 + 1e-9) {
+      let idx = Math.floor(pos);
+      let frac = pos - idx;
+      if (frac < 1e-9) frac = 0;
+      else if (frac > 1 - 1e-9) {
+        idx++;
+        frac = 0;
+      }
+      let value;
+      if (frac === 0 && idx >= 0) {
+        value = input[Math.min(idx, n - 1)];
+      } else {
+        const a = idx < 0 ? this._last : input[idx];
+        const b = input[Math.min(idx + 1, n - 1)];
+        value = a + (b - a) * frac;
+      }
+      out[k++] = value;
+      pos += step;
+    }
+    this._pos = pos - n;
+    this._last = input[n - 1];
+    return k === out.length ? out : out.slice(0, k);
+  }
+}
+
 export class DspEngine {
   constructor(audioSampleRate = 48_000, fftSize = 2048) {
     this.tuneSeq = 0;
+    this.dcRemove = true;
+    this._dcI = 0;
+    this._dcQ = 0;
+    this._dcReady = false;
+    this._dcSampleRate = 0;
+    this._dcBuffer = null;
+    this.audioResampler = new LinearResampler();
+    this.subtoneResampler = new LinearResampler();
+    this._subtoneMode = null;
     this.fft = new FFT(fftSize);
     this.demod = new SdrDemodulator(audioSampleRate);
     this.averaging = 0.62;
@@ -712,11 +787,68 @@ export class DspEngine {
       (this.decoderMode === "auto" || this.decoderMode === "rds");
   }
 
+  resetDc() {
+    this._dcI = 0;
+    this._dcQ = 0;
+    this._dcReady = false;
+  }
+
+  _removeIqDc(iq, sampleRate) {
+    const n = iq.length >>> 1;
+    if (!this.dcRemove || n === 0 || !(sampleRate > 0)) return iq;
+    if (this._dcSampleRate !== sampleRate) {
+      this._dcSampleRate = sampleRate;
+      this.resetDc();
+    }
+    if (!this._dcReady) {
+      // Seed from the average of the first block so the first FFT has no DC transient.
+      const initCount = Math.min(n, Math.max(4096, this.fft.size));
+      let sumI = 0;
+      let sumQ = 0;
+      for (let i = 0; i < initCount; i++) {
+        sumI += iq[i * 2];
+        sumQ += iq[i * 2 + 1];
+      }
+      this._dcI = sumI / initCount;
+      this._dcQ = sumQ / initCount;
+      this._dcReady = true;
+    }
+    if (!this._dcBuffer || this._dcBuffer.length !== iq.length) {
+      this._dcBuffer = new Float32Array(iq.length);
+    }
+    const out = this._dcBuffer;
+    // ~100 ms time constant: narrow notch around the hardware center frequency.
+    const alpha = 1 - Math.exp(-1 / (sampleRate * 0.1));
+    let dcI = this._dcI;
+    let dcQ = this._dcQ;
+    for (let i = 0; i < n * 2; i += 2) {
+      const xI = iq[i];
+      const xQ = iq[i + 1];
+      out[i] = xI - dcI;
+      out[i + 1] = xQ - dcQ;
+      dcI += alpha * (xI - dcI);
+      dcQ += alpha * (xQ - dcQ);
+    }
+    this._dcI = dcI;
+    this._dcQ = dcQ;
+    return out;
+  }
+
   configure(cfg = {}) {
+    if (typeof cfg.dcRemove === "boolean" && cfg.dcRemove !== this.dcRemove) {
+      this.dcRemove = cfg.dcRemove;
+      this.resetDc();
+    }
+    if (typeof cfg.centerFreqHz === "number" && cfg.centerFreqHz !== this.centerFreqHz) {
+      this.resetDc();
+      this.audioResampler.reset();
+      this.subtoneResampler.reset();
+    }
     if (Number.isFinite(cfg.tuneSeq)) {
       if (cfg.tuneSeq !== this.tuneSeq) {
         this.tuneSeq = cfg.tuneSeq;
         this.resetSquelch();
+        this.resetDc();
       }
     }
     if (cfg.resetSquelch === true) {
@@ -854,6 +986,9 @@ export class DspEngine {
     this.fft.resetSmoothing();
     this.fft.resetPeakHold();
     this.demod.reset();
+    this.resetDc();
+    this.audioResampler.reset();
+    this.subtoneResampler.reset();
     this.resetSquelch();
     this.resetDecoders("all");
   }
@@ -861,6 +996,8 @@ export class DspEngine {
   processBlock(iqInterleaved, sampleRate, clipRatio = 0) {
     const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
     this._syncCaptureMpx();
+    const rawIq = iqInterleaved;
+    iqInterleaved = this._removeIqDc(rawIq, sampleRate);
     const spec = this.fft.computeSpectrumDb(iqInterleaved, this.averaging, this.peakHold);
     const runSubtone = this.subtoneEnabled && (this.demod.mode === "NFM" || this.demod.mode === "WFM");
     if (runSubtone) {
@@ -870,14 +1007,40 @@ export class DspEngine {
     } else {
       this.demod._subBuf = null;
     }
-    const { audio, signalDb, squelchOpen, mpx, mpxRate, audioRate } = this.demod.process(
-      iqInterleaved,
-      sampleRate
-    );
-    const subBuf = this.demod._subBuf ? this.demod._subBuf.subarray(0, this.demod._subIdx) : null;
+    // A manually tuned channel centered on the hardware LO can contain a real
+    // AM/FM carrier at 0 Hz. Preserve that carrier for audio demodulation;
+    // the spectrum still removes DC, and offset channels use corrected IQ.
+    const off = this.demod.offsetHz;
+    const bw = this.demod.bandwidthHz;
+    let lo = off - bw / 2;
+    let hi = off + bw / 2;
+    if (this.demod.mode === "USB") {
+      lo = off;
+      hi = off + bw;
+    } else if (this.demod.mode === "LSB") {
+      lo = off - bw;
+      hi = off;
+    }
+    const centeredChannel = lo <= 20 && hi >= -20;
+    const channelIq = centeredChannel ? rawIq : iqInterleaved;
+    const demodulated = this.demod.process(channelIq, sampleRate);
+    const { signalDb, squelchOpen, mpx, mpxRate, audioRate } = demodulated;
+    let subBuf = this.demod._subBuf ? this.demod._subBuf.subarray(0, this.demod._subIdx) : null;
     this.demod._subBuf = null;
 
-    const effAudioRate = audioRate || this.demod.audioSampleRate;
+    const targetAudioRate = this.demod.audioSampleRate || 48_000;
+    const actualAudioRate = audioRate || targetAudioRate;
+    const audio = audioRate
+      ? this.audioResampler.process(demodulated.audio, actualAudioRate, targetAudioRate)
+      : demodulated.audio;
+    const effAudioRate = targetAudioRate;
+    if (runSubtone && this.demod.mode !== this._subtoneMode) {
+      this.subtoneResampler.reset();
+      this._subtoneMode = this.demod.mode;
+    }
+    if (runSubtone && this.demod.mode === "NFM" && subBuf && subBuf.length) {
+      subBuf = this.subtoneResampler.process(subBuf, actualAudioRate, targetAudioRate);
+    }
     const mode = this.demod.mode;
     const decMode = this.decoderMode;
 
@@ -914,7 +1077,7 @@ export class DspEngine {
         rds = this.rdsDecoder.processMpx(mpx, mpxRate);
       }
       if (runAdsb) {
-        adsbFrames = this.adsbDecoder.processIq(iqInterleaved, sampleRate);
+        adsbFrames = this.adsbDecoder.processIq(rawIq, sampleRate);
       }
       if (runAcars && squelchOpen) {
         acarsMessages = this.acarsDecoder.processAudio(audio, effAudioRate);
@@ -930,7 +1093,7 @@ export class DspEngine {
 
     const ismActive = this.isIsm433Active();
     if (ismActive) {
-      const env = this.ismEnvelope.process(iqInterleaved, sampleRate, this.demod.offsetHz);
+      const env = this.ismEnvelope.process(channelIq, sampleRate, this.demod.offsetHz);
       ismPackets = this.ism433Decoder.processEnvelope(env.envelope, env.rate, Date.now());
     }
     ismStats = { active: ismActive, mode: this.ism433Mode, ...this.ism433Decoder.getStats() };
@@ -989,6 +1152,7 @@ export class DspEngine {
         squelchDb: this.demod.squelchDb,
         tuneSeq: this.tuneSeq || 0,
         clipPct: clipRatio * 100,
+        audioRate: effAudioRate,
         dspMs: t1 - t0,
         subtone,
       },
