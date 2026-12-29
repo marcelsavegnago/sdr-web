@@ -457,6 +457,36 @@ test("Automatic squelch follows the noise floor whatever the gain, and does not 
   assert.equal(run(0.05, 0, { mode: "USB", bandwidthHz: 2_700 }).opened, 12, "SSB stays open");
 });
 
+test("Automatic squelch stays closed on noise that comes in mains pulses", () => {
+  const fs = 2_000_000;
+  const n = 32_768;
+  let seed = 11;
+  const noise = () => {
+    let sum = 0;
+    for (let k = 0; k < 6; k++) sum += (seed = (seed * 48271) % 2147483647) / 2147483647;
+    return 0.005 * (sum - 3);
+  };
+  const run = (carrier) => {
+    const eng = new DspEngine(48_000);
+    eng.configure({ mode: "NFM", bandwidthHz: 12_500, offsetHz: -200_000, squelchAuto: true, decoderMode: "off" });
+    let opened = 0;
+    for (let b = 0; b < 24; b++) {
+      const iq = new Float32Array(n * 2);
+      for (let i = 0; i < n; i++) {
+        const t = i + b * n;
+        const pulse = (t * 120) % fs < fs * 0.3 ? 4 : 1; // 120 pulses per second, 12 dB stronger
+        const ph = (-2 * Math.PI * 200_000 * t) / fs;
+        iq[i * 2] = pulse * noise() + carrier * Math.cos(ph);
+        iq[i * 2 + 1] = pulse * noise() + carrier * Math.sin(ph);
+      }
+      if (eng.processBlock(iq, fs).metrics.squelchOpen) opened++;
+    }
+    return opened;
+  };
+  assert.equal(run(0), 0);
+  assert.equal(run(0.005), 24);
+});
+
 test("DspEngine resetSquelch clears squelch hold and tuneSeq change resets squelch", () => {
   const eng = new DspEngine(48_000, 2048);
   eng.demod._squelchOpen = true;
