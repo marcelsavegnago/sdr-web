@@ -16,3 +16,5 @@ decodifica cada uma e compara com um arquivo `.json` de mesmo nome:
 
 Prefira capturas curtas (até 20 MB) e só de sinais que você pode compartilhar: este repositório é público.
 Não inclua conversas de terceiros.
+Aviões com posição e emissoras locais revelam a região do receptor; `adsb-weak.sigmf` só tem trechos sem
+posição, sem data, de um avião de linha aérea.

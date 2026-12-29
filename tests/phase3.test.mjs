@@ -273,3 +273,24 @@ test("MemoryStore merges new ADS-B and ACARS presets into saved Phase 2 memories
   assert.deepEqual(deduped.getAll(), DEFAULT_MEMORIES.map((m) => ({ ...m })));
   assert.deepEqual(new MemoryStore({ storage }).getAll(), DEFAULT_MEMORIES.map((m) => ({ ...m })));
 });
+
+test("ADS-B repairs one wrong bit only for aircraft already received without errors", () => {
+  const bytes = encodeAdsbDf17({ icao: 0x4b1a2c, kind: "identification", callsign: "TEST123" });
+  const clean = generateAdsbIqBurst(bytes);
+  // Weak wrong decision in bit 60: the wrong half is a little higher.
+  const damaged = clean.slice();
+  const n = (16 + 60 * 2) * 2;
+  const one = (bytes[7] >> 3) & 1;
+  damaged.fill(0, n, n + 4);
+  damaged[n] = one ? 0.2 : 0.4;
+  damaged[n + 2] = one ? 0.4 : 0.2;
+  const pad = (iq) => { const out = new Float32Array(iq.length + 2048); out.set(iq, 512); return out; };
+
+  const decoder = new AdsbDecoder();
+  assert.equal(decoder.processIq(pad(damaged)).length, 0, "unknown aircraft");
+  assert.equal(decoder.processIq(pad(clean)).length, 1);
+  const [fixed] = decoder.processIq(pad(damaged));
+  assert.equal(fixed?.callsign, "TEST123");
+  decoder.reset();
+  assert.equal(decoder.processIq(pad(damaged)).length, 0, "reset forgets the aircraft");
+});
