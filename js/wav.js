@@ -1,0 +1,146 @@
+// WAV PCM 16-bit mono encoder & session recorder (manual + squelch-triggered)
+
+export function encodeWavPcm16Mono(samples, sampleRate = 48_000) {
+  const numSamples = samples.length;
+  const dataBytes = numSamples * 2;
+  const buffer = new ArrayBuffer(44 + dataBytes);
+  const view = new DataView(buffer);
+
+  const writeAscii = (offset, str) => {
+    for (let i = 0; i < str.length; i++) {
+      view.setUint8(offset + i, str.charCodeAt(i));
+    }
+  };
+
+  writeAscii(0, "RIFF");
+  view.setUint32(4, 36 + dataBytes, true);
+  writeAscii(8, "WAVE");
+  writeAscii(12, "fmt ");
+  view.setUint32(16, 16, true); // PCM fmt chunk size
+  view.setUint16(20, 1, true);  // AudioFormat = 1 (PCM)
+  view.setUint16(22, 1, true);  // NumChannels = 1 (mono)
+  view.setUint32(24, sampleRate >>> 0, true);
+  view.setUint32(28, (sampleRate * 2) >>> 0, true); // ByteRate
+  view.setUint16(32, 2, true);  // BlockAlign
+  view.setUint16(34, 16, true); // BitsPerSample
+  writeAscii(36, "data");
+  view.setUint32(40, dataBytes, true);
+
+  let offset = 44;
+  for (let i = 0; i < numSamples; i++) {
+    let s = samples[i];
+    if (s > 1) s = 1;
+    else if (s < -1) s = -1;
+    const int16 = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+    view.setInt16(offset, int16, true);
+    offset += 2;
+  }
+
+  return new Uint8Array(buffer);
+}
+
+export class WavRecorder {
+  constructor(sampleRate = 48_000, onRecordingReady = null) {
+    this.sampleRate = sampleRate;
+    this.onRecordingReady = onRecordingReady;
+    this.recording = false;
+    this.autoSquelch = false;
+    this.trigger = "manual";
+    this._chunks = [];
+    this._totalSamples = 0;
+    this._meta = null;
+    this._nextId = 1;
+    this._maxSamples = sampleRate * 120; // 2 min cap per clip
+    this._minAutoSamples = Math.round(sampleRate * 0.6);
+  }
+
+  start(meta, trigger = "manual") {
+    if (this.recording) return;
+    this.recording = true;
+    this.trigger = trigger;
+    this._chunks = [];
+    this._totalSamples = 0;
+    this._meta = {
+      freqHz: meta.freqHz || 0,
+      mode: meta.mode || "AM",
+      startedAt: new Date(),
+    };
+  }
+
+  push(samples, squelchOpen, meta) {
+    if (this.autoSquelch) {
+      if (squelchOpen && !this.recording) {
+        this.start(meta, "squelch");
+      } else if (!squelchOpen && this.recording && this.trigger === "squelch") {
+        this.stop();
+        return;
+      }
+    }
+
+    if (!this.recording || !samples || samples.length === 0) return;
+
+    const copy = new Float32Array(samples);
+    this._chunks.push(copy);
+    this._totalSamples += copy.length;
+
+    if (this._totalSamples >= this._maxSamples) {
+      this.stop();
+    }
+  }
+
+  get durationSec() {
+    return this._totalSamples / this.sampleRate;
+  }
+
+  stop() {
+    if (!this.recording) return null;
+    this.recording = false;
+    const total = this._totalSamples;
+    const chunks = this._chunks;
+    const meta = this._meta;
+    const trigger = this.trigger;
+
+    this._chunks = [];
+    this._totalSamples = 0;
+    this._meta = null;
+
+    if (total === 0) return null;
+    if (trigger === "squelch" && total < this._minAutoSamples) {
+      return null; // ignore tiny squelch pops
+    }
+
+    const merged = new Float32Array(total);
+    let pos = 0;
+    for (const c of chunks) {
+      merged.set(c, pos);
+      pos += c.length;
+    }
+
+    const wavBytes = encodeWavPcm16Mono(merged, this.sampleRate);
+    const blob = new Blob([wavBytes], { type: "audio/wav" });
+    const url = URL.createObjectURL(blob);
+    const dt = meta.startedAt;
+    const pad = (n) => String(n).padStart(2, "0");
+    const stamp = `${dt.getFullYear()}${pad(dt.getMonth() + 1)}${pad(dt.getDate())}_${pad(dt.getHours())}${pad(dt.getMinutes())}${pad(dt.getSeconds())}`;
+    const mhz = (meta.freqHz / 1_000_000).toFixed(3);
+    const filename = `sdr_${stamp}_${mhz}MHz_${meta.mode}.wav`;
+
+    const item = {
+      id: this._nextId++,
+      timestamp: dt,
+      freqHz: meta.freqHz,
+      mode: meta.mode,
+      durationSec: total / this.sampleRate,
+      sizeBytes: wavBytes.byteLength,
+      trigger,
+      blob,
+      url,
+      filename,
+    };
+
+    if (this.onRecordingReady) {
+      this.onRecordingReady(item);
+    }
+    return item;
+  }
+}

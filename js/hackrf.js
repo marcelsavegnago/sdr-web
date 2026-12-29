@@ -1,0 +1,292 @@
+// HackRF One WebUSB driver — STRICTLY RX-ONLY (OFF = 0, RECEIVE = 1)
+// Receive-only module: only OFF (0) and RECEIVE (1) transceiver modes are implemented.
+
+export const HACKRF_USB_FILTERS = Object.freeze([
+  Object.freeze({ vendorId: 0x1d50, productId: 0x6089 }),
+]);
+
+export const HACKRF_REQUESTS = Object.freeze({
+  SET_TRANSCEIVER_MODE: 1,
+  SAMPLE_RATE_SET: 6,
+  BASEBAND_FILTER_BANDWIDTH_SET: 7,
+  BOARD_ID_READ: 14,
+  VERSION_STRING_READ: 15,
+  SET_FREQ: 16,
+  AMP_ENABLE: 17,
+  SET_LNA_GAIN: 19,
+  SET_VGA_GAIN: 20,
+});
+
+export const HACKRF_TRANSCEIVER_MODE = Object.freeze({
+  OFF: 0,
+  RECEIVE: 1,
+});
+
+export const BASEBAND_FILTER_BW_TABLE = Object.freeze([
+  1750000, 2500000, 3500000, 5000000, 5500000, 6000000, 7000000, 8000000,
+  9000000, 10000000, 12000000, 14000000, 15000000, 20000000, 24000000, 28000000,
+]);
+
+export const HACKRF_MIN_FREQ_HZ = 1_000_000;
+export const HACKRF_MAX_FREQ_HZ = 6_000_000_000;
+export const HACKRF_DEFAULT_SAMPLE_RATE = 2_000_000;
+
+export function encodeSetFreqPayload(freqHz) {
+  const clamped = Math.max(HACKRF_MIN_FREQ_HZ, Math.min(HACKRF_MAX_FREQ_HZ, Math.round(freqHz)));
+  const freqMHz = Math.floor(clamped / 1_000_000);
+  const freqHzRest = clamped - freqMHz * 1_000_000;
+  const buf = new ArrayBuffer(8);
+  const view = new DataView(buf);
+  view.setUint32(0, freqMHz >>> 0, true);
+  view.setUint32(4, freqHzRest >>> 0, true);
+  return new Uint8Array(buf);
+}
+
+export function encodeSampleRatePayload(sampleRateHz, divider = 1) {
+  const rate = Math.max(1_000_000, Math.min(20_000_000, Math.round(sampleRateHz)));
+  const div = Math.max(1, Math.round(divider));
+  const buf = new ArrayBuffer(8);
+  const view = new DataView(buf);
+  view.setUint32(0, rate >>> 0, true);
+  view.setUint32(4, div >>> 0, true);
+  return new Uint8Array(buf);
+}
+
+export function computeBasebandFilterBw(sampleRateHz) {
+  const target = sampleRateHz * 0.75;
+  for (const bw of BASEBAND_FILTER_BW_TABLE) {
+    if (bw >= target) return bw;
+  }
+  return BASEBAND_FILTER_BW_TABLE[BASEBAND_FILTER_BW_TABLE.length - 1];
+}
+
+export function encodeBasebandFilterBwParams(bwHz) {
+  const bw = Math.round(bwHz) >>> 0;
+  return {
+    value: bw & 0xffff,
+    index: (bw >>> 16) & 0xffff,
+  };
+}
+
+export function clampLnaGain(gainDb) {
+  const g = Math.max(0, Math.min(40, Math.round(gainDb / 8) * 8));
+  return g;
+}
+
+export function clampVgaGain(gainDb) {
+  const g = Math.max(0, Math.min(62, Math.round(gainDb / 2) * 2));
+  return g;
+}
+
+export function int8ToFloat32IQ(bytes) {
+  const len = bytes.length & ~1;
+  const iq = new Float32Array(len);
+  let clipped = 0;
+  for (let i = 0; i < len; i++) {
+    const v = bytes[i] > 127 ? bytes[i] - 256 : bytes[i];
+    if (v >= 127 || v <= -127) clipped++;
+    iq[i] = v / 128;
+  }
+  return { iq, clipRatio: len > 0 ? clipped / len : 0 };
+}
+
+export class HackRFDevice {
+  constructor(usbDevice) {
+    this.device = usbDevice;
+    this.type = "hackrf";
+    this.name = "HackRF One";
+    this.sampleRate = HACKRF_DEFAULT_SAMPLE_RATE;
+    this.frequency = 99_500_000;
+    this.lnaGain = 24;
+    this.vgaGain = 20;
+    this.ampEnabled = false;
+    this.boardId = null;
+    this.version = "";
+    this._running = false;
+    this._loopPromise = null;
+    this._opened = false;
+  }
+
+  static async requestDevice() {
+    if (!("usb" in navigator)) {
+      throw new Error("WebUSB não disponível neste navegador.");
+    }
+    const usbDevice = await navigator.usb.requestDevice({
+      filters: HACKRF_USB_FILTERS,
+    });
+    return new HackRFDevice(usbDevice);
+  }
+
+  async _controlOut(request, value = 0, index = 0, data = undefined) {
+    const res = await this.device.controlTransferOut(
+      {
+        requestType: "vendor",
+        recipient: "device",
+        request,
+        value,
+        index,
+      },
+      data
+    );
+    if (res.status !== "ok") {
+      throw new Error(`HackRF controlTransferOut falhou (req=${request}, status=${res.status})`);
+    }
+    return res;
+  }
+
+  async _controlIn(request, length, value = 0, index = 0) {
+    const res = await this.device.controlTransferIn(
+      {
+        requestType: "vendor",
+        recipient: "device",
+        request,
+        value,
+        index,
+      },
+      length
+    );
+    if (res.status !== "ok" || !res.data) {
+      throw new Error(`HackRF controlTransferIn falhou (req=${request}, status=${res.status})`);
+    }
+    return new Uint8Array(res.data.buffer, res.data.byteOffset, res.data.byteLength);
+  }
+
+  async open() {
+    await this.device.open();
+    if (!this.device.configuration) {
+      await this.device.selectConfiguration(1);
+    }
+    await this.device.claimInterface(0);
+    this._opened = true;
+
+    try {
+      const boardBytes = await this._controlIn(HACKRF_REQUESTS.BOARD_ID_READ, 1);
+      this.boardId = boardBytes[0];
+    } catch {
+      this.boardId = null;
+    }
+
+    try {
+      const verBytes = await this._controlIn(HACKRF_REQUESTS.VERSION_STRING_READ, 255);
+      this.version = new TextDecoder().decode(verBytes).replace(/\0+$/g, "").trim();
+    } catch {
+      this.version = "";
+    }
+
+    await this.setTransceiverMode(HACKRF_TRANSCEIVER_MODE.OFF);
+    await this.setSampleRate(this.sampleRate);
+    await this.setAmpEnable(this.ampEnabled);
+    await this.setLnaGain(this.lnaGain);
+    await this.setVgaGain(this.vgaGain);
+    await this.setFrequency(this.frequency);
+  }
+
+  async setTransceiverMode(mode) {
+    if (mode !== HACKRF_TRANSCEIVER_MODE.OFF && mode !== HACKRF_TRANSCEIVER_MODE.RECEIVE) {
+      throw new Error("Modo não permitido: este receptor é estritamente RX-only (OFF ou RECEIVE).");
+    }
+    await this._controlOut(HACKRF_REQUESTS.SET_TRANSCEIVER_MODE, mode, 0);
+  }
+
+  async setSampleRate(sampleRateHz) {
+    const rate = Math.max(1_000_000, Math.min(20_000_000, Math.round(sampleRateHz)));
+    const payload = encodeSampleRatePayload(rate, 1);
+    await this._controlOut(HACKRF_REQUESTS.SAMPLE_RATE_SET, 0, 0, payload);
+    this.sampleRate = rate;
+
+    const bw = computeBasebandFilterBw(rate);
+    const { value, index } = encodeBasebandFilterBwParams(bw);
+    await this._controlOut(HACKRF_REQUESTS.BASEBAND_FILTER_BANDWIDTH_SET, value, index);
+  }
+
+  async setFrequency(freqHz) {
+    const clamped = Math.max(HACKRF_MIN_FREQ_HZ, Math.min(HACKRF_MAX_FREQ_HZ, Math.round(freqHz)));
+    const payload = encodeSetFreqPayload(clamped);
+    await this._controlOut(HACKRF_REQUESTS.SET_FREQ, 0, 0, payload);
+    this.frequency = clamped;
+  }
+
+  async setAmpEnable(enabled) {
+    const val = enabled ? 1 : 0;
+    await this._controlOut(HACKRF_REQUESTS.AMP_ENABLE, val, 0);
+    this.ampEnabled = Boolean(enabled);
+  }
+
+  async setLnaGain(gainDb) {
+    const g = clampLnaGain(gainDb);
+    await this._controlIn(HACKRF_REQUESTS.SET_LNA_GAIN, 1, 0, g);
+    this.lnaGain = g;
+  }
+
+  async setVgaGain(gainDb) {
+    const g = clampVgaGain(gainDb);
+    await this._controlIn(HACKRF_REQUESTS.SET_VGA_GAIN, 1, 0, g);
+    this.vgaGain = g;
+  }
+
+  async startRx(onSamples, onError) {
+    if (this._running) return;
+    await this.setTransceiverMode(HACKRF_TRANSCEIVER_MODE.RECEIVE);
+    this._running = true;
+
+    const transferBytes = 65536; // 32768 I/Q pairs (~16.4 ms @ 2 MSPS)
+    this._loopPromise = (async () => {
+      while (this._running) {
+        try {
+          const res = await this.device.transferIn(1, transferBytes);
+          if (!this._running) break;
+          if (res.status === "ok" && res.data && res.data.byteLength > 0) {
+            const bytes = new Uint8Array(res.data.buffer, res.data.byteOffset, res.data.byteLength);
+            const { iq, clipRatio } = int8ToFloat32IQ(bytes);
+            onSamples(iq, this.sampleRate, clipRatio);
+          } else if (res.status === "stall") {
+            await this.device.clearHalt("in", 1);
+          }
+        } catch (err) {
+          if (!this._running) break;
+          if (onError) onError(err);
+          break;
+        }
+      }
+    })();
+  }
+
+  async stopRx() {
+    this._running = false;
+    if (this._loopPromise) {
+      try {
+        await Promise.race([
+          this._loopPromise,
+          new Promise((r) => setTimeout(r, 400)),
+        ]);
+      } catch {
+        // ignore
+      }
+      this._loopPromise = null;
+    }
+    if (this._opened && this.device.opened) {
+      try {
+        await this.setTransceiverMode(HACKRF_TRANSCEIVER_MODE.OFF);
+      } catch {
+        // ignore during disconnect
+      }
+    }
+  }
+
+  async close() {
+    await this.stopRx();
+    if (this.device && this.device.opened) {
+      try {
+        await this.device.releaseInterface(0);
+      } catch {
+        // ignore
+      }
+      try {
+        await this.device.close();
+      } catch {
+        // ignore
+      }
+    }
+    this._opened = false;
+  }
+}

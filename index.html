@@ -1,0 +1,294 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SDR Web — Receptor WebUSB (RX-only)</title>
+  <meta name="description" content="Receptor SDR 100% no navegador via WebUSB para HackRF One e RTL-SDR (RX-only) com espectro, waterfall, AM/NFM/WFM e gravação WAV." />
+  <link rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='7' fill='%230b0f17'/%3E%3Cpath d='M4 22 L10 22 L13 10 L16 25 L19 7 L22 22 L28 22' stroke='%2338bdf8' stroke-width='2.5' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-title">
+          <h1>SDR Web</h1>
+          <span class="badge badge-rx" title="Operação estritamente de recepção (sem comandos de transmissão)">RX-only</span>
+        </div>
+        <p class="brand-sub">Receptor SDR 100% no navegador via WebUSB</p>
+      </div>
+      <div class="status-pill" id="statusPill" data-state="idle">
+        <span class="status-dot"></span>
+        <span id="statusText">Desconectado</span>
+      </div>
+    </header>
+
+    <div class="alert alert-warn" id="usbWarning" hidden>
+      <strong>WebUSB indisponível neste navegador.</strong>
+      Para conectar um HackRF One ou RTL-SDR, use Chrome, Edge ou Brave (Desktop ou Android via OTG) em HTTPS.
+      Você ainda pode testar o <strong>Modo Demo</strong> abaixo!
+    </div>
+
+    <div class="alert alert-error" id="errorBanner" hidden>
+      <span id="errorText"></span>
+      <button type="button" class="btn-close" id="btnCloseError" aria-label="Fechar aviso">&times;</button>
+    </div>
+
+    <!-- Conexão -->
+    <section class="card connect-bar" aria-label="Conexão de dispositivo">
+      <div class="btn-row">
+        <button type="button" class="btn btn-primary" id="btnHackrf">Conectar HackRF</button>
+        <button type="button" class="btn btn-primary" id="btnRtlsdr">Conectar RTL-SDR</button>
+        <button type="button" class="btn btn-accent" id="btnDemo">Modo Demo</button>
+        <button type="button" class="btn btn-danger" id="btnDisconnect" disabled>Desconectar</button>
+      </div>
+      <div class="device-meta" id="deviceMeta">Nenhum dispositivo ativo</div>
+    </section>
+
+    <!-- Sintonia & Modos -->
+    <section class="card tuning-card" aria-label="Sintonia e demodulação">
+      <div class="tuning-top">
+        <div class="freq-readout">
+          <div class="freq-label">Frequência sintonizada</div>
+          <div class="freq-display" id="freqDisplay">99.500 <span>MHz</span></div>
+          <div class="freq-sub" id="freqSub">Centro: 99,500 MHz · Offset: 0,0 kHz</div>
+        </div>
+
+        <div class="tuning-inputs">
+          <form class="freq-form" id="freqForm">
+            <label for="freqInput" class="sr-only">Frequência em MHz</label>
+            <input
+              id="freqInput"
+              type="text"
+              inputmode="decimal"
+              value="99.500"
+              aria-label="Frequência em MHz"
+              placeholder="Ex: 119.750"
+            />
+            <button type="submit" class="btn btn-secondary">Ir (MHz)</button>
+          </form>
+
+          <div class="mode-group" role="group" aria-label="Modo de demodulação">
+            <button type="button" class="mode-btn" data-mode="AM">AM</button>
+            <button type="button" class="mode-btn" data-mode="NFM">NFM</button>
+            <button type="button" class="mode-btn active" data-mode="WFM">WFM</button>
+          </div>
+        </div>
+      </div>
+
+      <div class="step-row" aria-label="Passos de sintonia">
+        <button type="button" class="step-btn" data-step="-1000000">-1M</button>
+        <button type="button" class="step-btn" data-step="-100000">-100k</button>
+        <button type="button" class="step-btn" data-step="-25000">-25k</button>
+        <button type="button" class="step-btn" data-step="-5000">-5k</button>
+        <button type="button" class="step-btn" data-step="-1000">-1k</button>
+        <button type="button" class="step-btn" data-step="1000">+1k</button>
+        <button type="button" class="step-btn" data-step="5000">+5k</button>
+        <button type="button" class="step-btn" data-step="25000">+25k</button>
+        <button type="button" class="step-btn" data-step="100000">+100k</button>
+        <button type="button" class="step-btn" data-step="1000000">+1M</button>
+      </div>
+
+      <div class="presets-row" aria-label="Presets rápidos">
+        <button type="button" class="preset-btn" data-freq="119750000" data-mode="AM">Aviação SBRP 119,750</button>
+        <button type="button" class="preset-btn" data-freq="126800000" data-mode="AM">Aviação SBRP 126,800</button>
+        <button type="button" class="preset-btn" data-freq="99500000" data-mode="WFM">Rádio FM 99,5</button>
+        <button type="button" class="preset-btn" data-freq="144390000" data-mode="NFM">APRS 144,390</button>
+        <button type="button" class="preset-btn" data-freq="146520000" data-mode="NFM">HAM VHF 146,520</button>
+        <button type="button" class="preset-btn" data-freq="438950000" data-mode="NFM">HAM UHF 438,950</button>
+      </div>
+    </section>
+
+    <!-- Espectro + Waterfall -->
+    <section class="card scope-card" aria-label="Espectro e Waterfall">
+      <div class="metrics-bar">
+        <div class="metric">
+          <span class="metric-label">Sinal</span>
+          <strong id="metricSignal">-- dB</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Ruído</span>
+          <strong id="metricNoise">-- dB</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">SNR</span>
+          <strong id="metricSnr">-- dB</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Squelch</span>
+          <strong id="metricSquelch" class="sq-closed">FECHADO</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Clipping</span>
+          <strong id="metricClip">0,00%</strong>
+        </div>
+        <div class="metric">
+          <span class="metric-label">Taxa</span>
+          <strong id="metricRate">-- MSPS</strong>
+        </div>
+      </div>
+
+      <div class="scope-stack" id="scopeStack">
+        <canvas id="spectrumCanvas" class="scope-canvas spectrum-canvas" aria-label="Espectro de frequência"></canvas>
+        <canvas id="waterfallCanvas" class="scope-canvas waterfall-canvas" aria-label="Waterfall de frequência"></canvas>
+      </div>
+      <div class="scope-hint">
+        Toque ou arraste no espectro/waterfall para sintonizar dentro da banda · Duplo clique para centralizar
+      </div>
+    </section>
+
+    <!-- Controles de Áudio & RF -->
+    <div class="controls-grid">
+      <section class="card control-card" aria-label="Áudio e Squelch">
+        <h2>Áudio &amp; Squelch</h2>
+
+        <div class="slider-group">
+          <div class="slider-head">
+            <label for="squelchSlider">Squelch</label>
+            <span id="squelchValue">-65 dB</span>
+          </div>
+          <input id="squelchSlider" type="range" min="-100" max="-10" step="1" value="-65" />
+        </div>
+
+        <div class="slider-group">
+          <div class="slider-head">
+            <label for="volumeSlider">Volume</label>
+            <span id="volumeValue">70%</span>
+          </div>
+          <div class="volume-row">
+            <input id="volumeSlider" type="range" min="0" max="100" step="1" value="70" />
+            <button type="button" class="btn btn-secondary btn-sm" id="btnMute">Mudo</button>
+          </div>
+        </div>
+      </section>
+
+      <section class="card control-card" aria-label="Ganhos RF">
+        <h2>Ganhos RF</h2>
+
+        <!-- HackRF controls -->
+        <div id="gainHackrf" class="gain-panel">
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="lnaSlider">LNA (IF)</label>
+              <span id="lnaValue">24 dB</span>
+            </div>
+            <input id="lnaSlider" type="range" min="0" max="40" step="8" value="24" />
+          </div>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="vgaSlider">VGA (Baseband)</label>
+              <span id="vgaValue">20 dB</span>
+            </div>
+            <input id="vgaSlider" type="range" min="0" max="62" step="2" value="20" />
+          </div>
+
+          <label class="toggle-row">
+            <input id="ampCheckbox" type="checkbox" />
+            <span>Pré-amplificador RF (+14 dB) — mantenha desligado se houver clipping</span>
+          </label>
+        </div>
+
+        <!-- RTL-SDR controls -->
+        <div id="gainRtlsdr" class="gain-panel" hidden>
+          <label class="toggle-row">
+            <input id="rtlAgcCheckbox" type="checkbox" checked />
+            <span>Ganho automático (AGC)</span>
+          </label>
+
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="rtlGainSlider">Ganho manual</label>
+              <span id="rtlGainValue">28,0 dB</span>
+            </div>
+            <input id="rtlGainSlider" type="range" min="0" max="49.6" step="0.5" value="28" disabled />
+          </div>
+        </div>
+
+        <!-- Demo controls -->
+        <div id="gainDemo" class="gain-panel" hidden>
+          <div class="slider-group">
+            <div class="slider-head">
+              <label for="demoGainSlider">Ganho simulado</label>
+              <span id="demoGainValue">24 dB</span>
+            </div>
+            <input id="demoGainSlider" type="range" min="0" max="48" step="2" value="24" />
+          </div>
+          <p class="muted-note">No Modo Demo você pode clicar nos picos do espectro, testar AM/NFM/WFM, squelch e gravação .wav.</p>
+        </div>
+      </section>
+    </div>
+
+    <!-- Gravações -->
+    <section class="card recordings-card" aria-label="Gravações da sessão">
+      <div class="recordings-header">
+        <h2>Gravações da sessão</h2>
+        <div class="rec-controls">
+          <button type="button" class="btn btn-record" id="btnRecord" disabled>
+            <span class="rec-dot"></span>
+            <span id="btnRecordText">Gravar</span>
+          </button>
+          <label class="toggle-inline">
+            <input id="autoRecCheckbox" type="checkbox" />
+            <span>Gravar por squelch</span>
+          </label>
+        </div>
+      </div>
+
+      <div id="recordingsList" class="recordings-list">
+        <p class="empty-state">Nenhuma gravação ainda. Conecte um SDR ou ative o Modo Demo e clique em <strong>Gravar</strong>.</p>
+      </div>
+    </section>
+
+    <!-- Ajuda rápida -->
+    <section class="card help-card" aria-label="Ajuda rápida">
+      <details>
+        <summary>Ajuda rápida — Linux, Windows, Android OTG e segurança RX-only</summary>
+        <div class="help-body">
+          <div class="help-item">
+            <h3>Operação estritamente RX-only</h3>
+            <p>
+              Este aplicativo implementa apenas os modos de recepção (<code>OFF</code> e <code>RECEIVE</code>) no HackRF One.
+              Nenhum comando de transmissão ou controle de ganho TX existe no código. Todo o processamento DSP acontece
+              localmente no seu navegador — nenhum áudio ou dado I/Q é enviado para servidores externos.
+            </p>
+          </div>
+          <div class="help-item">
+            <h3>Linux (Desktop)</h3>
+            <p>
+              Certifique-se de que nenhum outro processo esteja usando o dispositivo USB (por exemplo, pause serviços
+              como <code>vigia-hackrf.service</code>, <code>rtl_tcp</code> ou GQRX antes de conectar). Se o navegador
+              acusar erro de permissão, adicione uma regra <code>udev</code> para o HackRF (<code>1d50:6089</code>) ou
+              RTL-SDR (<code>0bda:2838</code>) com <code>MODE="0666"</code> ou grupo <code>plugdev</code> e reconecte o cabo.
+            </p>
+          </div>
+          <div class="help-item">
+            <h3>Windows</h3>
+            <p>
+              Use o <strong>Zadig</strong> para instalar o driver <strong>WinUSB</strong> na interface USB do HackRF One
+              ou na Interface 0 do RTL-SDR (<code>Bulk-In, Interface (Interface 0)</code>). Depois recarregue a página
+              no Chrome ou Edge.
+            </p>
+          </div>
+          <div class="help-item">
+            <h3>Android (cabo OTG)</h3>
+            <p>
+              Conecte o HackRF One ou RTL-SDR com um cabo OTG USB-C/Micro-USB, abra esta página em HTTPS no
+              <strong>Chrome</strong>, <strong>Edge</strong> ou <strong>Brave</strong> e autorize o acesso USB no prompt
+              do sistema.
+            </p>
+          </div>
+        </div>
+      </details>
+    </section>
+
+    <footer class="footer">
+      <span>SDR Web · 100% client-side (WebUSB + Web Audio) · RX-only</span>
+      <a href="https://github.com/marcelsavegnago/sdr-web" target="_blank" rel="noopener noreferrer">Código no GitHub</a>
+    </footer>
+  </div>
+
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>
