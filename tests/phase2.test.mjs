@@ -443,7 +443,7 @@ test("DspEngine resetSquelch clears squelch hold and tuneSeq change resets squel
 // ---------------------------------------------------------------------------
 // Scanner cooldown, signal confirmation and WAV metadata
 // ---------------------------------------------------------------------------
-import { encodeWavPcm16Mono, WavRecorder } from "../js/wav.js";
+import { encodeWavPcm16, WavRecorder } from "../js/wav.js";
 
 test("Scanner skips a timed-out channel until its 60 s cooldown expires", () => {
   let now = 0;
@@ -629,10 +629,10 @@ test("WAV recorder writes standard PCM plus even-padded RIFF LIST/INFO metadata"
     assert.equal(info.ISFT, "SDR Web RX-only");
     assert.equal(bytes.length % 2, 0);
 
-    const odd = encodeWavPcm16Mono(new Float32Array([0]), 48_000, { freqHz: 146_520_000, mode: "NFM", source: "X" });
+    const odd = encodeWavPcm16(new Float32Array([0]), 48_000, { freqHz: 146_520_000, mode: "NFM", source: "X" });
     assert.equal(odd.length % 2, 0);
     assert.equal(new DataView(odd.buffer).getUint32(4, true), odd.length - 8);
-    assert.equal(encodeWavPcm16Mono(new Float32Array([0]), 48_000).length, 46);
+    assert.equal(encodeWavPcm16(new Float32Array([0]), 48_000).length, 46);
   } finally {
     URL.createObjectURL = originalCreate;
   }

@@ -307,6 +307,23 @@ test("Settings and the last channel survive a reload", async () => {
   assert.deepEqual(await read(), [146_520_000, "NFM", "30", -50, "-50", "magma"]);
 });
 
+test("Stereo FM is played, recorded in two channels and can be turned off", async () => {
+  await page.click("#btnDemo");
+  await waitText("stereoStatus", /Estéreo/);
+  await page.click("#btnRecordTop");
+  await page.waitForTimeout(800);
+  await page.click("#btnRecordTop");
+  const channels = await page.evaluate(async () => {
+    const link = document.querySelector('a[href^="blob:"]');
+    return new DataView(await (await fetch(link.href)).arrayBuffer()).getUint16(22, true);
+  });
+  assert.equal(channels, 2);
+  await page.locator("#stereoToggle").uncheck();
+  await waitText("stereoStatus", /Mono/);
+  await page.click('.mode-btn[data-mode="AM"]');
+  assert.equal(await page.locator("#stereoGroup").isVisible(), false);
+});
+
 test("Listening filters are applied, shown and remembered", async () => {
   await page.click("#btnDemo");
   await page.selectOption("#nrSelect", "medium");

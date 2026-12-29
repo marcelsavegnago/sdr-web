@@ -14,6 +14,7 @@ export const state = {
   peakHold: false,
   squelchDb: -70,
   agcMode: "medium",
+  stereo: true,
   noiseReduction: "off",
   notchMode: "off",
   notchHz: 1000,

@@ -133,6 +133,8 @@ const bwValue = $("bwValue");
 const sampleRateSelect = $("sampleRateSelect");
 const dspEngineLabel = $("dspEngineLabel");
 const agcSelect = $("agcSelect");
+const stereoToggle = $("stereoToggle");
+const stereoStatus = $("stereoStatus");
 const squelchSlider = $("squelchSlider");
 const squelchValue = $("squelchValue");
 const volumeSlider = $("volumeSlider");
@@ -250,6 +252,7 @@ function syncDspConfig() {
     notchMode: state.notchMode,
     notchHz: state.notchHz,
     blanker: state.blanker,
+    stereo: state.stereo,
     decoderMode: state.decoderMode,
     centerFreqHz: state.centerFreqHz,
     adsbEnabled: state.adsbEnabled,
@@ -310,6 +313,7 @@ function persistSettings() {
     volume: Number(volumeSlider.value),
     squelchDb: state.squelchDb,
     agcMode: state.agcMode,
+    stereo: state.stereo,
     ...Object.fromEntries(NOISE_SETTINGS.map((key) => [key, state[key]])),
     palette: state.palette,
     fftSize: state.fftSize,
@@ -325,7 +329,7 @@ function applySavedSettings(s) {
   ppm.load(s);
   if (s.mode) setMode(s.mode);
   if (s.bandwidthHz) state.bandwidthHz = s.bandwidthHz;
-  for (const key of ["squelchDb", "agcMode", ...NOISE_SETTINGS, "palette", "fftSize", "averaging", "minDb", "maxDb"]) {
+  for (const key of ["squelchDb", "agcMode", "stereo", ...NOISE_SETTINGS, "palette", "fftSize", "averaging", "minDb", "maxDb"]) {
     if (s[key] !== undefined) state[key] = s[key];
   }
   if (s.volume !== undefined) {
@@ -338,6 +342,7 @@ function applySavedSettings(s) {
   squelchValue.textContent = `${state.squelchDb} dB`;
   agcSelect.value = state.agcMode;
   noise.sync();
+  stereoToggle.checked = state.stereo;
   paletteSelect.value = state.palette;
   fftSizeSelect.value = String(state.fftSize);
   const avgPct = Math.round(state.averaging * 100);
@@ -387,12 +392,12 @@ function handleIqBlock(samples, sampleRate, clipRatio) {
 
 function handleDspResult(res) {
   if (!state.device) return; // block still in flight when the radio was stopped
-  const { spectrumDb, peakDb, audio, metrics, decoded } = res;
+  const { spectrumDb, peakDb, audio, audioRight, metrics, decoded } = res;
   spectrumView.pushSpectrum(spectrumDb, peakDb);
 
   if (audio && audio.length) {
     if (!state.audioPaused) {
-      audioPlayer.push(audio);
+      audioPlayer.push(audio, audioRight);
     }
     const snr = ScannerController.metricSnr(metrics);
     recorder.push(audio, metrics.squelchOpen, {
@@ -401,7 +406,7 @@ function handleDspResult(res) {
       bandwidthHz: state.bandwidthHz,
       source: recordingSource(),
       peakSnrDb: snr,
-    });
+    }, audioRight);
     updateRecordButtons();
   }
 
@@ -417,6 +422,7 @@ function handleDspResult(res) {
   state.lastMetrics = metrics;
   // Every block of a radio has the same length, audio included
   noise.onMetrics(metrics);
+  setStereoStatus(metrics.stereo ? "Estéreo" : "Mono");
   ppm.onMetrics(metrics, (audio?.length || 0) / AUDIO_RATE);
   if (scanner.running) {
     scanner.tick(metrics);
@@ -437,10 +443,15 @@ function clearLiveReadings() {
   metricSquelch.textContent = "FECHADO";
   metricSquelch.dataset.open = "false";
   metricClip.textContent = "0.0%";
+  setStereoStatus("");
   state.lastMetrics = null;
   spectrumView.clearSpectrum();
   signals.updateSubtoneUi(null);
   resetDecoders("rds");
+}
+
+function setStereoStatus(text) {
+  if (stereoStatus.textContent !== text) stereoStatus.textContent = text;
 }
 
 function getTunedFreqHz() {
@@ -623,6 +634,7 @@ function syncBwUi() {
   bwSlider.value = String(clampBandwidth(state.mode, state.bandwidthHz));
   const txt = formatBw(state.bandwidthHz);
   bwValue.textContent = txt;
+  $("stereoGroup").classList.toggle("hidden", state.mode !== "WFM");
   metricMode.textContent = `${state.mode} · ${txt}`;
 }
 
@@ -1037,6 +1049,11 @@ sampleRateSelect.addEventListener("change", async () => {
 
 agcSelect.addEventListener("change", () => {
   state.agcMode = agcSelect.value;
+  syncDspConfig();
+});
+
+stereoToggle.addEventListener("change", () => {
+  state.stereo = stereoToggle.checked;
   syncDspConfig();
 });
 
