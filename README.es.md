@@ -64,7 +64,7 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 - **DSP fuera del hilo principal:** el procesamiento de señales y la decodificación se ejecutan en un Web Worker de módulos, manteniendo la interfaz fluida.
 - **Espectro y cascada:** renderizado HiDPI, FFT seleccionable de **1024 / 2048 / 4096** puntos, retención de picos (Peak Hold), suavizado, zoom de **1×–16×** con desplazamiento y cuatro paletas (Classic, Viridis, Turbo, Magma).
 - **Seis demoduladores:** `WFM`, `NFM`, `AM`, `USB`, `LSB` y `CW`, con ancho de banda ajustable, filtro de canal **Butterworth de 4.º orden** en los modos estrechos y un filtro FIR que rechaza las emisoras vecinas.
-- **Acondicionamiento de señal:** eliminación de la componente DC en I/Q y remuestreo continuo a exactamente **48.000 Hz**, además de AGC rápido, medio, lento o desactivado y silenciador (squelch) ajustable.
+- **Acondicionamiento de señal:** eliminación de la componente DC en I/Q y remuestreo continuo a exactamente **48.000 Hz**, además de AGC rápido, medio, lento o desactivado y silenciador (squelch) automático (se abre 8 dB por encima del ruido medido; siempre abierto en SSB y CW) o manual. El squelch automático no silencia los decodificadores.
 - **FM estéreo:** separa los canales izquierdo y derecho de las emisoras y pasa gradualmente a mono cuando la señal se debilita. Las grabaciones se guardan en estéreo.
 - **Tratamiento del ruido:** reducción de ruido en tres niveles, filtro de silbidos (automático o manual) y filtro de chasquidos. Solo afectan al audio que se oye y se graba, salvo el filtro de chasquidos, que actúa antes de la demodulación. ADS-B y 433 MHz reciben siempre la señal original.
 - **Indicadores y sintonía:** medidor S (S1–S9+40 dB), indicadores de SNR y de saturación, VFO digital con dígitos que se ajustan con clic o con la rueda del ratón, y entrada directa de frecuencia. Arrastra los bordes del filtro o la línea del silenciador directamente sobre el espectro.
@@ -78,7 +78,7 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 - **Banco de memorias:** incluye frecuencias predefinidas de aviación, FM comercial, APRS, radioaficionados y satélites. Guarda, edita, busca y filtra canales por grupo; sobre el espectro aparecen marcadores en los que puedes hacer clic. Las memorias se guardan en `localStorage` y las nuevas frecuencias predefinidas se añaden automáticamente. El volumen, el silenciador, los ajustes visuales y el último canal también se recuerdan entre visitas.
 - **Importación y exportación:** intercambia memorias en JSON o CSV (RFC 4180), con detección de duplicados.
 - **Escaneo de memorias y de rangos:** recorre los canales guardados (opcionalmente solo los de un grupo) o barre un rango de frecuencias en pasos de 12,5, 25, 50 o 100 kHz, con tiempos de comprobación y de espera configurables.
-- **Eliminación del efecto del pico DC:** el escáner sintoniza automáticamente el hardware **+200 kHz** por encima del canal objetivo y desplaza la señal digitalmente de vuelta, dejando el pico DC central del HackRF fuera del canal escaneado.
+- **Eliminación del efecto del pico DC:** el escáner, y la sintonía manual en el HackRF, ajustan el hardware **+200 kHz** por encima del canal objetivo y desplazan la señal digitalmente de vuelta, dejando el pico DC central del HackRF fuera del canal.
 - **Detección por SNR normalizada:** utiliza un umbral de SNR normalizado según el ancho de banda del canal (12 dB por defecto), independiente del silenciador de escucha. Al cambiar de frecuencia, el detector se reinicia y se descartan los datos antiguos del Worker.
 - **Límites y control de ruido:** tiempo máximo por canal (15 segundos por defecto, ajustable hasta 60 segundos o sin límite), **pausa temporal de 60 segundos** para los canales que alcanzan ese límite y botón **Pular (Saltar)** para ignorar canales ruidosos durante la sesión.
 - **Historial interactivo:** haz clic en cualquier registro para detener el escaneo y sintonizar su frecuencia y modo. La sintonía manual también detiene el escáner.
@@ -180,7 +180,7 @@ Los atajos se ignoran mientras escribes en un campo o usas una lista desplegable
 | --- | --- |
 | Hacer clic o arrastrar en el espectro o en la cascada | Sintonizar esa frecuencia |
 | Arrastrar los bordes del filtro | Cambiar el ancho de banda del canal |
-| Arrastrar verticalmente la línea amarilla | Ajustar el silenciador |
+| Arrastrar verticalmente la línea amarilla | Ajustar el silenciador (en modo manual) |
 | Rueda del ratón o pellizco con dos dedos | Zoom entre 1× y 16× |
 | <kbd>Shift</kbd> + arrastrar, o arrastrar la regla de frecuencia | Desplazar el espectro |
 | Hacer clic en la mitad superior o inferior de un dígito del VFO, o girar la rueda sobre él | Aumentar o reducir ese dígito |

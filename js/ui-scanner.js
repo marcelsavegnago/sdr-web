@@ -222,6 +222,7 @@ export function createScannerPanel({
       if (!state.device) {
         await connectDevice("demo");
         if (!state.device) return; // connection failed or cancelled
+        showError("Nenhum rádio conectado: o scanner está no Demo, com sinais simulados. Para sinais reais, conecte o HackRF ou o RTL-SDR.");
       }
       readScannerControls();
       if (range) {

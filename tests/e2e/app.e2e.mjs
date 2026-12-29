@@ -96,6 +96,7 @@ test("Scanner finds a Demo signal and stops on manual tuning", async () => {
   await openTab("scanner");
   await page.click("#btnScanToggle");
   await waitText("scanStatusBadge", /SINAL|VARRENDO/);
+  await waitText("errorText", /Demo, com sinais simulados/);
   await waitText("scanHitsCount", /[1-9]/).catch(() => {});
   await page.evaluate(() => window.__sdrApp.tuneToFrequency(99_500_000));
   await waitText("scanStatusBadge", /PARADO/);
@@ -290,6 +291,36 @@ test("A deleted memory can be restored to its place", async () => {
   assert.deepEqual(await names(), original);
 });
 
+test("The subtone history keeps each tone on its own channel while scanning", async () => {
+  await openTab("scanner");
+  await page.selectOption("#scanGroupSelect", "ALL");
+  await page.locator("#scanMaxHoldSlider").fill("5");
+  await page.click("#btnScanToggle");
+  await page.waitForFunction(
+    () => {
+      const { state, scanner } = window.__sdrApp;
+      return scanner.hits.some((h) => h.freqHz === 438_950_000) && state.subtoneHistory.length > 0;
+    },
+    null,
+    { timeout: 60_000 }
+  );
+  const history = await page.evaluate(() => window.__sdrApp.state.subtoneHistory.map((h) => `${h.freqHz} ${h.label}`));
+  const expected = ["146520000 CTCSS 88.5 Hz", "438950000 CTCSS 123.0 Hz"];
+  assert.deepEqual([...new Set(history)].filter((h) => !expected.includes(h)), []);
+  assert.ok(history.length > 0);
+});
+
+test("The squelch is automatic until a threshold is chosen", async () => {
+  assert.equal(await page.locator("#squelchAutoToggle").isChecked(), true);
+  await page.locator("#squelchSlider").fill("-40");
+  assert.equal(await page.locator("#squelchAutoToggle").isChecked(), false);
+  assert.equal(await page.textContent("#squelchValue"), "-40 dB");
+  await page.reload();
+  assert.equal(await page.locator("#squelchAutoToggle").isChecked(), false);
+  await page.check("#squelchAutoToggle");
+  assert.equal(await page.textContent("#squelchValue"), "Automático");
+});
+
 test("Settings and the last channel survive a reload", async () => {
   await page.locator("#volumeSlider").fill("30");
   await page.locator("#squelchSlider").fill("-50");
@@ -474,8 +505,9 @@ test("HackRF: losses are counted, and the ppm correction is applied and remember
 
   await page.fill("#ppmInput", "10");
   await page.press("#ppmInput", "Tab");
-  await page.waitForFunction(() => window.__freqs.at(-1) === 99_499_005);
-  assert.equal(await page.evaluate(() => window.__sdrApp.state.centerFreqHz), 99_500_000);
+  await page.waitForFunction(() => window.__freqs.at(-1) === 99_699_003); // the LO is 200 kHz above
+  const tuning = await page.evaluate(() => [window.__sdrApp.state.centerFreqHz, window.__sdrApp.state.offsetHz]);
+  assert.deepEqual(tuning, [99_700_000, -200_000]);
   await page.waitForFunction(() => JSON.parse(localStorage.getItem("sdr-web-settings-v1") || "{}").ppmHackrf === 10);
   await page.click("#btnDisconnect");
   await waitText("metricLoss", /falhas?/); // the last report stays available

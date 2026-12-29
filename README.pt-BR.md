@@ -64,7 +64,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 - **DSP fora da thread principal:** o processamento de sinais e a decodificação rodam em um Web Worker de módulos, mantendo a interface fluida.
 - **Espectro e waterfall:** renderização HiDPI, FFT selecionável de **1024 / 2048 / 4096** pontos, retenção de pico (Peak Hold), suavização, zoom de **1×–16×** com deslocamento lateral e quatro paletas (Classic, Viridis, Turbo, Magma).
 - **Seis demoduladores:** `WFM`, `NFM`, `AM`, `USB`, `LSB` e `CW`, com largura de banda ajustável, filtro de canal **Butterworth de 4ª ordem** nos modos estreitos e um filtro FIR que rejeita estações vizinhas.
-- **Condicionamento de sinal:** remoção de DC no IQ e resampling contínuo para exatamente **48.000 Hz**, além de AGC rápido, médio, lento ou desligado e squelch ajustável.
+- **Condicionamento de sinal:** remoção de DC no IQ e resampling contínuo para exatamente **48.000 Hz**, além de AGC rápido, médio, lento ou desligado e squelch automático (abre 8 dB acima do ruído medido; sempre aberto em SSB e CW) ou manual. O squelch automático não silencia os decodificadores.
 - **FM estéreo:** separa os canais esquerdo e direito das emissoras, passando aos poucos para mono quando o sinal enfraquece. As gravações saem em estéreo.
 - **Tratamento de ruído:** redução de ruído em três níveis, filtro de apitos (automático ou manual) e filtro de estalos. Afetam só o que se ouve e se grava em áudio, exceto o filtro de estalos, que age antes da demodulação. ADS-B e 433 MHz recebem sempre o sinal original.
 - **Medidores e sintonia:** S-meter (S1–S9+40 dB), indicadores de SNR e de saturação, VFO digital com dígitos clicáveis e ajustáveis pela rolagem, e entrada direta de frequência. Arraste as bordas do filtro ou a linha de squelch diretamente no espectro.
@@ -78,7 +78,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 - **Banco de memórias:** inclui predefinições de aviação, FM comercial, APRS, radioamadorismo e satélites. Salve, edite, pesquise e filtre canais por grupo; marcadores clicáveis aparecem acima do espectro. As memórias ficam salvas no `localStorage`, e novas predefinições do aplicativo são adicionadas automaticamente. Volume, squelch, visual e o último canal também são lembrados entre visitas.
 - **Importação e exportação:** troque memórias em JSON ou CSV (RFC 4180), com detecção de duplicatas.
 - **Varredura de memórias e de faixa:** percorra os canais salvos (opcionalmente apenas de um grupo) ou faça a varredura de uma faixa em passos de 12,5, 25, 50 ou 100 kHz, com tempos de verificação e de espera configuráveis.
-- **Proteção contra o pico DC:** o Scanner sintoniza automaticamente o hardware **+200 kHz** acima do canal alvo e desloca o sinal de volta digitalmente, mantendo o pico DC central do HackRF fora do canal escaneado.
+- **Proteção contra o pico DC:** o Scanner, e a sintonia manual no HackRF, ajustam o hardware **+200 kHz** acima do canal alvo e deslocam o sinal de volta digitalmente, mantendo o pico DC central do HackRF fora do canal.
 - **Detecção por SNR normalizado:** usa um limiar de SNR normalizado pela largura do canal (padrão de 12 dB), independente do squelch de áudio. Ao mudar de frequência, o detector é reiniciado e os dados antigos do Worker são descartados.
 - **Limites e controle de ruído:** permanência máxima por canal (padrão de 15 segundos, ajustável até 60 segundos ou sem limite), **pausa temporária de 60 segundos** para canais que atingem esse limite e botão **Pular** para ignorar canais ruidosos durante a sessão.
 - **Histórico clicável:** clique em qualquer registro para parar a varredura e sintonizar sua frequência e modo. A sintonia manual também interrompe o Scanner.
@@ -180,7 +180,7 @@ Os atalhos são ignorados enquanto você digita em um campo ou usa uma lista de 
 | --- | --- |
 | Clicar ou arrastar no espectro ou no waterfall | Sintonizar a frequência |
 | Arrastar as bordas do filtro | Alterar a largura de banda do canal |
-| Arrastar a linha amarela verticalmente | Ajustar o squelch |
+| Arrastar a linha amarela verticalmente | Ajustar o squelch (no modo manual) |
 | Roda do mouse ou pinça com dois dedos | Zoom entre 1× e 16× |
 | <kbd>Shift</kbd> + arrastar, ou arrastar a régua de frequência | Deslocar o espectro |
 | Clicar na metade superior ou inferior de um dígito do VFO, ou rolar sobre ele | Aumentar ou diminuir esse dígito |

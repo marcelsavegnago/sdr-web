@@ -83,6 +83,7 @@ export class SpectrumView {
     this.mode = "WFM";
     this.bandwidthHz = 180_000;
     this.squelchDb = -70;
+    this.squelchAuto = false; // no line: the threshold follows the noise
     this.minDb = -115;
     this.maxDb = -15;
     this.palette = "classic";
@@ -186,6 +187,7 @@ export class SpectrumView {
     if (partial.mode) this.mode = partial.mode;
     if (typeof partial.bandwidthHz === "number") this.bandwidthHz = partial.bandwidthHz;
     if (typeof partial.squelchDb === "number") this.squelchDb = partial.squelchDb;
+    if (typeof partial.squelchAuto === "boolean") this.squelchAuto = partial.squelchAuto;
     if (typeof partial.minDb === "number") this.minDb = partial.minDb;
     if (typeof partial.maxDb === "number") this.maxDb = partial.maxDb;
     if (partial.palette && WATERFALL_PALETTES[partial.palette]) {
@@ -401,7 +403,7 @@ export class SpectrumView {
       }
 
       // Check squelch line drag on spectrum
-      if (isSpec) {
+      if (isSpec && !this.squelchAuto) {
         const sqY = this.dbToY(this.squelchDb, plotH);
         if (Math.abs(y - sqY) <= 7) {
           this._dragMode = "squelch";
@@ -453,7 +455,7 @@ export class SpectrumView {
         const { leftHz, rightHz } = this.getPassbandOffsets();
         const xL = this.offsetToX(leftHz, rect.width);
         const xR = this.offsetToX(rightHz, rect.width);
-        const sqY = isSpec ? this.dbToY(this.squelchDb, plotH) : -999;
+        const sqY = isSpec && !this.squelchAuto ? this.dbToY(this.squelchDb, plotH) : -999;
 
         const overMarker =
           isSpec &&
@@ -677,19 +679,21 @@ export class SpectrumView {
     ctx.stroke();
 
     // Squelch line
-    const sqY = this.dbToY(this.squelchDb, plotH);
-    ctx.save();
-    ctx.setLineDash([5, 5]);
-    ctx.strokeStyle = "rgba(250, 204, 21, 0.78)";
-    ctx.lineWidth = 1.25;
-    ctx.beginPath();
-    ctx.moveTo(0, sqY);
-    ctx.lineTo(w, sqY);
-    ctx.stroke();
-    ctx.restore();
+    if (!this.squelchAuto) {
+      const sqY = this.dbToY(this.squelchDb, plotH);
+      ctx.save();
+      ctx.setLineDash([5, 5]);
+      ctx.strokeStyle = "rgba(250, 204, 21, 0.78)";
+      ctx.lineWidth = 1.25;
+      ctx.beginPath();
+      ctx.moveTo(0, sqY);
+      ctx.lineTo(w, sqY);
+      ctx.stroke();
+      ctx.restore();
 
-    ctx.fillStyle = "rgba(250, 204, 21, 0.85)";
-    ctx.fillText(`SQ ${this.squelchDb} dB`, w - 76, Math.max(10, Math.min(plotH - 10, sqY - 8)));
+      ctx.fillStyle = "rgba(250, 204, 21, 0.85)";
+      ctx.fillText(`SQ ${this.squelchDb} dB`, w - 76, Math.max(10, Math.min(plotH - 10, sqY - 8)));
+    }
 
     // Draw Peak Hold trace (amber) if active
     if (this.peakHold && this._peakDb && this._peakDb.length) {

@@ -19,16 +19,18 @@ const memoryStorage = () => {
 };
 const near = (a, b, tol = 1e-3) => assert.ok(Math.abs(a - b) < tol, `${a} vs ${b}`);
 
-test("planTuning recenters, keeps the center for small moves and offsets the scanner", () => {
+test("planTuning tunes the HackRF and the scanner beside the channel, and keeps the center for small moves", () => {
   const base = { centerFreqHz: 100_000_000, sampleRate: 2_000_000, deviceType: "hackrf" };
   assert.deepEqual(planTuning({ ...base, targetHz: 145e6 }), {
-    freqHz: 145e6, centerFreqHz: 145e6, offsetHz: 0, keepCenter: false,
+    freqHz: 145e6, centerFreqHz: 145_200_000, offsetHz: -200_000, keepCenter: false,
   });
+  assert.equal(planTuning({ ...base, deviceType: "rtlsdr", targetHz: 145e6 }).offsetHz, 0);
+  assert.equal(planTuning({ ...base, targetHz: 1090e6 }).offsetHz, 0);
   assert.deepEqual(planTuning({ ...base, targetHz: 100_500_000, keepOffset: true }), {
     freqHz: 100_500_000, centerFreqHz: 100e6, offsetHz: 500_000, keepCenter: true,
   });
   assert.equal(planTuning({ ...base, targetHz: 100_900_000, keepOffset: true }).keepCenter, false);
-  const scan = planTuning({ ...base, targetHz: 145e6, fromScanner: true });
+  const scan = planTuning({ ...base, deviceType: "rtlsdr", targetHz: 145e6, fromScanner: true });
   assert.equal(scan.centerFreqHz + scan.offsetHz, 145e6);
   assert.equal(scan.offsetHz, -200_000);
   // No offset for ADS-B or past the top of the tuner range

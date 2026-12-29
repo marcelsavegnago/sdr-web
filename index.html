@@ -291,9 +291,13 @@
             <div class="ctrl-group">
               <div class="ctrl-header">
                 <label for="squelchSlider">Squelch</label>
-                <strong id="squelchValue">-70 dB</strong>
+                <strong id="squelchValue">Automático</strong>
               </div>
               <input type="range" id="squelchSlider" min="-110" max="-15" step="1" value="-70" />
+              <label class="toggle-row">
+                <input type="checkbox" id="squelchAutoToggle" checked />
+                <span>Automático: abre quando há sinal acima do ruído</span>
+              </label>
             </div>
 
             <div class="ctrl-group">
@@ -781,7 +785,7 @@
               <ul class="help-list">
                 <li><strong>Clique / arraste:</strong> sintoniza o canal no espectro ou waterfall.</li>
                 <li><strong>Bordas do filtro:</strong> arraste a borda esquerda/direita para mudar a largura de banda.</li>
-                <li><strong>Linha amarela:</strong> arraste verticalmente para ajustar o squelch.</li>
+                <li><strong>Linha amarela:</strong> com o squelch manual, arraste verticalmente para ajustá-lo.</li>
                 <li><strong>Roda do mouse ou pinça com dois dedos:</strong> zoom (1×–16×); <strong>Shift+arraste</strong> ou arraste na régua para mover (pan).</li>
                 <li><strong>Dígitos VFO:</strong> clique na metade superior/inferior ou role sobre cada dígito.</li>
               </ul>
