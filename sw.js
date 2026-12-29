@@ -26,6 +26,19 @@ const ASSETS = [
   "./js/ctcss.js",
   "./js/sstv.js",
   "./js/noaa.js",
+  "./js/aprs-position.js",
+  "./js/dom.js",
+  "./js/radar-ref.js",
+  "./js/recordings.js",
+  "./js/state.js",
+  "./js/tuning.js",
+  "./js/ui-decoders.js",
+  "./js/ui-images.js",
+  "./js/ui-memories.js",
+  "./js/ui-radar.js",
+  "./js/ui-recordings.js",
+  "./js/ui-scanner.js",
+  "./js/ui-signals.js",
 ];
 
 self.addEventListener("install", (event) => {

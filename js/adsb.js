@@ -499,19 +499,10 @@ export class AdsbDecoder {
 // --- Aircraft Tracker (ICAO state, CPR pairing, trails, TTL expiry) ---
 
 export class AdsbTracker {
-  constructor({ ttlMs = 90_000, maxTrail = 120, refLat = DEFAULT_RADAR_REF.lat, refLon = DEFAULT_RADAR_REF.lon } = {}) {
+  constructor({ ttlMs = 90_000, maxTrail = 120 } = {}) {
     this.ttlMs = ttlMs;
     this.maxTrail = maxTrail;
-    this.refLat = refLat;
-    this.refLon = refLon;
     this._map = new Map();
-  }
-
-  setReference(lat, lon) {
-    if (Number.isFinite(lat) && Number.isFinite(lon)) {
-      this.refLat = lat;
-      this.refLon = lon;
-    }
   }
 
   clear() {
@@ -570,10 +561,10 @@ export class AdsbTracker {
       if (ac._cprEven && ac._cprOdd && Math.abs(ac._cprEven.t - ac._cprOdd.t) <= 10_000) {
         pos = decodeCprGlobal(ac._cprEven, ac._cprOdd, isOdd);
       }
-      if (!pos) {
-        const refLat = ac.lat !== null ? ac.lat : this.refLat;
-        const refLon = ac.lon !== null ? ac.lon : this.refLon;
-        pos = decodeCprLocal(frame.cprLat, frame.cprLon, isOdd, refLat, refLon);
+      if (!pos && ac.lat !== null && ac.lon !== null) {
+        // A single frame is ambiguous every ~6 degrees, so it can only refine a known
+        // position. The first fix always needs an even/odd pair, wherever the receiver is.
+        pos = decodeCprLocal(frame.cprLat, frame.cprLon, isOdd, ac.lat, ac.lon);
       }
 
       if (pos) {

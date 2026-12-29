@@ -130,10 +130,21 @@
               </div>
               <div class="radar-actions">
                 <button type="button" class="btn btn-ghost btn-xs" id="btnRadarEngine" title="Alternar entre Radar Vetorial offline e Mapa Dark (Leaflet)">Mapa Dark</button>
-                <button type="button" class="btn btn-ghost btn-xs" id="btnRadarCenter" title="Centralizar no SBRP">Centralizar</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="btnRadarCenter" title="Centralizar na posição de referência">Centralizar</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="btnRadarRef" title="Definir a posição do seu receptor">Referência</button>
                 <button type="button" class="btn btn-ghost btn-xs" id="btnRadarClearTrails" title="Limpar trilhas de voo">Limpar trilhas</button>
               </div>
             </div>
+            <form class="radar-ref-form hidden" id="radarRefForm">
+              <input type="text" id="radarRefLat" inputmode="text" aria-label="Latitude" placeholder="Latitude (ex: -21.1364)" />
+              <input type="text" id="radarRefLon" inputmode="text" aria-label="Longitude" placeholder="Longitude (ex: -47.7767)" />
+              <input type="text" id="radarRefLabel" aria-label="Nome da referência" placeholder="Nome" maxlength="24" />
+              <button type="submit" class="btn btn-primary btn-xs">Salvar</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btnRadarRefLocate">Usar minha localização</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btnRadarRefReset">Padrão (SBRP)</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btnRadarRefCancel">Fechar</button>
+              <span class="radar-ref-msg" id="radarRefMsg" role="status"></span>
+            </form>
             <div class="radar-body">
               <div class="radar-viewport">
                 <canvas id="radarCanvas"></canvas>
@@ -578,9 +589,10 @@
             <strong>NOAA APT (Satélites 137 MHz)</strong>
             <div class="btn-row-tight">
               <span class="dec-badge" id="noaaSyncBadge" data-sync="false">SEM SYNC</span>
-              <button type="button" class="btn btn-ghost btn-xs" id="btnQuickNoaa19" title="Sintonizar NOAA 19 APT 137.100 MHz NFM 38 kHz">NOAA 137.100 MHz</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btnQuickNoaa19" title="Sintonizar o sinal NOAA APT simulado do modo Demo (137.100 MHz)">Demo 137.100 MHz</button>
             </div>
           </div>
+          <p class="ism-note">A NOAA desligou os satélites APT (15, 18 e 19) em 2025. Este decodificador funciona com o sinal simulado do modo Demo.</p>
           <div class="img-dec-controls">
             <label class="img-dec-field img-dec-field-full">
               <span>Paleta</span>
@@ -729,7 +741,8 @@
               </label>
             </div>
             <div class="ctrl-group">
-              <div class="ctrl-header"><span>Gravações da sessão</span></div>
+              <div class="ctrl-header"><span>Gravações da sessão</span><button type="button" class="btn btn-ghost btn-xs hidden" id="btnClearRecordings">Excluir todas</button></div>
+              <p class="ism-note" id="recSummary" role="status"></p>
               <div class="recordings-list" id="recordingsList">
                 <p class="empty-msg">Nenhuma gravação ainda. Clique em ● REC ou pressione R.</p>
               </div>

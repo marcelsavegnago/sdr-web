@@ -118,13 +118,13 @@ export const DEFAULT_MEMORIES = Object.freeze([
   },
   {
     id: "mem-noaa-19",
-    name: "NOAA 19 APT 137.100 MHz",
+    name: "NOAA APT 137.100 MHz (só Demo)",
     freqHz: 137_100_000,
     mode: "NFM",
     bandwidthHz: 38_000,
     group: "Satélites",
     scan: false,
-    notes: "Satélite meteorológico NOAA 19 · APT 2400 Hz (38 kHz)",
+    notes: "Sinal simulado: a NOAA desligou os satélites APT (15, 18 e 19) em 2025",
   },
   {
     id: "mem-cw-demo",
@@ -277,6 +277,14 @@ export class MemoryStore {
             const valid = parsed.map(normalizeMemory).filter(Boolean);
             if (valid.length > 0) {
               let merged = false;
+              // The NOAA APT satellites were shut down in 2025: relabel the old preset
+              // unless the user renamed it.
+              const noaa = valid.find((m) => m.id === "mem-noaa-19" && m.name === "NOAA 19 APT 137.100 MHz");
+              if (noaa) {
+                const { name, notes } = DEFAULT_MEMORIES.find((m) => m.id === noaa.id);
+                Object.assign(noaa, { name, notes });
+                merged = true;
+              }
               for (const preset of DEFAULT_MEMORIES) {
                 const exists = valid.some(
                   (m) =>

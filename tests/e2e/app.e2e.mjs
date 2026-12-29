@@ -138,4 +138,57 @@ test("A manual recording appears in the list", async () => {
   await page.click("#btnRecordTop");
   await waitText("recCount", /^1$/);
   assert.equal(await page.locator("#recordingsList audio").count(), 1);
+  await openTab("recordings");
+  await page.click('#recordingsList button[title="Excluir gravação"]');
+  await waitText("recCount", /^0$/);
+});
+
+test("Radar reference can be changed and survives a reload", async () => {
+  await page.click('[data-view-mode="map"]');
+  await waitText("radarInfo", /SBRP/);
+  await page.click("#btnRadarRef");
+  await page.fill("#radarRefLat", "99");
+  await page.click('#radarRefForm button[type="submit"]');
+  await waitText("radarRefMsg", /Latitude inválida/);
+  await page.fill("#radarRefLat", "38.7742");
+  await page.fill("#radarRefLon", "-9.1342");
+  await page.fill("#radarRefLabel", "<i>Lisboa</i>");
+  await page.click('#radarRefForm button[type="submit"]');
+  await waitText("radarInfo", /<i>Lisboa<\/i> \(38\.7742, -9\.1342\)/);
+  await page.reload();
+  await page.click('[data-view-mode="map"]');
+  await waitText("radarInfo", /Lisboa/);
+  await page.click("#btnRadarRef");
+  await page.click("#btnRadarRefReset");
+  await waitText("radarInfo", /SBRP/);
+});
+
+test("Unplugging the radio leaves the connected state and allows a new connection", async () => {
+  // Minimal HackRF stand-in: reads stay pending until the cable is "pulled"
+  await page.evaluate(() => {
+    const pending = [];
+    const ok = (len = 1) => ({ status: "ok", data: new DataView(new ArrayBuffer(len)) });
+    const usb = {
+      opened: false,
+      configuration: { interfaces: [{ claimed: false }] },
+      async open() { this.opened = true; },
+      async claimInterface() { this.configuration.interfaces[0].claimed = true; },
+      async controlTransferOut() { if (!this.opened) throw new Error("gone"); return ok(); },
+      async controlTransferIn() { return ok(); },
+      transferIn: () => new Promise((_, reject) => pending.push(reject)),
+      async clearHalt() {},
+      async releaseInterface() { this.configuration.interfaces[0].claimed = false; },
+      async close() { this.opened = false; },
+    };
+    navigator.usb.requestDevice = async () => usb;
+    window.__unplug = () => pending.splice(0).forEach((r) => r(new Error("The device was disconnected.")));
+  });
+  await page.click("#btnHackrf");
+  await waitText("statusText", /HackRF One/);
+  await page.evaluate(() => window.__unplug());
+  await waitText("statusText", /Desconectado/);
+  await waitText("errorText", /HackRF One desconectado/);
+  assert.equal(await page.locator("#btnDisconnect").isVisible(), false);
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
 });
