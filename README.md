@@ -74,6 +74,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 - **Watched channels:** up to 4 voice channels (NFM or AM) in the same band are received along with the tuned one. Each transmission is recorded and logged, and they can be heard at the same time.
 - **Event log:** aircraft, ACARS and APRS messages, sensors, stations, subtones, scanner hits, recordings and radio dropouts are kept in the browser (up to 50,000), with search, filters and CSV export.
 - **Automatic reconnection:** if the USB cable comes loose, reception resumes by itself when the radio is back, with the same tuning, rate and scanner. Antenna power comes back off.
+- **Stays awake:** while the radio is receiving and the page is visible, the computer does not go to sleep. It can be turned off in the Radio tab.
 - **Reception diagnostics:** the **PERDAS** indicator counts lost samples: blocks discarded by the computer, gaps in USB delivery, and overruns reported by the HackRF firmware (USB API 1.06 or later).
 - **Frequency correction:** adjust the crystal error in ppm, or measure it against a strong FM station. Each type of radio keeps its own value.
 
@@ -244,6 +245,7 @@ sdr-web/
 | [`js/recordings.js`](js/recordings.js) | Recordings list and space limit |
 | [`js/event-log.js`](js/event-log.js) | Searchable event log and CSV export |
 | [`js/channels.js`](js/channels.js) | Several channels received at the same time |
+| [`js/wake-lock.js`](js/wake-lock.js) | Keeps the computer awake while receiving |
 | [`js/reconnect.js`](js/reconnect.js) | Automatic radio reconnection |
 | [`js/recording-store.js`](js/recording-store.js) | Recordings kept on disk by the browser (IndexedDB) |
 | [`js/sigmf.js`](js/sigmf.js), [`js/iq-recorder.js`](js/iq-recorder.js), [`js/replay.js`](js/replay.js) | Raw I/Q captures: file format, recording, and playback |

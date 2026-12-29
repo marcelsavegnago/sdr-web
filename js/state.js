@@ -16,6 +16,7 @@ export const state = {
   squelchAuto: true,
   agcMode: "medium",
   stereo: true,
+  keepAwake: true, // no sleeping while a radio is received
   watch: [], // channels received along with the tuned one
   watchRecord: true,
   noiseReduction: "off",

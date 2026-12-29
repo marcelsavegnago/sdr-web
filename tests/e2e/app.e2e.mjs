@@ -712,9 +712,19 @@ test("HackRF: losses are counted, and the ppm correction is applied and remember
     navigator.usb.requestDevice = async () => usb;
   });
   assert.equal(await page.locator("#ppmGroup").isVisible(), false);
+  await page.evaluate(() => {
+    window.__awake = 0;
+    navigator.wakeLock.request = async () => {
+      window.__awake++;
+      return Object.assign(new EventTarget(), { release: async () => window.__awake-- });
+    };
+  });
   await page.click("#btnHackrf");
   await waitText("statusText", /HackRF One/);
   await waitText("metricLoss", /^0$/);
+  assert.equal(await page.evaluate(() => window.__awake), 1);
+  await page.click("#keepAwakeToggle");
+  await page.waitForFunction(() => window.__awake === 0);
   await page.click("#rxDiagnostics summary");
   await waitText("rxDiagTable", /Estouros no HackRFnenhum/);
   await page.evaluate(() => (window.__overruns = 2));
