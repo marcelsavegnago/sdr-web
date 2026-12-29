@@ -388,6 +388,19 @@ export function generateAdsbIqBurst(frameBytes, { amp = 0.72, carrierOffsetRad =
 
 const FRAME_SAMPLES = 240; // preamble (16) + 112 bits
 
+const MAX_REPAIR_RANK = 16;
+const isExtendedSquitter = (byte) => byte >> 3 === 17 || byte >> 3 === 18;
+const icaoOf = (bytes) => (bytes[1] << 16) | (bytes[2] << 8) | bytes[3];
+const crcResidue = (bytes) => adsbCrc24(bytes, 11) ^ ((bytes[11] << 16) | (bytes[12] << 8) | bytes[13]);
+/** CRC residue left by one wrong bit -> index of that bit. */
+const SINGLE_BIT_ERRORS = new Map(
+  Array.from({ length: 112 }, (_, bit) => {
+    const bytes = new Uint8Array(14);
+    bytes[bit >> 3] = 0x80 >> (bit & 7);
+    return [crcResidue(bytes), bit];
+  }),
+);
+
 /**
  * Real pulses rarely line up with our samples: each half-microsecond pulse is shared between
  * sample n (1 - late) and the next one (late). Returns that share and the pulse height,
@@ -414,11 +427,13 @@ function findPreamble(mag, i, minHigh) {
 export class AdsbDecoder {
   constructor() {
     this._frameBytes = new Uint8Array(14);
+    this._margins = new Float32Array(112); // how clearly each bit was read
     this.reset();
   }
 
   reset() {
     this._tail = new Float32Array(0);
+    this._confirmed = new Set(); // ICAO addresses received without errors
     this.framesDecoded = 0;
   }
 
@@ -461,6 +476,23 @@ export class AdsbDecoder {
   }
 
   _decodeAt(mag, start, { height, late }, now) {
+    // Noise makes `late` look larger than it is on weak signals, where assuming that the
+    // sampling is aligned reads better. The CRC tells which of the two was right.
+    let repaired = null;
+    for (const spill of [late, 0]) {
+      if (!this._slice(mag, start, height, spill)) continue;
+      if (verifyAdsbCrc24(this._frameBytes)) {
+        const frame = parseAdsbFrame(this._frameBytes.slice(), now);
+        if (frame) this._confirmed.add(icaoOf(this._frameBytes));
+        return frame;
+      }
+      repaired ??= this._repairOneBit(height);
+    }
+    return repaired && parseAdsbFrame(repaired, now);
+  }
+
+  /** Reads the 112 bits into _frameBytes and _margins. False when it is not an ADS-B frame. */
+  _slice(mag, start, height, late) {
     const bytes = this._frameBytes;
     // Bit 1 is a pulse then silence, bit 0 the opposite. Expected samples, besides what is
     // left of the previous pulse: [1 - late, late] or [0, 1 - late]. Choose the closer one.
@@ -472,14 +504,33 @@ export class AdsbDecoder {
     for (let byteIdx = 0; byteIdx < 14; byteIdx++) {
       let value = 0;
       for (let bit = 0; bit < 8; bit++, n += 2) {
-        const one = w0 * (mag[n] - previous) + w1 * mag[n + 1] > middle;
+        const margin = w0 * (mag[n] - previous) + w1 * mag[n + 1] - middle;
+        const one = margin > 0;
         value = (value << 1) | (one ? 1 : 0);
         previous = one ? 0 : late * height;
+        this._margins[byteIdx * 8 + bit] = Math.abs(margin);
       }
       bytes[byteIdx] = value;
-      if (byteIdx === 0 && value >> 3 !== 17 && value >> 3 !== 18) return null;
+      if (byteIdx === 0 && !isExtendedSquitter(value)) return false;
     }
-    return verifyAdsbCrc24(bytes) ? parseAdsbFrame(bytes.slice(), now) : null;
+    return true;
+  }
+
+  /**
+   * Fixes a single wrong bit. To keep the CRC trustworthy, the bit must be among the least
+   * certain ones and the aircraft must already have sent a frame without errors.
+   */
+  _repairOneBit(height) {
+    const bit = SINGLE_BIT_ERRORS.get(crcResidue(this._frameBytes));
+    if (bit === undefined) return null;
+    const margin = this._margins[bit];
+    if (margin > height / 2) return null; // clearly received: the frame itself is wrong
+    let weaker = 0;
+    for (const other of this._margins) if (other < margin) weaker++;
+    if (weaker >= MAX_REPAIR_RANK) return null;
+    const bytes = this._frameBytes.slice();
+    bytes[bit >> 3] ^= 0x80 >> (bit & 7);
+    return isExtendedSquitter(bytes[0]) && this._confirmed.has(icaoOf(bytes)) ? bytes : null;
   }
 }
 
