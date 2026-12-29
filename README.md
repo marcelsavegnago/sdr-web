@@ -67,6 +67,9 @@ All screenshots below were captured from the running app in **Demo** mode, using
 - **Signal conditioning:** I/Q DC offset removal and continuous resampling to an exact **48,000 Hz**, plus fast, medium, slow, or disabled AGC and adjustable squelch.
 - **Metering and tuning:** S-meter (S1–S9+40 dB), SNR and clipping indicators, a digital VFO with clickable and scrollable digits, and direct frequency entry. Drag the filter edges or the squelch line directly on the spectrum.
 - **Audio recording:** manual or squelch-triggered 16-bit PCM WAV recording. Clips stay in memory until you delete them or close the page; past 200 MB, the oldest automatic clips are removed.
+- **Raw I/Q recording and playback:** save everything the radio receives as a [SigMF](https://sigmf.org) capture (up to 1 GB) and play it back later as if it were a radio. Captures from other programs also open (`ci8`, `cu8`, `ci16_le`, and `cf32_le`).
+- **Reception diagnostics:** the **PERDAS** indicator counts lost samples: blocks discarded by the computer, gaps in USB delivery, and overruns reported by the HackRF firmware (USB API 1.06 or later).
+- **Frequency correction:** adjust the crystal error in ppm, or measure it against a strong FM station. Each type of radio keeps its own value.
 
 ### Memories and smart scanner
 
@@ -229,6 +232,9 @@ sdr-web/
 | [`js/radar-ref.js`](js/radar-ref.js) | Radar reference position |
 | [`js/settings.js`](js/settings.js) | Settings and last channel, stored in the browser |
 | [`js/recordings.js`](js/recordings.js) | Session recordings and memory limit |
+| [`js/sigmf.js`](js/sigmf.js), [`js/iq-recorder.js`](js/iq-recorder.js), [`js/replay.js`](js/replay.js) | Raw I/Q captures: file format, recording, and playback |
+| [`js/diagnostics.js`](js/diagnostics.js) | Lost-sample accounting |
+| [`js/ppm.js`](js/ppm.js) | Frequency correction and its measurement |
 | [`js/ism433.js`](js/ism433.js) | Nexus/Rubicson and Prologue weather sensor decoder |
 | [`js/ctcss.js`](js/ctcss.js) | CTCSS and DCS sub-audible signaling detector |
 | [`js/sstv.js`](js/sstv.js) | SSTV decoder and simulated image generator |
@@ -251,6 +257,8 @@ Run the automated tests with Node.js (no dependency installation needed):
 ```bash
 node --test tests/*.test.mjs
 ```
+
+To test the decoders against real signals, add captures to [`tests/captures/`](tests/captures/README.md).
 
 These tests cover DSP and demodulation, the receive-only drivers, memories, the scanner, WAV recording, and all of the decoders. The browser tests run the interface in Demo mode and need Playwright:
 

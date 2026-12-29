@@ -207,6 +207,10 @@ export function createScannerPanel({
     btnScanToggle.disabled = true;
     try {
       hideError();
+      if (state.deviceType === "replay") {
+        showError("O scanner precisa de um rádio: uma captura I/Q tem frequência fixa.");
+        return;
+      }
       let range = null;
       if (scanner.config.mode === "range") {
         range = validateScanRange(scanStartMhz.value, scanEndMhz.value, scanStepSelect.value);

@@ -67,6 +67,9 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 - **Condicionamento de sinal:** remoção de DC no IQ e resampling contínuo para exatamente **48.000 Hz**, além de AGC rápido, médio, lento ou desligado e squelch ajustável.
 - **Medidores e sintonia:** S-meter (S1–S9+40 dB), indicadores de SNR e de saturação, VFO digital com dígitos clicáveis e ajustáveis pela rolagem, e entrada direta de frequência. Arraste as bordas do filtro ou a linha de squelch diretamente no espectro.
 - **Gravação de áudio:** gravação WAV PCM de 16 bits, manual ou acionada pelo squelch. As gravações ficam na memória até você excluí-las ou fechar a página; acima de 200 MB, as automáticas mais antigas são removidas.
+- **Gravação e reprodução de I/Q:** salve tudo o que o rádio recebe em uma captura [SigMF](https://sigmf.org) (até 1 GB) e reproduza depois como se fosse um rádio. Capturas de outros programas também abrem (`ci8`, `cu8`, `ci16_le` e `cf32_le`).
+- **Diagnóstico da recepção:** o indicador **PERDAS** conta as falhas com perda de amostras: blocos descartados pelo computador, lacunas na entrega USB e estouros informados pelo firmware do HackRF (API USB 1.06 ou mais nova).
+- **Correção de frequência:** ajuste o erro do cristal em ppm ou meça-o com uma emissora FM forte. Cada tipo de rádio guarda o próprio valor.
 
 ### Memórias e Scanner inteligente
 
@@ -229,6 +232,9 @@ sdr-web/
 | [`js/radar-ref.js`](js/radar-ref.js) | Posição de referência do radar |
 | [`js/settings.js`](js/settings.js) | Ajustes e último canal, guardados no navegador |
 | [`js/recordings.js`](js/recordings.js) | Gravações da sessão e limite de memória |
+| [`js/sigmf.js`](js/sigmf.js), [`js/iq-recorder.js`](js/iq-recorder.js), [`js/replay.js`](js/replay.js) | Capturas I/Q: formato do arquivo, gravação e reprodução |
+| [`js/diagnostics.js`](js/diagnostics.js) | Contagem de amostras perdidas |
+| [`js/ppm.js`](js/ppm.js) | Correção de frequência e sua medição |
 | [`js/ism433.js`](js/ism433.js) | Decodificador de sensores meteorológicos Nexus/Rubicson e Prologue |
 | [`js/ctcss.js`](js/ctcss.js) | Detector de sinalização subaudível CTCSS e DCS |
 | [`js/sstv.js`](js/sstv.js) | Decodificador SSTV e gerador de imagem simulada |
@@ -251,6 +257,8 @@ Execute os testes automatizados com Node.js (sem instalar dependências):
 ```bash
 node --test tests/*.test.mjs
 ```
+
+Para testar os decodificadores com sinais reais, coloque capturas em [`tests/captures/`](tests/captures/README.md).
 
 Esses testes cobrem DSP e demodulação, os drivers somente recepção, memórias, Scanner, gravação WAV e todos os decodificadores. Os testes de navegador exercitam a interface no Modo Demo e precisam do Playwright:
 
