@@ -13,6 +13,7 @@ import { loadSettings, saveSettings } from "./settings.js";
 import { $, formatBw } from "./dom.js";
 import { state } from "./state.js";
 import { ADSB_FREQ_HZ, isAdsbFrequency, planTuning } from "./tuning.js";
+import { Reconnector } from "./reconnect.js";
 import { createDecodersPanel } from "./ui-decoders.js";
 import { createDiagnosticsPanel } from "./ui-diagnostics.js";
 import { createImagesPanel } from "./ui-images.js";
@@ -465,6 +466,11 @@ function getTunedFreqHz() {
 }
 
 function updateStatusPill() {
+  if (!state.device && reconnector.lost) {
+    statusPill.dataset.state = "waiting";
+    statusText.textContent = "Aguardando o rádio voltar…";
+    return;
+  }
   if (!state.device) {
     statusPill.dataset.state = "idle";
     statusText.textContent = "Desconectado";
@@ -683,9 +689,39 @@ function hideError() {
 async function handleDeviceLost(dev, detail) {
   if (state.device !== dev) return;
   const name = recordingSource();
+  const lost = { type: state.deviceType, device: dev.device, name, scanning: scanner.running, antennaPower: dev.antennaPower };
   await disconnectCurrent();
-  showError(`${name} desconectado: a comunicação USB foi perdida. Verifique o cabo e conecte novamente.${detail ? ` (${detail})` : ""}`);
+  if (state.device || isConnecting) return; // the user already connected something else
+  const waiting = reconnector.start(lost);
+  const time = new Date().toLocaleTimeString("pt-BR");
+  showError(
+    `${name} desconectado às ${time}: a comunicação USB foi perdida. Verifique o cabo` +
+      (waiting ? ": a recepção volta sozinha. Se não voltar, conecte o rádio novamente." : " e conecte novamente.") +
+      (detail ? ` (${detail})` : "")
+  );
 }
+
+const reconnector = new Reconnector({
+  usb: navigator.usb,
+  onChange: () => {
+    if (!state.device) btnDisconnect.classList.toggle("hidden", !reconnector.lost);
+    updateStatusPill();
+  },
+  connect: async (usbDevice, lost) => {
+    if (isConnecting || state.device) return false;
+    const sampleRate = state.sampleRate;
+    await connectDevice(lost.type, { usbDevice, sampleRate });
+    if (!state.device) {
+      state.sampleRate = sampleRate; // the next attempt still wants the user's rate
+      return false;
+    }
+    if (lost.scanning) scanner.start(memoryStore.getAll());
+    if (lost.antennaPower) {
+      showError(`${lost.name} reconectado. A alimentação de antena voltou desligada: ligue de novo se precisar.`);
+    }
+    return true;
+  },
+});
 
 async function disconnectCurrent() {
   if (scanner.running) scanner.stop();
@@ -791,17 +827,19 @@ async function activateAdsbRadar() {
   updateStatusPill();
 }
 
-async function connectDevice(type, replay = null) {
+/** options: { replay } for a capture, { usbDevice, sampleRate } to resume a lost radio. */
+async function connectDevice(type, options = {}) {
   if (isConnecting) return false;
   isConnecting = true;
+  if (!options.usbDevice) reconnector.reset();
   try {
-    return await connectDeviceInner(type, replay);
+    return await connectDeviceInner(type, options);
   } finally {
     isConnecting = false;
   }
 }
 
-async function connectDeviceInner(type, replay) {
+async function connectDeviceInner(type, { replay, usbDevice, sampleRate }) {
   hideError();
   await disconnectCurrent();
 
@@ -809,8 +847,9 @@ async function connectDeviceInner(type, replay) {
   try {
     await audioPlayer.start();
     if (type === "hackrf") {
-      dev = await HackRFDevice.requestDevice();
+      dev = usbDevice ? new HackRFDevice(usbDevice) : await HackRFDevice.requestDevice();
       await dev.open();
+      if (sampleRate) await dev.setSampleRate(sampleRate);
       state.sampleRate = dev.sampleRate;
       dev.ppm = ppm.get(type);
       const plan = planTuning({
@@ -827,9 +866,10 @@ async function connectDeviceInner(type, replay) {
       await dev.setAmpEnable(state.amp);
       gainHackrf.classList.remove("hidden");
     } else if (type === "rtlsdr") {
-      dev = await RTLSDRDevice.requestDevice();
+      dev = usbDevice ? new RTLSDRDevice(usbDevice) : await RTLSDRDevice.requestDevice();
       await dev.open();
-      state.sampleRate = dev.sampleRate;
+      if (sampleRate) await dev.setSampleRate(sampleRate);
+      state.sampleRate = sampleRate || dev.sampleRate;
       dev.ppm = ppm.get(type);
       await dev.setFrequency(state.centerFreqHz);
       await dev.setGainMode(!rtlAgcToggle.checked);
@@ -965,7 +1005,11 @@ function toggleSidebar(forceOpen = null) {
 btnHackrf.addEventListener("click", () => connectDevice("hackrf"));
 btnRtlsdr.addEventListener("click", () => connectDevice("rtlsdr"));
 btnDemo.addEventListener("click", () => connectDevice("demo"));
-btnDisconnect.addEventListener("click", () => disconnectCurrent());
+btnDisconnect.addEventListener("click", () => {
+  reconnector.cancel();
+  hideError();
+  return disconnectCurrent();
+});
 btnCloseError.addEventListener("click", hideError);
 
 btnMute.addEventListener("click", () => {
@@ -1304,12 +1348,12 @@ const iq = createIqPanel({
           gains:
             state.deviceType === "hackrf" ? { lna: state.lnaGain, vga: state.vgaGain, amp: state.amp } : undefined,
         },
-  connectReplay: (dev) => connectDevice("replay", dev),
+  connectReplay: (dev) => connectDevice("replay", { replay: dev }),
   disconnect: disconnectCurrent,
   showError,
   hideError,
 });
-const monitorPanel = createDiagnosticsPanel({ monitor, onTick: iq.tick });
+const monitorPanel = createDiagnosticsPanel({ monitor, reconnector, onTick: iq.tick });
 const memories = createMemoriesPanel({ memoryStore, spectrumView, tuneToMemory, getTunedFreqHz });
 const { scanner, renderScannerUi, releaseRecording } = createScannerPanel({
   memoryStore,

@@ -40,11 +40,16 @@ export function reportRows(s, info) {
       ]);
     }
   }
+  if (info.reconnections) {
+    const { count: times, last } = info.reconnections;
+    const at = new Date(last.at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "medium" });
+    rows.push(["Reconexões", `${times} (última em ${at}, após ${duration(last.downMs / 1000)} sem sinal)`]);
+  }
   rows.push(["Processamento", info.dspMs ? `${decimal(info.dspMs, 1)} ms por bloco` : "—"]);
   return rows;
 }
 
-export function createDiagnosticsPanel({ monitor, onTick }) {
+export function createDiagnosticsPanel({ monitor, reconnector, onTick }) {
   const badge = $("metricLoss");
   const details = $("rxDiagnostics");
   const table = $("rxDiagTable");
@@ -93,6 +98,7 @@ export function createDiagnosticsPanel({ monitor, onTick }) {
     if (state.device && info) {
       info.dspMs = state.dspMs;
       info.ppm = state.device.ppm;
+      info.reconnections = reconnector.last && { count: reconnector.count, last: reconnector.last };
       monitor.tick();
       await pollFirmware();
     }
