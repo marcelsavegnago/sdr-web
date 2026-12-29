@@ -19,7 +19,7 @@ import {
   int8ToFloat32IQ,
 } from "../js/hackrf.js";
 import { RTLSDRDevice, uint8ToFloat32IQ } from "../js/rtlsdr.js";
-import { encodeWavPcm16Mono } from "../js/wav.js";
+import { encodeWavPcm16 } from "../js/wav.js";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const rootDir = path.resolve(__dirname, "..");
@@ -233,7 +233,7 @@ test("HackRF driver is strictly RX-only (static + runtime checks)", async () => 
 
 test("WAV encoder produces valid 44-byte RIFF/WAVE PCM 16-bit mono header", () => {
   const samples = new Float32Array([0, 0.5, -0.5, 1.0, -1.0]);
-  const wav = encodeWavPcm16Mono(samples, 48_000);
+  const wav = encodeWavPcm16(samples, 48_000);
   assert.equal(wav.byteLength, 44 + samples.length * 2);
 
   const ascii = (start, len) => String.fromCharCode(...wav.subarray(start, start + len));

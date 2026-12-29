@@ -65,6 +65,7 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 - **Espectro y cascada:** renderizado HiDPI, FFT seleccionable de **1024 / 2048 / 4096** puntos, retención de picos (Peak Hold), suavizado, zoom de **1×–16×** con desplazamiento y cuatro paletas (Classic, Viridis, Turbo, Magma).
 - **Seis demoduladores:** `WFM`, `NFM`, `AM`, `USB`, `LSB` y `CW`, con ancho de banda ajustable, filtro de canal **Butterworth de 4.º orden** en los modos estrechos y un filtro FIR que rechaza las emisoras vecinas.
 - **Acondicionamiento de señal:** eliminación de la componente DC en I/Q y remuestreo continuo a exactamente **48.000 Hz**, además de AGC rápido, medio, lento o desactivado y silenciador (squelch) ajustable.
+- **FM estéreo:** separa los canales izquierdo y derecho de las emisoras y pasa gradualmente a mono cuando la señal se debilita. Las grabaciones se guardan en estéreo.
 - **Tratamiento del ruido:** reducción de ruido en tres niveles, filtro de silbidos (automático o manual) y filtro de chasquidos. Solo afectan al audio que se oye y se graba, salvo el filtro de chasquidos, que actúa antes de la demodulación. ADS-B y 433 MHz reciben siempre la señal original.
 - **Indicadores y sintonía:** medidor S (S1–S9+40 dB), indicadores de SNR y de saturación, VFO digital con dígitos que se ajustan con clic o con la rueda del ratón, y entrada directa de frecuencia. Arrastra los bordes del filtro o la línea del silenciador directamente sobre el espectro.
 - **Grabación de audio:** grabación WAV PCM de 16 bits, manual o activada por el silenciador. Las grabaciones permanecen en memoria hasta que las borres o cierres la página; al superar 200 MB, se eliminan las automáticas más antiguas.
@@ -222,6 +223,8 @@ sdr-web/
 | [`js/dsp.js`](js/dsp.js) | FFT, filtrado, eliminación de DC, demodulación, remuestreo y envío a los decodificadores |
 | [`js/spectrum.js`](js/spectrum.js) | Renderizador HiDPI del espectro y la cascada, zoom, desplazamiento y paletas |
 | [`js/audio.js`](js/audio.js) | Reproducción mediante Web Audio con búfer circular (AudioWorklet, con ScriptProcessor como alternativa) |
+| [`js/noise.js`](js/noise.js) | Filtros de ruido para la escucha: reducción, silbidos y chasquidos |
+| [`js/stereo.js`](js/stereo.js) | Decodificación de FM estéreo |
 | [`js/wav.js`](js/wav.js) | Codificación y grabación WAV PCM de 16 bits con metadatos `LIST/INFO` |
 | [`js/memories.js`](js/memories.js) | Banco de memorias persistente, frecuencias predefinidas e importación y exportación JSON/CSV |
 | [`js/scanner.js`](js/scanner.js) | Escáner de memorias y de rangos, confirmación por SNR, pausas temporales e historial de señales |

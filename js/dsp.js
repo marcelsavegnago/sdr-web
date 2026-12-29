@@ -1,4 +1,5 @@
 import { ImpulseBlanker, ListeningFilter } from "./noise.js";
+import { StereoDecoder } from "./stereo.js";
 import { CwDecoder, AprsDecoder, RdsDecoder } from "./decoders.js";
 import { AdsbDecoder } from "./adsb.js";
 import { AcarsDecoder } from "./acars.js";
@@ -435,6 +436,8 @@ export class SdrDemodulator {
     this._agc = new Agc();
     this._listenAgc = new Agc();
     this.listening = new ListeningFilter();
+    this.listeningRight = new ListeningFilter(); // right channel of FM stereo
+    this.stereo = new StereoDecoder(new FirDecimator());
 
     // Squelch hysteresis & hold state
     this._squelchOpen = false;
@@ -486,7 +489,7 @@ export class SdrDemodulator {
     this._dcPrevOut = 0;
     this._agc.reset();
     this._listenAgc.reset();
-    this.listening.reset();
+    this.resetListening();
     this._bfoPhase = 0;
   }
 
@@ -505,13 +508,34 @@ export class SdrDemodulator {
     if (!this.listening.active) return null;
     // Nothing is heard, and in FM the noise without a carrier says nothing about the next signal.
     if (!this._squelchOpen) return new Float32Array(samples.length);
-    // A steady tone is the signal itself in CW, and part of the music in broadcast FM
-    const autoNotch = this.mode !== "CW" && this.mode !== "WFM";
+    const autoNotch = this.mode !== "CW"; // there a steady tone is the signal itself
     const { clean, reference } = this.listening.process(samples, rate, autoNotch);
     for (let i = 0; i < clean.length; i++) {
       clean[i] = useAgc ? this._listenAgc.apply(reference[i], this.agcMode, clean[i]) : clip(clean[i]);
     }
     return clean;
+  }
+
+  /** Another channel has other noise, whistles and pilot. */
+  resetListening() {
+    this.listening.reset();
+    this.listeningRight.reset();
+    this.stereo.reset();
+  }
+
+  /** Broadcast FM audio, filtered at 15 kHz. right is null when both channels are the same. */
+  _broadcastAudio(mpx, ifRate, factor) {
+    const { left, right } = this.stereo.process(mpx, ifRate, factor);
+    const channel = (samples, filter) => {
+      if (!this._squelchOpen) return samples.fill(0);
+      // No automatic notch: a steady tone may be part of the music
+      const { clean } = filter.active ? filter.process(samples, ifRate / factor, false) : { clean: samples };
+      return clean.map((v) => clip(v * 0.75));
+    };
+    return {
+      listenAudio: channel(left, this.listening),
+      listenRight: right === left ? null : channel(right, this.listeningRight),
+    };
   }
 
   _updateSquelch(powerSum, powerCount, numOutSamples) {
@@ -599,9 +623,7 @@ export class SdrDemodulator {
       const maxOut = Math.ceil(numPairs / (dec1 * dec2)) + 4;
       const out = new Float32Array(maxOut);
       let outIdx = 0;
-      const maxMpx = this.captureMpx ? Math.ceil(numPairs / dec1) + 4 : 0;
-      const mpxOut = maxMpx ? new Float32Array(maxMpx) : null;
-      let mpxIdx = 0;
+      const mpxOut = new Float32Array(count);
 
       let prevI = this._prevI;
       let prevQ = this._prevQ;
@@ -629,7 +651,7 @@ export class SdrDemodulator {
         // Scale FM deviation (~75 kHz full scale)
         const fmNorm = (dPhase * ifRate) / (twoPi * 75_000);
         fmSum += fmNorm;
-        if (mpxOut && mpxIdx < maxMpx) mpxOut[mpxIdx++] = fmNorm;
+        mpxOut[i] = fmNorm;
         if (this._subBuf && this._subIdx < this._subBuf.length) this._subBuf[this._subIdx++] = fmNorm;
         acc2 += fmNorm;
         c2++;
@@ -654,14 +676,15 @@ export class SdrDemodulator {
 
       const audio = out.subarray(0, outIdx);
       this._updateSquelch(powerSum, powerCount, outIdx);
-      const listenAudio = this._listeningAudio(audio, ifRate / dec2, false);
+      const { listenAudio, listenRight } = this._broadcastAudio(mpxOut, ifRate, dec2);
       if (!this._squelchOpen) audio.fill(0);
       return {
         audio: Float32Array.from(audio),
         listenAudio,
+        listenRight,
         signalDb: this._signalDb,
         squelchOpen: this._squelchOpen,
-        mpx: mpxOut ? mpxOut.subarray(0, mpxIdx) : null,
+        mpx: this.captureMpx ? mpxOut : null,
         mpxRate: ifRate,
         // Mean deviation of the block: how far the carrier is from the tuned frequency
         carrierOffsetHz: count > 0 ? (fmSum / count) * 75_000 : 0,
@@ -849,6 +872,7 @@ export class DspEngine {
     this._dcBuffer = null;
     this.audioResampler = new LinearResampler();
     this.listenResampler = new LinearResampler();
+    this.rightResampler = new LinearResampler();
     this.blanker = new ImpulseBlanker();
     this.subtoneResampler = new LinearResampler();
     this._subtoneMode = null;
@@ -939,6 +963,7 @@ export class DspEngine {
       this.resetDc();
       this.audioResampler.reset();
       this.listenResampler.reset();
+      this.rightResampler.reset();
       this.subtoneResampler.reset();
     }
     if (Number.isFinite(cfg.tuneSeq)) {
@@ -946,7 +971,7 @@ export class DspEngine {
         this.tuneSeq = cfg.tuneSeq;
         this.resetSquelch();
         this.resetDc();
-        this.demod.listening.reset(); // another channel has other noise and whistles
+        this.demod.resetListening();
       }
     }
     if (cfg.resetSquelch === true) {
@@ -988,6 +1013,8 @@ export class DspEngine {
     }
     this.blanker.setLevel(cfg.blanker);
     this.demod.listening.configure(cfg);
+    this.demod.listeningRight.configure(cfg);
+    if (typeof cfg.stereo === "boolean") this.demod.stereo.enabled = cfg.stereo;
     if (typeof cfg.decoderMode === "string") {
       this.decoderMode = cfg.decoderMode;
     }
@@ -1089,6 +1116,7 @@ export class DspEngine {
     this.resetDc();
     this.audioResampler.reset();
     this.listenResampler.reset();
+    this.rightResampler.reset();
     this.blanker.reset();
     this.subtoneResampler.reset();
     this.resetSquelch();
@@ -1136,9 +1164,16 @@ export class DspEngine {
       ? this.audioResampler.process(demodulated.audio, actualAudioRate, targetAudioRate)
       : demodulated.audio;
     const effAudioRate = targetAudioRate;
-    const { listenAudio } = demodulated;
-    const heard =
-      listenAudio && audioRate ? this.listenResampler.process(listenAudio, actualAudioRate, targetAudioRate) : audio;
+    // The filtered audio goes to the speaker and the recorder; the decoders keep the original.
+    const { listenAudio, listenRight } = demodulated;
+    let heard = audio;
+    let heardRight = null;
+    if (listenAudio && audioRate) {
+      // Both channels always go through, so they stay aligned when the stereo comes and goes
+      const right = this.rightResampler.process(listenRight || listenAudio, actualAudioRate, targetAudioRate);
+      heard = this.listenResampler.process(listenAudio, actualAudioRate, targetAudioRate);
+      if (listenRight) heardRight = right;
+    }
     if (runSubtone && this.demod.mode !== this._subtoneMode) {
       this.subtoneResampler.reset();
       this._subtoneMode = this.demod.mode;
@@ -1233,6 +1268,7 @@ export class DspEngine {
       spectrumDb: spec.binsDb,
       peakDb: spec.peakBinsDb,
       audio: heard,
+      audioRight: heardRight, // null: mono
       decoded: {
         cwAppended,
         cwWpm,
@@ -1259,6 +1295,7 @@ export class DspEngine {
         clipPct: clipRatio * 100,
         carrierOffsetHz: demodulated.carrierOffsetHz ?? null, // WFM only
         audioRate: effAudioRate,
+        stereo: heardRight !== null && squelchOpen,
         notchesHz: this.demod.listening.notch.frequencies,
         dspMs: t1 - t0,
         subtone,
