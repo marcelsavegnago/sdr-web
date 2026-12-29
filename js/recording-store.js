@@ -39,7 +39,9 @@ export class RecordingStore {
       tx.onabort = tx.onerror = () => reject(tx.error); // disk full, for example
     });
     finished.catch(() => {}); // the request below may report the same failure first
-    const result = await done(action(tx.objectStore(this.kind)));
+    const request = action(tx.objectStore(this.kind));
+    tx.commit?.(); // do not wait for this page: it may be closing
+    const result = await done(request);
     await finished;
     return result;
   }

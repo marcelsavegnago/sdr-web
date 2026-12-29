@@ -169,6 +169,12 @@ test("Recordings and I/Q captures survive a reload until they are deleted", asyn
   page.once("dialog", (d) => d.accept());
   await page.click("#btnClearRecordings");
   await waitText("recCount", /^0$/);
+  // The list empties at once; the disk follows a moment later
+  await page.evaluate(async () => {
+    const { RecordingStore, RECORDING_KINDS } = await import("./js/recording-store.js");
+    const left = async () => (await Promise.all(RECORDING_KINDS.map((k) => new RecordingStore(k).all()))).flat().length;
+    while (await left()) await new Promise((r) => setTimeout(r, 50));
+  });
   await page.reload();
   await page.waitForTimeout(300);
   assert.equal(await page.locator(".rec-item").count(), 0);
