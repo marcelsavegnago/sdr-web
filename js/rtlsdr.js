@@ -368,11 +368,22 @@ export class RTLSDRDevice {
   }
 
   async open() {
-    await this.device.open();
+    if (this._closePromise) {
+      await this._closePromise;
+    }
+    if (!this.device.opened) {
+      await this.device.open();
+    }
     if (!this.device.configuration) {
       await this.device.selectConfiguration(1);
     }
-    await this.device.claimInterface(0);
+    if (!this.device.configuration?.interfaces?.[0]?.claimed) {
+      try {
+        await this.device.claimInterface(0);
+      } catch (cause) {
+        throw new Error("Não foi possível assumir a interface USB do RTL-SDR. Feche/pare outros programas usando o rádio ou reconecte o cabo USB e tente novamente.", { cause });
+      }
+    }
     this._opened = true;
 
     await this._initBaseband();
@@ -471,32 +482,57 @@ export class RTLSDRDevice {
   async stopRx() {
     this._running = false;
     if (this._loopPromise) {
+      let timer;
       try {
         await Promise.race([
           this._loopPromise,
-          new Promise((r) => setTimeout(r, 400)),
+          new Promise((r) => { timer = setTimeout(r, 400); }),
         ]);
       } catch {
         // ignore
+      } finally {
+        clearTimeout(timer);
       }
       this._loopPromise = null;
     }
   }
 
-  async close() {
-    await this.stopRx();
-    if (this.device && this.device.opened) {
-      try {
-        await this.device.releaseInterface(0);
-      } catch {
-        // ignore
-      }
-      try {
-        await this.device.close();
-      } catch {
-        // ignore
-      }
+  close() {
+    if (!this._closePromise) {
+      const closing = this._close().finally(() => {
+        if (this._closePromise === closing) this._closePromise = null;
+      });
+      this._closePromise = closing;
     }
-    this._opened = false;
+    return this._closePromise;
+  }
+
+  async _close() {
+    try {
+      await this.stopRx();
+    } catch {
+      // continue releasing the device
+    }
+    try {
+      if (this.device && this.device.opened) {
+        if (this._opened) {
+          try { await this.device.clearHalt("in", 1); } catch {}
+        }
+        try {
+          await this.device.releaseInterface(0);
+        } catch {
+          if (this._opened) {
+            try { await this.device.reset(); } catch {}
+          }
+        }
+        try {
+          await this.device.close();
+        } catch {
+          // ignore
+        }
+      }
+    } finally {
+      this._opened = false;
+    }
   }
 }

@@ -152,11 +152,22 @@ export class HackRFDevice {
   }
 
   async open() {
-    await this.device.open();
+    if (this._closePromise) {
+      await this._closePromise;
+    }
+    if (!this.device.opened) {
+      await this.device.open();
+    }
     if (!this.device.configuration) {
       await this.device.selectConfiguration(1);
     }
-    await this.device.claimInterface(0);
+    if (!this.device.configuration?.interfaces?.[0]?.claimed) {
+      try {
+        await this.device.claimInterface(0);
+      } catch (cause) {
+        throw new Error("Não foi possível assumir a interface USB do HackRF. Feche/pare outros programas usando o rádio (ex.: vigia-hackrf) ou reconecte o cabo USB e tente novamente.", { cause });
+      }
+    }
     this._opened = true;
 
     try {
@@ -226,7 +237,15 @@ export class HackRFDevice {
 
   async startRx(onSamples, onError) {
     if (this._running) return;
+    const stopCount = this._stopCount || 0;
     await this.setTransceiverMode(HACKRF_TRANSCEIVER_MODE.RECEIVE);
+    if ((this._stopCount || 0) !== stopCount) {
+      // A stop was requested while the RECEIVE command was in flight.
+      if (this.device?.opened) {
+        try { await this.setTransceiverMode(HACKRF_TRANSCEIVER_MODE.OFF); } catch {}
+      }
+      return;
+    }
     this._running = true;
 
     const transferBytes = 65536; // 32768 I/Q pairs (~16.4 ms @ 2 MSPS)
@@ -253,40 +272,72 @@ export class HackRFDevice {
 
   async stopRx() {
     this._running = false;
-    if (this._loopPromise) {
-      try {
-        await Promise.race([
-          this._loopPromise,
-          new Promise((r) => setTimeout(r, 400)),
-        ]);
-      } catch {
-        // ignore
-      }
-      this._loopPromise = null;
-    }
-    if (this._opened && this.device.opened) {
+    this._stopCount = (this._stopCount || 0) + 1;
+
+    // Stop the radio first so pending bulk IN transfers can finish.
+    if (this._opened && this.device?.opened) {
       try {
         await this.setTransceiverMode(HACKRF_TRANSCEIVER_MODE.OFF);
       } catch {
         // ignore during disconnect
       }
     }
+
+    if (this._loopPromise) {
+      let timer;
+      try {
+        await Promise.race([
+          this._loopPromise,
+          new Promise((r) => { timer = setTimeout(r, 500); }),
+        ]);
+      } catch {
+        // ignore
+      } finally {
+        clearTimeout(timer);
+      }
+      this._loopPromise = null;
+    }
+
+    if (this._opened && this.device?.opened) {
+      try { await this.device.clearHalt("in", 1); } catch {}
+    }
   }
 
-  async close() {
-    await this.stopRx();
-    if (this.device && this.device.opened) {
-      try {
-        await this.device.releaseInterface(0);
-      } catch {
-        // ignore
-      }
-      try {
-        await this.device.close();
-      } catch {
-        // ignore
-      }
+  close() {
+    if (!this._closePromise) {
+      const closing = this._close().finally(() => {
+        if (this._closePromise === closing) this._closePromise = null;
+      });
+      this._closePromise = closing;
     }
-    this._opened = false;
+    return this._closePromise;
+  }
+
+  async _close() {
+    try {
+      await this.stopRx();
+    } catch {
+      // continue releasing the device
+    }
+    try {
+      if (this.device && this.device.opened) {
+        try {
+          await this.device.releaseInterface(0);
+        } catch {
+          // Reset only if this receiver claimed the interface; never reset a
+          // radio held by another program after a failed claim.
+          if (this._opened) {
+            try { await this.device.reset(); } catch {}
+          }
+        }
+        try {
+          await this.device.close();
+        } catch {
+          // ignore
+        }
+      }
+    } finally {
+      this._opened = false;
+    }
   }
 }

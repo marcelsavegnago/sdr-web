@@ -502,18 +502,35 @@ function renderRecordings() {
 }
 
 // Connection lifecycle
-async function disconnectDevice() {
+let pendingDevice = null;
+let connectionBusy = false;
+let disconnectQueue = Promise.resolve();
+let pageExited = false;
+
+async function closeQuietly(dev) {
+  if (!dev) return;
+  try {
+    await dev.close();
+  } catch {
+    // ignore
+  }
+}
+
+function disconnectDevice() {
+  // Serialize disconnects so reconnecting always waits for USB cleanup.
+  const run = disconnectQueue.then(performDisconnect);
+  disconnectQueue = run.catch(() => {});
+  return run;
+}
+
+async function performDisconnect() {
   if (recorder.recording) {
     recorder.stop();
   }
   if (state.device) {
     const dev = state.device;
     state.device = null;
-    try {
-      await dev.close();
-    } catch {
-      // ignore
-    }
+    await closeQuietly(dev);
   }
   await audioPlayer.stop();
 
@@ -529,11 +546,13 @@ async function disconnectDevice() {
 }
 
 async function connectDevice(kind) {
-  clearError();
-  await disconnectDevice();
-
+  if (connectionBusy) return;
+  connectionBusy = true;
+  let dev = null;
   try {
-    let dev;
+    clearError();
+    await disconnectDevice();
+
     if (kind === "hackrf") {
       dev = await HackRFDevice.requestDevice();
       dev.lnaGain = Number(lnaSlider.value);
@@ -548,11 +567,29 @@ async function connectDevice(kind) {
       dev.gainDb = Number(demoGainSlider.value);
     }
 
+    pendingDevice = dev;
     dev.frequency = state.centerFreqHz;
     await audioPlayer.start();
-    await dev.open();
+
+    // Ensure any disconnect already in progress has finished before opening.
+    await disconnectQueue;
+    if (state.device) {
+      await disconnectDevice();
+      await audioPlayer.start();
+    }
+    try {
+      await dev.open();
+    } catch (err) {
+      await closeQuietly(dev);
+      throw err;
+    }
+    if (pageExited) {
+      await closeQuietly(dev);
+      return;
+    }
 
     state.device = dev;
+    pendingDevice = null;
     state.sampleRate = dev.sampleRate;
     fft.resetSmoothing();
     demod.reset();
@@ -562,9 +599,12 @@ async function connectDevice(kind) {
     updateGainPanelVisibility();
 
     await dev.startRx(onSamples, (err) => {
+      if (state.device !== dev) return;
       showError(`Erro na leitura USB: ${err.message}`);
       disconnectDevice();
     });
+
+    if (state.device !== dev) return;
 
     btnDisconnect.disabled = false;
     btnRecord.disabled = false;
@@ -578,13 +618,21 @@ async function connectDevice(kind) {
     }
     updateFreqUI();
   } catch (err) {
-    if (err && err.name === "NotFoundError") {
+    if (dev) {
+      await closeQuietly(dev);
+      if (state.device === dev) state.device = null;
+    }
+    pendingDevice = null;
+    await disconnectDevice();
+    if (!dev && err && err.name === "NotFoundError") {
       // User cancelled WebUSB device chooser
       return;
     }
     setStatus("error", "Erro de conexão");
     showError(err?.message || String(err));
-    await disconnectDevice();
+  } finally {
+    pendingDevice = null;
+    connectionBusy = false;
   }
 }
 
@@ -735,3 +783,23 @@ resizeCanvases();
 updateFreqUI();
 updateGainPanelVisibility();
 drawSpectrum(null);
+
+// Release USB when the page is closed or reloaded (best effort).
+function closeDevicesOnExit() {
+  const devices = new Set([state.device, pendingDevice].filter(Boolean));
+  for (const dev of devices) {
+    void closeQuietly(dev);
+  }
+}
+window.addEventListener("beforeunload", closeDevicesOnExit);
+window.addEventListener("pagehide", () => {
+  pageExited = true;
+  closeDevicesOnExit();
+});
+window.addEventListener("pageshow", (ev) => {
+  const restored = pageExited;
+  pageExited = false;
+  if (ev.persisted && restored) {
+    disconnectDevice();
+  }
+});
