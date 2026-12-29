@@ -25,6 +25,28 @@ export const DEFAULT_MEMORIES = Object.freeze([
     notes: "Aproximação Ribeirão Preto (SBRP)",
   },
   {
+    id: "mem-adsb-1090",
+    name: "ADS-B 1090 MHz",
+    freqHz: 1_090_000_000,
+    mode: "AM",
+    bandwidthHz: 8_000,
+    group: "Aviação",
+    scan: false,
+    sampleRate: 2_000_000,
+    adsb: true,
+    notes: "Mode-S DF17 Radar de Aeronaves (2 MSPS)",
+  },
+  {
+    id: "mem-acars-br",
+    name: "ACARS Brasil",
+    freqHz: 131_550_000,
+    mode: "AM",
+    bandwidthHz: 8_000,
+    group: "Aviação",
+    scan: false,
+    notes: "ACARS MSK 2400 baud",
+  },
+  {
     id: "mem-sbrp-twr",
     name: "Aviação SBRP TWR",
     freqHz: 126_800_000,
@@ -135,7 +157,11 @@ export function normalizeMemory(raw) {
   }
 
   const id = raw.id && typeof raw.id === "string" ? raw.id.trim() : generateId();
-  return { id, name, freqHz, mode, bandwidthHz, group, scan, notes };
+  const res = { id, name, freqHz, mode, bandwidthHz, group, scan, notes };
+  const sr = Number(raw.sampleRate ?? raw.sample_rate);
+  if (Number.isFinite(sr) && sr >= 250_000 && sr <= 20_000_000) res.sampleRate = Math.round(sr);
+  if (raw.adsb === true || raw.adsb === "true") res.adsb = true;
+  return res;
 }
 
 function dedupeKey(mem) {

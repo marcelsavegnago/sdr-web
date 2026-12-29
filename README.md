@@ -30,3 +30,9 @@ node --test tests/*.test.mjs
 
 ## Licença
 MIT
+
+## Fase 3 — Aviação & Mapa Radar ao Vivo
+- **Decodificador ADS-B Mode-S (1090 MHz, 2 MSPS):** detecção física de preâmbulo (8 µs) + 112 bits PPM + **CRC-24 Mode-S (`0xFFF409`)**, parser DF17 (TC 1–4 callsign, TC 9–18 altitude + CPR global Even/Odd e local, TC 19 velocidade/proa/razão vertical) e `AdsbTracker` com trilhas e expiração automática (TTL 90 s).
+- **Decodificador ACARS (131,550 MHz AM):** demodulador MSK 2400 baud (1200/2400 Hz), checagem de paridade ímpar e **CRC-16 CCITT (`0x1021`)**, extraindo matrícula, voo, label e texto.
+- **Mapa Radar Interativo (Espectro / Mapa Radar / Dividido):** plota aeronaves ADS-B (ícones rotacionados pela proa + trilhas) e estações **APRS** (parser de posição `!`/`=`/`/`/`@`), com alternância em 1 clique entre **Radar Vetorial offline** (Canvas HiDPI, 100% funcional sem internet/PWA) e **Mapa Dark (Leaflet + CartoDB Dark Matter)**.
+- **Modo Demo completo:** teste ADS-B em 1090,000 MHz (3 aeronaves em movimento ao redor do SBRP), ACARS em 131,550 MHz AM e APRS em 144,390 MHz NFM sem nenhum hardware conectado.

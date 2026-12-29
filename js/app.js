@@ -8,9 +8,12 @@ import { AudioPlayer } from "./audio.js";
 import { WavRecorder } from "./wav.js";
 import { MemoryStore } from "./memories.js";
 import { ScannerController } from "./scanner.js";
+import { AdsbTracker, DEFAULT_RADAR_REF } from "./adsb.js";
+import { RadarMapView } from "./map.js";
 
 const AUDIO_RATE = 48_000;
 const VFO_PLACES = [
+  1_000_000_000,
   100_000_000, 10_000_000, 1_000_000,
   100_000, 10_000, 1_000,
   100, 10, 1,
@@ -24,11 +27,13 @@ const SAMPLE_RATE_OPTIONS = {
   ],
   rtlsdr: [
     { value: 1_024_000, label: "1.024 MSPS" },
+    { value: 2_000_000, label: "2.000 MSPS (ADS-B)" },
     { value: 2_048_000, label: "2.048 MSPS" },
     { value: 2_400_000, label: "2.400 MSPS" },
   ],
   demo: [
     { value: 1_024_000, label: "1.024 MSPS" },
+    { value: 2_000_000, label: "2.000 MSPS (ADS-B)" },
     { value: 2_048_000, label: "2.048 MSPS" },
     { value: 2_400_000, label: "2.400 MSPS" },
   ],
@@ -69,6 +74,10 @@ const state = {
   cwWpm: 17,
   aprsPackets: [],
   rds: null,
+  adsbEnabled: false,
+  acarsEnabled: false,
+  acarsMessages: [],
+  viewMode: "spectrum",
 };
 
 // DSP Worker with transparent main-thread fallback
@@ -236,6 +245,9 @@ function syncDspConfig() {
     squelchDb: state.squelchDb,
     agcMode: state.agcMode,
     decoderMode: state.decoderMode,
+    centerFreqHz: state.centerFreqHz,
+    adsbEnabled: state.adsbEnabled,
+    acarsEnabled: state.acarsEnabled,
   };
   if (dspWorker) {
     dspWorker.postMessage({ type: "config", config: cfg });
@@ -332,11 +344,11 @@ function updateStatusPill() {
   statusText.textContent = `${label} · ${msps} MSPS${dspStr}`;
 }
 
-// Interactive VFO (9 clickable/scrollable digits)
+// Interactive VFO (10 clickable/scrollable digits — supports up to 6 GHz / 1090 MHz ADS-B)
 function buildVfoDigits() {
   vfoDigitsEl.innerHTML = "";
   VFO_PLACES.forEach((step, idx) => {
-    if (idx === 3 || idx === 6) {
+    if (idx === 1 || idx === 4 || idx === 7) {
       const sep = document.createElement("span");
       sep.className = "vfo-sep";
       sep.textContent = ".";
@@ -370,12 +382,12 @@ function buildVfoDigits() {
 
 function renderVfo() {
   const freq = getTunedFreqHz();
-  const str = String(Math.min(999_999_999, Math.max(0, freq))).padStart(9, "0");
+  const str = String(Math.min(6_000_000_000, Math.max(0, freq))).padStart(10, "0");
   const digitEls = vfoDigitsEl.querySelectorAll(".vfo-digit");
   let leading = true;
-  for (let i = 0; i < 9; i++) {
+  for (let i = 0; i < 10; i++) {
     const ch = str[i];
-    if (ch !== "0" || i >= 2) leading = false;
+    if (ch !== "0" || i >= 3) leading = false;
     digitEls[i].textContent = ch;
     digitEls[i].classList.toggle("dim", leading);
   }
@@ -396,9 +408,31 @@ async function tuneToFrequency(targetHz, keepOffset = false) {
       }
     }
   }
+  if (Math.abs(clamped - 1_090_000_000) <= 500_000) {
+    state.adsbEnabled = true;
+    if (state.sampleRate !== 2_000_000) {
+      await setSampleRateValue(2_000_000);
+    }
+  } else {
+    state.adsbEnabled = false;
+  }
   resetDecoders("rds");
   syncDspConfig();
   renderVfo();
+}
+
+async function setSampleRateValue(sr) {
+  state.sampleRate = sr;
+  if (state.device && typeof state.device.setSampleRate === "function") {
+    try {
+      await state.device.setSampleRate(sr);
+    } catch (err) {
+      showError(`Erro ao ajustar taxa de amostragem: ${err.message}`);
+    }
+  }
+  populateSampleRates(state.deviceType || "demo");
+  spectrumView.setState({ sampleRate: state.sampleRate });
+  updateStatusPill();
 }
 
 function setMode(mode) {
@@ -924,6 +958,10 @@ async function tuneToMemory(mem) {
     state.bandwidthHz = clampBandwidth(mem.mode, mem.bandwidthHz);
     syncBwUi();
   }
+  if (mem.adsb) state.adsbEnabled = true;
+  if (Number.isFinite(mem.sampleRate) && mem.sampleRate !== state.sampleRate) {
+    await setSampleRateValue(mem.sampleRate);
+  }
   await tuneToFrequency(mem.freqHz, false);
 }
 
@@ -1210,6 +1248,145 @@ btnScanSkip.addEventListener("click", () => scanner.skipCurrent());
 btnScanClearSkipped.addEventListener("click", () => scanner.clearSkipped());
 btnScanClearHits.addEventListener("click", () => scanner.clearHits());
 
+
+// --- Phase 3: ADS-B Tracker, ACARS Feed & Interactive Radar Map ---
+const stageContent = $("stageContent");
+const radarPanel = $("radarPanel");
+const viewModeBtns = Array.from(document.querySelectorAll("[data-view-mode]"));
+const adsbTopBadge = $("adsbTopBadge");
+const adsbTopCount = $("adsbTopCount");
+const adsbCountBadge = $("adsbCountBadge");
+const adsbSideList = $("adsbSideList");
+const btnOpenRadarFromDec = $("btnOpenRadarFromDec");
+const acarsCountBadge = $("acarsCountBadge");
+const acarsFeed = $("acarsFeed");
+const btnRadarEngine = $("btnRadarEngine");
+const btnRadarCenter = $("btnRadarCenter");
+const btnRadarClearTrails = $("btnRadarClearTrails");
+
+const adsbTracker = new AdsbTracker({
+  ttlMs: 90_000,
+  refLat: DEFAULT_RADAR_REF.lat,
+  refLon: DEFAULT_RADAR_REF.lon,
+});
+
+const radarMap = new RadarMapView({
+  canvasEl: $("radarCanvas"),
+  leafletEl: $("leafletMap"),
+  infoEl: $("radarInfo"),
+  tableBodyEl: $("radarAcTableBody"),
+  countBadgeEl: $("radarCountBadge"),
+  modeBtnEl: btnRadarEngine,
+  refLat: DEFAULT_RADAR_REF.lat,
+  refLon: DEFAULT_RADAR_REF.lon,
+  refLabel: DEFAULT_RADAR_REF.label,
+});
+
+function setViewMode(mode) {
+  if (!["spectrum", "map", "split"].includes(mode)) return;
+  state.viewMode = mode;
+  stageContent.dataset.view = mode;
+  radarPanel.classList.toggle("hidden", mode === "spectrum");
+  viewModeBtns.forEach((b) => b.classList.toggle("active", b.dataset.viewMode === mode));
+  requestAnimationFrame(() => {
+    spectrumView.resize();
+    radarMap.resize();
+  });
+}
+
+viewModeBtns.forEach((btn) => {
+  btn.addEventListener("click", () => setViewMode(btn.dataset.viewMode));
+});
+
+btnOpenRadarFromDec.addEventListener("click", () => setViewMode("map"));
+btnRadarEngine.addEventListener("click", () => radarMap.toggleEngine());
+btnRadarCenter.addEventListener("click", () =>
+  radarMap.centerOn(DEFAULT_RADAR_REF.lat, DEFAULT_RADAR_REF.lon, 120)
+);
+btnRadarClearTrails.addEventListener("click", () => {
+  adsbTracker.clearTrails();
+  radarMap.clearTrails();
+  refreshAdsbUi();
+});
+
+window.addEventListener("resize", () => {
+  if (state.viewMode !== "spectrum") radarMap.resize();
+});
+
+function refreshAdsbUi() {
+  const list = adsbTracker.getAircraft();
+  radarMap.setAircraft(list);
+  adsbCountBadge.textContent = `${list.length} ${list.length === 1 ? "avião" : "aviões"}`;
+  if (list.length > 0) {
+    adsbTopCount.textContent = String(list.length);
+    adsbTopBadge.classList.remove("hidden");
+  } else {
+    adsbTopBadge.classList.add("hidden");
+  }
+
+  if (list.length === 0) {
+    adsbSideList.innerHTML =
+      '<p class="empty-msg">Sintonize 1090.000 MHz (2 MSPS) para rastrear aeronaves.</p>';
+  } else {
+    adsbSideList.innerHTML = "";
+    for (const ac of list.slice(0, 15)) {
+      const el = document.createElement("div");
+      el.className = "adsb-mini-item";
+      const alt =
+        typeof ac.altitudeFt === "number"
+          ? ac.altitudeFt >= 10_000
+            ? `FL${Math.round(ac.altitudeFt / 100).toString().padStart(3, "0")}`
+            : `${ac.altitudeFt} ft`
+          : "—";
+      el.innerHTML = `
+        <div class="aprs-top">
+          <span>✈ ${escapeHtml(ac.callsign || ac.icao)}</span>
+          <span>${escapeHtml(alt)}</span>
+        </div>
+        <div class="aprs-path">ICAO ${escapeHtml(ac.icao)} · ${ac.speedKt ?? "—"} kt · ${ac.headingDeg ?? "—"}° · ${ac.frames} fr</div>
+      `;
+      el.addEventListener("click", () => {
+        setViewMode("map");
+        if (ac.lat !== null && ac.lon !== null) {
+          radarMap.selected = { kind: "ac", id: ac.icao };
+          radarMap.centerOn(ac.lat, ac.lon, 80);
+          radarMap.setAircraft(adsbTracker.getAircraft());
+        }
+      });
+      adsbSideList.appendChild(el);
+    }
+  }
+  updateDecoderBadgeCount();
+}
+
+function renderAcarsFeed() {
+  acarsCountBadge.textContent = `${state.acarsMessages.length} msg`;
+  if (state.acarsMessages.length === 0) {
+    acarsFeed.innerHTML =
+      '<p class="empty-msg">Nenhuma mensagem ACARS válida (tente 131.550 MHz AM).</p>';
+    return;
+  }
+  acarsFeed.innerHTML = "";
+  for (const m of state.acarsMessages.slice(0, 40)) {
+    const el = document.createElement("div");
+    el.className = "acars-item";
+    const t = new Date(m.timestamp).toLocaleTimeString("pt-BR");
+    el.innerHTML = `
+      <div class="acars-meta">
+        <span>${escapeHtml(m.registration)}${m.flight ? " · " + escapeHtml(m.flight) : ""}</span>
+        <span>${t}</span>
+      </div>
+      <div class="acars-sub">Label ${escapeHtml(m.label)} · Modo ${escapeHtml(m.mode)} · Blk ${escapeHtml(m.blockId)}${m.msgNo ? " · " + escapeHtml(m.msgNo) : ""}</div>
+      <div class="acars-text">${escapeHtml(m.text || "(sem texto)")}</div>
+    `;
+    acarsFeed.appendChild(el);
+  }
+}
+
+setInterval(() => {
+  if (adsbTracker.size > 0) refreshAdsbUi();
+}, 2500);
+
 // --- Live Decoders UI ---
 function resetDecoders(which = "all") {
   if (which === "all" || which === "cw") {
@@ -1219,10 +1396,23 @@ function resetDecoders(which = "all") {
   if (which === "all" || which === "aprs") {
     state.aprsPackets = [];
     renderAprsFeed();
+refreshAdsbUi();
+renderAcarsFeed();
   }
   if (which === "all" || which === "rds") {
     state.rds = null;
     renderRdsUi();
+  }
+  if (which === "all" || which === "adsb") {
+    adsbTracker.clear();
+    refreshAdsbUi();
+  }
+  if (which === "all" || which === "acars") {
+    state.acarsMessages = [];
+    renderAcarsFeed();
+  }
+  if (which === "all") {
+    radarMap.clearAprsStations();
   }
   updateDecoderBadgeCount();
   if (dspWorker) dspWorker.postMessage({ type: "resetDecoders", which });
@@ -1230,7 +1420,11 @@ function resetDecoders(which = "all") {
 }
 
 function updateDecoderBadgeCount() {
-  const count = state.aprsPackets.length + (state.rds && state.rds.synced ? 1 : 0);
+  const count =
+    adsbTracker.size +
+    state.acarsMessages.length +
+    state.aprsPackets.length +
+    (state.rds && state.rds.synced ? 1 : 0);
   decCount.textContent = String(count);
 }
 
@@ -1296,9 +1490,24 @@ function handleDecodedOutput(decoded) {
   if (decoded.aprsPackets && decoded.aprsPackets.length > 0) {
     for (const pkt of decoded.aprsPackets) {
       state.aprsPackets.unshift(pkt);
+      if (pkt.position) radarMap.addAprsStation(pkt);
     }
     if (state.aprsPackets.length > 100) state.aprsPackets.length = 100;
     renderAprsFeed();
+    updateDecoderBadgeCount();
+  }
+  if (decoded.adsbFrames && decoded.adsbFrames.length > 0) {
+    for (const fr of decoded.adsbFrames) {
+      adsbTracker.update(fr);
+    }
+    refreshAdsbUi();
+  }
+  if (decoded.acarsMessages && decoded.acarsMessages.length > 0) {
+    for (const msg of decoded.acarsMessages) {
+      state.acarsMessages.unshift(msg);
+    }
+    if (state.acarsMessages.length > 100) state.acarsMessages.length = 100;
+    renderAcarsFeed();
     updateDecoderBadgeCount();
   }
   if (decoded.rds) {
@@ -1324,6 +1533,8 @@ btnDecExportJson.addEventListener("click", () => {
     rds: state.rds,
     cw: { wpm: state.cwWpm, text: state.cwText },
     aprs: state.aprsPackets,
+    adsb: adsbTracker.getAircraft(),
+    acars: state.acarsMessages,
   };
   triggerDownload("sdr-web-decoders.json", JSON.stringify(payload, null, 2), "application/json");
 });
@@ -1342,6 +1553,12 @@ btnDecExportTxt.addEventListener("click", () => {
     "",
     `--- APRS (${state.aprsPackets.length} pacotes) ---`,
     ...state.aprsPackets.map((p) => `[${new Date(p.timestamp).toISOString()}] ${p.raw}`),
+    "",
+    `--- ADS-B (${adsbTracker.size} aeronaves) ---`,
+    ...adsbTracker.getAircraft().map((a) => `${a.icao} ${a.callsign || "-"} alt=${a.altitudeFt ?? "-"}ft spd=${a.speedKt ?? "-"}kt hdg=${a.headingDeg ?? "-"} pos=${a.lat?.toFixed(4) ?? "-"},${a.lon?.toFixed(4) ?? "-"}`),
+    "",
+    `--- ACARS (${state.acarsMessages.length} mensagens) ---`,
+    ...state.acarsMessages.map((m) => `[${new Date(m.timestamp).toISOString()}] ${m.registration} ${m.flight} [${m.label}] ${m.text}`),
   ];
   triggerDownload("sdr-web-decoders.txt", lines.join("\n"), "text/plain;charset=utf-8");
 });
@@ -1352,6 +1569,10 @@ window.__sdrApp.scanner = scanner;
 window.__sdrApp.tuneToMemory = tuneToMemory;
 window.__sdrApp.tuneToFrequency = tuneToFrequency;
 window.__sdrApp.setMode = setMode;
+window.__sdrApp.adsbTracker = adsbTracker;
+window.__sdrApp.radarMap = radarMap;
+window.__sdrApp.setViewMode = setViewMode;
+window.__sdrApp.setSampleRate = setSampleRateValue;
 
 renderMemories();
 renderScannerUi();

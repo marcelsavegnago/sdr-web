@@ -1,0 +1,337 @@
+// ACARS MSK 2400 baud Decoder, CRC-16 CCITT (0x1021), Parser & Audio Generator
+// 100% RX-only, pure ES Module (works in Web Worker and Node.js)
+
+const ACARS_BAUD = 2400;
+const CHAR_SYN = 0x16;
+const CHAR_SOH = 0x01;
+const CHAR_STX = 0x02;
+const CHAR_ETX = 0x03;
+const CHAR_ETB = 0x17;
+const CHAR_DEL = 0x7f;
+
+// Odd parity helpers for 7-bit ASCII
+export function addOddParity(byte7) {
+  const v = byte7 & 0x7f;
+  let ones = 0;
+  for (let i = 0; i < 7; i++) ones += (v >> i) & 1;
+  return ones % 2 === 0 ? v | 0x80 : v;
+}
+
+export function checkOddParity(byte8) {
+  let ones = 0;
+  for (let i = 0; i < 8; i++) ones += (byte8 >> i) & 1;
+  return (ones & 1) === 1;
+}
+
+// ACARS CRC-16 CCITT (polynomial 0x1021, reflected LSB-first 0x8408, init 0x0000)
+export function acarsCrc16(bytes, length = bytes.length) {
+  let crc = 0x0000;
+  for (let i = 0; i < length; i++) {
+    crc ^= bytes[i] & 0xff;
+    for (let b = 0; b < 8; b++) {
+      if (crc & 1) crc = (crc >>> 1) ^ 0x8408;
+      else crc = crc >>> 1;
+    }
+  }
+  return crc & 0xffff;
+}
+
+// Encode an ACARS frame into transmitted bytes (including pre-key +, *, SYN, SYN, SOH, ..., ETX, CRC16, DEL)
+export function encodeAcarsFrame({
+  mode = "2",
+  registration = "PR-GXA",
+  ack = "",
+  label = "H1",
+  blockId = "1",
+  msgNo = "M01A",
+  flight = "GL1420",
+  text = "POS SBRP FL145",
+  moreBlocks = false,
+} = {}) {
+  const reg7 = String(registration).toUpperCase().replace(/[^A-Z0-9.-]/g, "").padStart(7, ".").slice(-7);
+  const lbl2 = String(label).toUpperCase().padEnd(2, " ").slice(0, 2);
+  const mode1 = String(mode).slice(0, 1) || "2";
+  const ack1 = String(ack).slice(0, 1) || "";
+  const blk1 = String(blockId).slice(0, 1) || "1";
+
+  const body = [];
+  const pushStr = (s) => {
+    for (let i = 0; i < s.length; i++) body.push(addOddParity(s.charCodeAt(i)));
+  };
+
+  pushStr(mode1);
+  pushStr(reg7);
+  pushStr(ack1);
+  pushStr(lbl2);
+  pushStr(blk1);
+
+  const hasText = Boolean(text || msgNo || flight);
+  if (hasText) {
+    body.push(addOddParity(CHAR_STX));
+    if (msgNo) pushStr(String(msgNo).padEnd(4, " ").slice(0, 4));
+    if (flight) pushStr(String(flight).toUpperCase().padEnd(6, " ").slice(0, 6));
+    if (text) pushStr(String(text));
+  }
+
+  body.push(addOddParity(moreBlocks ? CHAR_ETB : CHAR_ETX));
+
+  const crc = acarsCrc16(body, body.length);
+
+  // Full wire byte sequence: '+' '*' SYN SYN SOH [body] CRC_LO CRC_HI DEL
+  const full = [
+    addOddParity(0x2b), // '+'
+    addOddParity(0x2a), // '*'
+    addOddParity(CHAR_SYN),
+    addOddParity(CHAR_SYN),
+    addOddParity(CHAR_SOH),
+    ...body,
+    crc & 0xff,
+    (crc >> 8) & 0xff,
+    addOddParity(CHAR_DEL),
+  ];
+
+  return new Uint8Array(full);
+}
+
+// Generate MSK 2400 baud audio (1200 Hz = bit 0, 2400 Hz = bit 1, phase-continuous)
+export function generateAcarsAudio(frameBytes, sampleRate = 48_000, amp = 0.72, prekeyBits = 24) {
+  const spb = sampleRate / ACARS_BAUD; // 20 samples/bit @ 48 kHz
+  const bits = [];
+  // Pre-key: continuous 2400 Hz (1 bits) for bit-clock & AGC settle
+  for (let i = 0; i < prekeyBits; i++) bits.push(1);
+  // LSB-first per byte
+  for (let i = 0; i < frameBytes.length; i++) {
+    const b = frameBytes[i];
+    for (let k = 0; k < 8; k++) bits.push((b >> k) & 1);
+  }
+  // Short tail
+  for (let i = 0; i < 8; i++) bits.push(1);
+
+  const totalSamples = Math.round(bits.length * spb);
+  const out = new Float32Array(totalSamples);
+  const twoPi = Math.PI * 2;
+  let phase = 0;
+
+  for (let n = 0; n < totalSamples; n++) {
+    const bitIdx = Math.min(bits.length - 1, Math.floor(n / spb));
+    const freq = bits[bitIdx] ? 2400 : 1200;
+    phase += (twoPi * freq) / sampleRate;
+    if (phase > twoPi) phase -= twoPi;
+    out[n] = amp * Math.sin(phase);
+  }
+  return out;
+}
+
+// Parse validated ACARS body bytes (from mode through ETX/ETB, already CRC-verified)
+export function parseAcarsBody(bodyBytes, timestamp = Date.now()) {
+  if (!bodyBytes || bodyBytes.length < 13) return null;
+  const chars = [];
+  for (let i = 0; i < bodyBytes.length; i++) {
+    chars.push(bodyBytes[i] & 0x7f);
+  }
+
+  const endCode = chars[chars.length - 1];
+  if (endCode !== CHAR_ETX && endCode !== CHAR_ETB) return null;
+
+  const toStr = (arr) => arr.map((c) => (c >= 32 && c <= 126 ? String.fromCharCode(c) : "")).join("");
+
+  const mode = String.fromCharCode(chars[0]);
+  const rawReg = toStr(chars.slice(1, 8));
+  const registration = rawReg.replace(/^\.+/, "").trim() || rawReg.trim();
+  const ackCode = chars[8];
+  const ack = ackCode === 0x15 ? "NAK" : String.fromCharCode(ackCode);
+  const label = toStr(chars.slice(9, 11)).trim();
+  const blockId = String.fromCharCode(chars[11]);
+
+  let msgNo = "";
+  let flight = "";
+  let text = "";
+
+  if (chars[12] === CHAR_STX && chars.length > 14) {
+    const payload = toStr(chars.slice(13, chars.length - 1));
+    // Standard downlink message often starts with 4-char msgNo + 6-char flight (e.g. M01AGL1420...)
+    const m = payload.match(/^([A-Z0-9]{4})([A-Z]{2}[A-Z0-9 ]{4})(.*)$/);
+    if (m) {
+      msgNo = m[1].trim();
+      flight = m[2].trim();
+      text = m[3].trim();
+    } else {
+      text = payload.trim();
+    }
+  }
+
+  return {
+    mode,
+    registration,
+    ack,
+    label,
+    blockId,
+    msgNo,
+    flight,
+    text,
+    moreBlocks: endCode === CHAR_ETB,
+    timestamp,
+  };
+}
+
+// --- Live ACARS MSK 2400 Baud Audio Decoder ---
+
+export class AcarsDecoder {
+  constructor() {
+    this.reset();
+  }
+
+  reset() {
+    this._sampleRate = 48_000;
+    this._initTables(48_000);
+    this._ring = new Float32Array(this._winLen);
+    this._ringIdx = 0;
+    this._sampleCount = 0;
+    this._prevDiff = 0;
+    this._clockPhase = 0;
+    this._shiftReg = 0;
+    this._state = "SYNC"; // "SYNC" | "BODY" | "CRC1" | "CRC2"
+    this._bitBuf = 0;
+    this._bitCount = 0;
+    this._body = [];
+    this._crcLo = 0;
+    this.messagesDecoded = 0;
+  }
+
+  _initTables(sampleRate) {
+    this._sampleRate = sampleRate;
+    this._spb = sampleRate / ACARS_BAUD;
+    this._winLen = Math.max(8, Math.round(this._spb));
+    this._sin12 = new Float32Array(this._winLen);
+    this._cos12 = new Float32Array(this._winLen);
+    this._sin24 = new Float32Array(this._winLen);
+    this._cos24 = new Float32Array(this._winLen);
+    const twoPi = Math.PI * 2;
+    for (let k = 0; k < this._winLen; k++) {
+      this._sin12[k] = Math.sin((twoPi * 1200 * k) / sampleRate);
+      this._cos12[k] = Math.cos((twoPi * 1200 * k) / sampleRate);
+      this._sin24[k] = Math.sin((twoPi * 2400 * k) / sampleRate);
+      this._cos24[k] = Math.cos((twoPi * 2400 * k) / sampleRate);
+    }
+  }
+
+  _pushBit(bit, out, now) {
+    if (this._state === "SYNC") {
+      // Shift LSB-first into 24-bit register: SYN (0x16), SYN (0x16), SOH (0x01)
+      // Since bytes arrive LSB-first, after 24 bits:
+      // byte0 (oldest, SYN) is in bits 0..7, byte1 (SYN) in bits 8..15, byte2 (newest, SOH) in bits 16..23
+      this._shiftReg = ((this._shiftReg >>> 1) | ((bit & 1) << 23)) >>> 0;
+      const b0 = this._shiftReg & 0xff;
+      const b1 = (this._shiftReg >>> 8) & 0xff;
+      const b2 = (this._shiftReg >>> 16) & 0xff;
+      if (b0 === CHAR_SYN && b1 === CHAR_SYN && b2 === CHAR_SOH) {
+        this._state = "BODY";
+        this._bitBuf = 0;
+        this._bitCount = 0;
+        this._body = [];
+      }
+      return;
+    }
+
+    // Collect 8 bits LSB-first
+    this._bitBuf |= (bit & 1) << this._bitCount;
+    this._bitCount++;
+    if (this._bitCount < 8) return;
+
+    const byte8 = this._bitBuf & 0xff;
+    this._bitBuf = 0;
+    this._bitCount = 0;
+
+    if (this._state === "BODY") {
+      if (!checkOddParity(byte8) || this._body.length > 260) {
+        this._state = "SYNC";
+        this._shiftReg = 0;
+        this._body = [];
+        return;
+      }
+      this._body.push(byte8);
+      const char7 = byte8 & 0x7f;
+      if (char7 === CHAR_ETX || char7 === CHAR_ETB) {
+        this._state = "CRC1";
+      }
+    } else if (this._state === "CRC1") {
+      this._crcLo = byte8;
+      this._state = "CRC2";
+    } else if (this._state === "CRC2") {
+      const rxCrc = this._crcLo | (byte8 << 8);
+      const calcCrc = acarsCrc16(this._body, this._body.length);
+      if (rxCrc === calcCrc) {
+        const parsed = parseAcarsBody(this._body, now);
+        if (parsed) {
+          this.messagesDecoded++;
+          out.push(parsed);
+        }
+      }
+      this._state = "SYNC";
+      this._shiftReg = 0;
+      this._body = [];
+    }
+  }
+
+  processAudio(audio, sampleRate = 48_000, now = Date.now()) {
+    if (!audio || audio.length === 0) return [];
+    if (Math.abs(sampleRate - this._sampleRate) > 10) {
+      this._initTables(sampleRate);
+      this._ring = new Float32Array(this._winLen);
+      this._ringIdx = 0;
+    }
+
+    const out = [];
+    const winLen = this._winLen;
+    const spb = this._spb;
+    const ring = this._ring;
+    const sin12 = this._sin12;
+    const cos12 = this._cos12;
+    const sin24 = this._sin24;
+    const cos24 = this._cos24;
+
+    for (let i = 0; i < audio.length; i++) {
+      ring[this._ringIdx] = audio[i];
+      this._ringIdx = (this._ringIdx + 1) % winLen;
+      this._sampleCount++;
+      if (this._sampleCount < winLen) continue;
+
+      // Correlate the last winLen samples against 1200 Hz and 2400 Hz
+      let s12 = 0;
+      let c12 = 0;
+      let s24 = 0;
+      let c24 = 0;
+      let idx = this._ringIdx;
+      for (let k = 0; k < winLen; k++) {
+        const x = ring[idx];
+        s12 += x * sin12[k];
+        c12 += x * cos12[k];
+        s24 += x * sin24[k];
+        c24 += x * cos24[k];
+        idx++;
+        if (idx === winLen) idx = 0;
+      }
+
+      const e12 = s12 * s12 + c12 * c12;
+      const e24 = s24 * s24 + c24 * c24;
+      const diff = e24 - e12;
+
+      // Zero-crossing bit clock alignment (PLL gently nudges sampling to center of each bit)
+      if ((diff >= 0 && this._prevDiff < 0) || (diff < 0 && this._prevDiff >= 0)) {
+        // Transition ideally happens halfway between bit samples (clockPhase ~ 0.5 * spb)
+        const target = spb * 0.5;
+        const err = target - this._clockPhase;
+        this._clockPhase += err * 0.35;
+      }
+      this._prevDiff = diff;
+
+      this._clockPhase += 1;
+      if (this._clockPhase >= spb) {
+        this._clockPhase -= spb;
+        this._pushBit(diff >= 0 ? 1 : 0, out, now);
+      }
+    }
+
+    return out;
+  }
+}

@@ -1,4 +1,6 @@
 import { CwDecoder, AprsDecoder, RdsDecoder } from "./decoders.js";
+import { AdsbDecoder } from "./adsb.js";
+import { AcarsDecoder } from "./acars.js";
 // Pure-JS Professional SDR DSP Engine
 // Radix-2 FFT (1024/2048/4096) with Peak Hold & S-meter,
 // 6 Demodulators (WFM, NFM, AM, USB, LSB, CW) with adjustable bandwidth, AGC, and Squelch.
@@ -674,9 +676,14 @@ export class DspEngine {
     this.averaging = 0.62;
     this.peakHold = false;
     this.decoderMode = "auto"; // "auto" | "cw" | "aprs" | "rds" | "off"
+    this.adsbEnabled = false;
+    this.acarsEnabled = false;
+    this.centerFreqHz = 0;
     this.cwDecoder = new CwDecoder({ toneHz: MODE_CONFIG.CW.bfoHz });
     this.aprsDecoder = new AprsDecoder();
     this.rdsDecoder = new RdsDecoder();
+    this.adsbDecoder = new AdsbDecoder();
+    this.acarsDecoder = new AcarsDecoder();
     this._syncCaptureMpx();
   }
 
@@ -721,6 +728,15 @@ export class DspEngine {
     if (typeof cfg.decoderMode === "string") {
       this.decoderMode = cfg.decoderMode;
     }
+    if (typeof cfg.adsbEnabled === "boolean") {
+      this.adsbEnabled = cfg.adsbEnabled;
+    }
+    if (typeof cfg.acarsEnabled === "boolean") {
+      this.acarsEnabled = cfg.acarsEnabled;
+    }
+    if (typeof cfg.centerFreqHz === "number") {
+      this.centerFreqHz = cfg.centerFreqHz;
+    }
     this._syncCaptureMpx();
   }
 
@@ -732,6 +748,8 @@ export class DspEngine {
     if (which === "all" || which === "cw") this.cwDecoder.reset();
     if (which === "all" || which === "aprs") this.aprsDecoder.reset();
     if (which === "all" || which === "rds") this.rdsDecoder.reset();
+    if (which === "all" || which === "adsb") this.adsbDecoder.reset();
+    if (which === "all" || which === "acars") this.acarsDecoder.reset();
   }
 
   reset() {
@@ -758,11 +776,19 @@ export class DspEngine {
     let cwWpm = this.cwDecoder.wpm;
     let aprsPackets = [];
     let rds = null;
+    let adsbFrames = [];
+    let acarsMessages = [];
+
+    const tunedFreqHz = this.centerFreqHz + this.demod.offsetHz;
+    const nearAdsb = Math.abs(this.centerFreqHz - 1_090_000_000) <= 1_500_000;
+    const nearAcars = Math.abs(tunedFreqHz - 131_550_000) <= 500_000;
 
     if (decMode !== "off") {
       const runCw = decMode === "cw" || (decMode === "auto" && mode === "CW");
       const runAprs = decMode === "aprs" || (decMode === "auto" && mode === "NFM");
       const runRds = (decMode === "rds" || (decMode === "auto" && mode === "WFM")) && mpx && mpx.length > 0;
+      const runAdsb = this.adsbEnabled || decMode === "adsb" || (decMode === "auto" && nearAdsb);
+      const runAcars = this.acarsEnabled || decMode === "acars" || (decMode === "auto" && mode === "AM" && nearAcars);
 
       if (runCw && squelchOpen) {
         const cwRes = this.cwDecoder.processAudio(audio, effAudioRate);
@@ -774,6 +800,12 @@ export class DspEngine {
       }
       if (runRds) {
         rds = this.rdsDecoder.processMpx(mpx, mpxRate);
+      }
+      if (runAdsb) {
+        adsbFrames = this.adsbDecoder.processIq(iqInterleaved, sampleRate);
+      }
+      if (runAcars && squelchOpen) {
+        acarsMessages = this.acarsDecoder.processAudio(audio, effAudioRate);
       }
     }
 
@@ -790,6 +822,8 @@ export class DspEngine {
         cwWpm,
         aprsPackets,
         rds,
+        adsbFrames,
+        acarsMessages,
       },
       metrics: {
         signalDb,

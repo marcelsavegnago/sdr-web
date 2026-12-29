@@ -8,6 +8,8 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./styles.css" />
+  <link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css" crossorigin="" media="print" onload="this.media='all'" />
+  <script defer src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js" crossorigin=""></script>
 </head>
 <body>
   <div class="console-shell">
@@ -83,7 +85,14 @@
             <div class="t-item"><span class="t-lbl">CLIP</span><strong id="metricClip">0.0%</strong></div>
             <div class="t-item"><span class="t-lbl">MODO</span><strong id="metricMode">WFM · 180 kHz</strong></div>
             <div class="t-item t-pill hidden" id="rdsTopBadge"><span class="t-lbl">RDS</span><strong id="rdsTopPs">—</strong></div>
+            <div class="t-item t-pill hidden" id="adsbTopBadge" title="Aeronaves ADS-B ativas"><span class="t-lbl">ADS-B</span><strong id="adsbTopCount">0</strong></div>
             <div class="t-item t-pill hidden" id="scanTopBadge"><span class="t-lbl">SCAN</span><strong id="scanTopState">ATIVO</strong></div>
+          </div>
+
+          <div class="view-mode-switch" id="viewModeSwitch" role="group" aria-label="Modo de visualização">
+            <button type="button" class="view-btn active" data-view-mode="spectrum" title="Mostrar Espectro e Waterfall">Espectro</button>
+            <button type="button" class="view-btn" data-view-mode="map" title="Mostrar Mapa Radar ADS-B / APRS">Mapa Radar</button>
+            <button type="button" class="view-btn" data-view-mode="split" title="Dividir Espectro + Mapa Radar">Dividido</button>
           </div>
 
           <div class="zoom-controls">
@@ -93,14 +102,55 @@
           </div>
         </div>
 
-        <!-- Canvases -->
-        <div class="canvas-stack">
-          <div class="spectrum-wrap">
-            <canvas id="spectrumCanvas"></canvas>
+        <!-- Canvases + Radar Map Workspace -->
+        <div class="stage-content" id="stageContent" data-view="spectrum">
+          <div class="canvas-stack" id="canvasStack">
+            <div class="spectrum-wrap">
+              <canvas id="spectrumCanvas"></canvas>
+            </div>
+            <div class="waterfall-wrap">
+              <canvas id="waterfallCanvas"></canvas>
+            </div>
           </div>
-          <div class="waterfall-wrap">
-            <canvas id="waterfallCanvas"></canvas>
-          </div>
+
+          <section class="radar-panel hidden" id="radarPanel" aria-label="Mapa Radar ADS-B e APRS">
+            <div class="radar-toolbar">
+              <div class="radar-title-group">
+                <strong>Radar &amp; Mapa ao Vivo</strong>
+                <span class="dec-badge" id="radarCountBadge">0 aviões · 0 APRS</span>
+              </div>
+              <div class="radar-actions">
+                <button type="button" class="btn btn-ghost btn-xs" id="btnRadarEngine" title="Alternar entre Radar Vetorial offline e Mapa Dark (Leaflet)">Mapa Dark</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="btnRadarCenter" title="Centralizar no SBRP">Centralizar</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="btnRadarClearTrails" title="Limpar trilhas de voo">Limpar trilhas</button>
+              </div>
+            </div>
+            <div class="radar-body">
+              <div class="radar-viewport">
+                <canvas id="radarCanvas"></canvas>
+                <div id="leafletMap" class="leaflet-map hidden"></div>
+              </div>
+              <div class="radar-table-wrap">
+                <table class="radar-table">
+                  <thead>
+                    <tr>
+                      <th>Voo / ICAO</th>
+                      <th>Alt</th>
+                      <th>Vel</th>
+                      <th>Proa</th>
+                      <th>Dist</th>
+                    </tr>
+                  </thead>
+                  <tbody id="radarAcTableBody">
+                    <tr><td colspan="5" class="empty-msg">Nenhuma aeronave ADS-B (sintonize 1090.000 MHz @ 2 MSPS).</td></tr>
+                  </tbody>
+                </table>
+              </div>
+            </div>
+            <div class="radar-info" id="radarInfo">
+              <span>Centro: <strong>SBRP</strong> (-21.1364, -47.7767) · Raio: 120 km</span>
+            </div>
+          </section>
         </div>
       </main>
 
@@ -378,12 +428,39 @@
                   <button type="button" class="btn btn-ghost btn-xs" id="btnDecExportJson">.json</button>
                 </div>
               </div>
-              <div class="mode-grid mode-grid-5">
+              <div class="mode-grid mode-grid-dec">
                 <button type="button" class="mode-btn active" data-decoder-mode="auto">Auto</button>
+                <button type="button" class="mode-btn" data-decoder-mode="adsb">ADS-B</button>
+                <button type="button" class="mode-btn" data-decoder-mode="acars">ACARS</button>
                 <button type="button" class="mode-btn" data-decoder-mode="cw">CW</button>
                 <button type="button" class="mode-btn" data-decoder-mode="aprs">APRS</button>
                 <button type="button" class="mode-btn" data-decoder-mode="rds">RDS</button>
                 <button type="button" class="mode-btn" data-decoder-mode="off">Off</button>
+              </div>
+            </div>
+
+            <!-- ADS-B 1090 MHz Card -->
+            <div class="dec-card" id="adsbCard">
+              <div class="dec-card-head">
+                <strong>ADS-B (1090 MHz · DF17)</strong>
+                <div class="btn-row-tight">
+                  <span class="dec-badge" id="adsbCountBadge">0 aviões</span>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnOpenRadarFromDec">Mapa</button>
+                </div>
+              </div>
+              <div class="adsb-side-list" id="adsbSideList">
+                <p class="empty-msg">Sintonize 1090.000 MHz (2 MSPS) para rastrear aeronaves.</p>
+              </div>
+            </div>
+
+            <!-- ACARS 131.550 MHz Card -->
+            <div class="dec-card" id="acarsCard">
+              <div class="dec-card-head">
+                <strong>ACARS (MSK 2400 baud)</strong>
+                <span class="dec-badge" id="acarsCountBadge">0 msg</span>
+              </div>
+              <div class="acars-feed" id="acarsFeed">
+                <p class="empty-msg">Nenhuma mensagem ACARS válida (tente 131.550 MHz AM).</p>
               </div>
             </div>
 

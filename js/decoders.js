@@ -297,6 +297,38 @@ export function encodeAx25AprsFrame({ src, dst = "APRS", path = ["WIDE1-1"], inf
   return frame;
 }
 
+
+// Parse uncompressed APRS position payloads: !DDMM.mmN/DDDMM.mmW, =, /, @ (optional 7-char timestamp)
+export function parseAprsPosition(info) {
+  if (!info || typeof info !== "string") return null;
+  const s = info.trim();
+  // Match data type indicator (!, =, /, @), optional 7-char timestamp (DDHHMMz/h//), lat, symTable, lon, symCode, comment
+  const m = s.match(/^([!=/@])(?:(\d{6}[zh/]))?(\d{2})(\d{2}\.\d{2})([NS])(.)(\d{3})(\d{2}\.\d{2})([EW])(.)(.*)$/);
+  if (!m) return null;
+  const latDeg = parseInt(m[3], 10);
+  const latMin = parseFloat(m[4]);
+  const latHem = m[5];
+  const symTable = m[6];
+  const lonDeg = parseInt(m[7], 10);
+  const lonMin = parseFloat(m[8]);
+  const lonHem = m[9];
+  const symCode = m[10];
+  const comment = (m[11] || "").trim();
+
+  if (latDeg > 90 || lonDeg > 180 || latMin >= 60 || lonMin >= 60) return null;
+  let lat = latDeg + latMin / 60;
+  let lon = lonDeg + lonMin / 60;
+  if (latHem === "S") lat = -lat;
+  if (lonHem === "W") lon = -lon;
+
+  return {
+    lat: Number(lat.toFixed(6)),
+    lon: Number(lon.toFixed(6)),
+    symbol: symTable + symCode,
+    comment,
+  };
+}
+
 export function parseAx25Frame(bytes) {
   if (!bytes || bytes.length < 18) return null;
   const dataLen = bytes.length - 2;
@@ -330,6 +362,8 @@ export function parseAx25Frame(bytes) {
   const pathStr = path.length ? `,${path.join(",")}` : "";
   const raw = `${src.callsign}>${dst.callsign}${pathStr}:${info}`;
 
+  const position = parseAprsPosition(info);
+
   return {
     src: src.callsign,
     dst: dst.callsign,
@@ -338,6 +372,7 @@ export function parseAx25Frame(bytes) {
     pid,
     info,
     raw,
+    position,
   };
 }
 

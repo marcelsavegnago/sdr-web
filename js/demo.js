@@ -4,6 +4,8 @@ import {
   generateAfsk1200Audio,
   Rds57kModulator,
 } from "./decoders.js";
+import { encodeAdsbDf17, generateAdsbIqBurst, DEFAULT_RADAR_REF } from "./adsb.js";
+import { encodeAcarsFrame, generateAcarsAudio } from "./acars.js";
 
 const MORSE_TABLE = {
   C: "-.-.",
@@ -52,6 +54,72 @@ const APRS_DEMO_FRAME = encodeAx25AprsFrame({
 const APRS_DEMO_AUDIO = generateAfsk1200Audio(APRS_DEMO_FRAME, APRS_AUDIO_RATE, 0.85);
 const APRS_BURST_SEC = APRS_DEMO_AUDIO.length / APRS_AUDIO_RATE;
 
+
+// Pre-build genuine ACARS MSK 2400 baud audio bursts (131.550 MHz AM Demo)
+const ACARS_AUDIO_RATE = 48_000;
+const ACARS_DEMO_BURSTS = [
+  generateAcarsAudio(
+    encodeAcarsFrame({
+      mode: "2",
+      registration: "PR-GXA",
+      label: "H1",
+      blockId: "1",
+      msgNo: "M01A",
+      flight: "GL1420",
+      text: "POS SBRP FL145 ETA 1425Z",
+    }),
+    ACARS_AUDIO_RATE,
+    0.78
+  ),
+  generateAcarsAudio(
+    encodeAcarsFrame({
+      mode: "2",
+      registration: "PR-YRA",
+      label: "Q0",
+      blockId: "2",
+      msgNo: "M02B",
+      flight: "AD2841",
+      text: "SBRP METAR CAVOK 24C",
+    }),
+    ACARS_AUDIO_RATE,
+    0.78
+  ),
+];
+
+// Simulated ADS-B aircraft flying around SBRP (-21.1364, -47.7767)
+const DEMO_ADSB_AIRCRAFT = [
+  {
+    icao: "E48C10",
+    callsign: "GLO1420",
+    lat0: DEFAULT_RADAR_REF.lat + 0.22,
+    lon0: DEFAULT_RADAR_REF.lon - 0.28,
+    altitudeFt: 14_500,
+    speedKt: 285,
+    headingDeg: 45,
+    vrateFpm: 640,
+  },
+  {
+    icao: "E4912A",
+    callsign: "AZU2841",
+    lat0: DEFAULT_RADAR_REF.lat - 0.34,
+    lon0: DEFAULT_RADAR_REF.lon + 0.31,
+    altitudeFt: 24_000,
+    speedKt: 390,
+    headingDeg: 310,
+    vrateFpm: 0,
+  },
+  {
+    icao: "E47F05",
+    callsign: "TAM3510",
+    lat0: DEFAULT_RADAR_REF.lat + 0.48,
+    lon0: DEFAULT_RADAR_REF.lon + 0.14,
+    altitudeFt: 33_000,
+    speedKt: 445,
+    headingDeg: 165,
+    vrateFpm: -512,
+  },
+];
+
 const DEMO_SIGNALS = [
   // FM Commercial Broadcast band (~99.5 MHz) with real 57 kHz RDS subcarrier
   {
@@ -90,6 +158,14 @@ const DEMO_SIGNALS = [
     burstPeriod: 5.2,
     burstDuty: 0.55,
     baseTone: 660,
+  },
+  // ACARS 131.550 MHz AM (real MSK 2400 baud burst every 2.0 s)
+  {
+    id: "acars-br",
+    freqHz: 131_550_000,
+    kind: "am-acars",
+    amp: 0.38,
+    burstPeriod: 2.0,
   },
   // CW Beacon & SSB (USB/LSB) in 2m Weak-Signal sub-band (144.100 - 144.250 MHz)
   {
@@ -156,6 +232,8 @@ export class DemoSDRDevice {
     this._sampleIndex = 0;
     this._fmPhases = new Map();
     this._rng = 0x12345678;
+    this._adsbBlockCount = 0;
+    this._adsbStartTimeMs = Date.now();
     this._rdsMod = new Rds57kModulator({
       pi: 0x4b1a,
       ps: "SDR WEB ",
@@ -174,6 +252,11 @@ export class DemoSDRDevice {
 
   async setSampleRate(sampleRateHz) {
     this.sampleRate = Math.max(256_000, Math.min(8_000_000, Math.round(sampleRateHz)));
+    if (this._running && this._onSamples) {
+      const cb = this._onSamples;
+      await this.stopRx();
+      await this.startRx(cb);
+    }
   }
 
   _nextNoise() {
@@ -244,6 +327,23 @@ export class DemoSDRDevice {
               0.15 * Math.sin(twoPi * (sig.baseTone * 2.1) * t)) *
             syllable;
           const env = amp * (1 + 0.65 * audio);
+          const ph = omega * n;
+          iq[i * 2] += env * Math.cos(ph);
+          iq[i * 2 + 1] += env * Math.sin(ph);
+        }
+      } else if (sig.kind === "am-acars") {
+        const period = sig.burstPeriod;
+        for (let i = 0; i < numSamples; i++) {
+          const n = startIdx + i;
+          const t = n / fs;
+          const cycleNum = Math.floor(t / period);
+          const inCycle = t - cycleNum * period;
+          const burst = ACARS_DEMO_BURSTS[cycleNum % ACARS_DEMO_BURSTS.length];
+          const burstSec = burst.length / ACARS_AUDIO_RATE;
+          if (inCycle > burstSec + 0.05) continue;
+          const aIdx = Math.floor(inCycle * ACARS_AUDIO_RATE);
+          const audio = aIdx >= 0 && aIdx < burst.length ? burst[aIdx] : 0;
+          const env = amp * (1 + 0.72 * audio);
           const ph = omega * n;
           iq[i * 2] += env * Math.cos(ph);
           iq[i * 2 + 1] += env * Math.sin(ph);
@@ -325,6 +425,53 @@ export class DemoSDRDevice {
       }
     }
 
+
+    // ADS-B 1090 MHz Mode-S DF17 burst injection (2 MSPS)
+    if (Math.abs(fc - 1_090_000_000) <= fs * 0.45 && fs >= 1_800_000 && fs <= 2_200_000) {
+      this._adsbBlockCount++;
+      // Emit a burst set every ~8 blocks (~130 ms) cycling across the 3 simulated aircraft
+      if (this._adsbBlockCount % 8 === 1 && numSamples >= 2048) {
+        const acIdx = Math.floor(this._adsbBlockCount / 8) % DEMO_ADSB_AIRCRAFT.length;
+        const ac = DEMO_ADSB_AIRCRAFT[acIdx];
+        const elapsedSec = (Date.now() - this._adsbStartTimeMs) / 1000;
+        // Move aircraft smoothly along its heading (speed in km/s = kt * 1.852 / 3600; amplified 6x for lively Demo trails)
+        const distKm = ((ac.speedKt * 1.852) / 3600) * elapsedSec * 6;
+        const hdgRad = (ac.headingDeg * Math.PI) / 180;
+        const dLat = (distKm * Math.cos(hdgRad)) / 111.32;
+        const dLon = (distKm * Math.sin(hdgRad)) / (111.32 * Math.cos((ac.lat0 * Math.PI) / 180));
+        // Wrap gently within ~1.2 deg of initial position
+        const lat = ac.lat0 + (((dLat + 1.2) % 2.4) - 1.2);
+        const lon = ac.lon0 + (((dLon + 1.2) % 2.4) - 1.2);
+
+        const frames = [
+          encodeAdsbDf17({ kind: "identification", icao: ac.icao, callsign: ac.callsign }),
+          encodeAdsbDf17({ kind: "position", icao: ac.icao, altitudeFt: ac.altitudeFt, lat, lon, isOdd: false }),
+          encodeAdsbDf17({ kind: "position", icao: ac.icao, altitudeFt: ac.altitudeFt, lat, lon, isOdd: true }),
+          encodeAdsbDf17({
+            kind: "velocity",
+            icao: ac.icao,
+            speedKt: ac.speedKt,
+            headingDeg: ac.headingDeg,
+            vrateFpm: ac.vrateFpm,
+          }),
+        ];
+
+        for (let fIdx = 0; fIdx < frames.length; fIdx++) {
+          const burst = generateAdsbIqBurst(frames[fIdx], {
+            amp: 0.68,
+            carrierOffsetRad: 0.05 + acIdx * 0.04,
+            phase0: fIdx * 0.7,
+          });
+          const offsetSample = 100 + fIdx * 420;
+          if (offsetSample + burst.length / 2 < numSamples) {
+            for (let k = 0; k < burst.length; k++) {
+              iq[offsetSample * 2 + k] += burst[k];
+            }
+          }
+        }
+      }
+    }
+
     let clipped = 0;
     for (let i = 0; i < iq.length; i++) {
       if (iq[i] >= 0.995) {
@@ -342,6 +489,7 @@ export class DemoSDRDevice {
 
   async startRx(onSamples) {
     if (this._running) return;
+    this._onSamples = onSamples;
     this._running = true;
     const blockSamples = 32768;
     const tickMs = Math.max(16, Math.round((blockSamples / this.sampleRate) * 1000));
