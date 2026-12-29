@@ -1,5 +1,6 @@
 // Radio and display settings remembered between visits, persisted in this browser only
 import { MODE_CONFIG, clampBandwidth } from "./dsp.js";
+import { PPM_LIMIT } from "./ppm.js";
 import { MAX_TUNE_HZ, MIN_TUNE_HZ } from "./tuning.js";
 
 export const SETTINGS_STORAGE_KEY = "sdr-web-settings-v1";
@@ -19,6 +20,8 @@ const RULES = {
   averaging: num(0, 0.9),
   minDb: num(-130, -50),
   maxDb: num(-60, 5),
+  ppmHackrf: num(-PPM_LIMIT, PPM_LIMIT),
+  ppmRtlsdr: num(-PPM_LIMIT, PPM_LIMIT),
 };
 
 /** Keep only the known, valid entries of a saved object. */

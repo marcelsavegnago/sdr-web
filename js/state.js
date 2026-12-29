@@ -3,7 +3,7 @@ import { MODE_CONFIG } from "./dsp.js";
 
 export const state = {
   device: null,
-  deviceType: null, // "hackrf" | "rtlsdr" | "demo" | null
+  deviceType: null, // "hackrf" | "rtlsdr" | "demo" | "replay" | null
   centerFreqHz: 99_500_000,
   offsetHz: 0,
   mode: "WFM",

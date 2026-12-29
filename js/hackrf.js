@@ -1,6 +1,7 @@
 // HackRF One WebUSB driver — STRICTLY RX-ONLY (OFF = 0, RECEIVE = 1)
 // Receive-only module: only OFF (0) and RECEIVE (1) transceiver modes are implemented.
 
+import { correctedHz } from "./ppm.js";
 import { streamBulkIn } from "./usb-stream.js";
 
 const RX_QUEUE_DEPTH = 16; // 16 x 64 KiB = 1 MiB in flight, the same total as libhackrf
@@ -19,6 +20,7 @@ export const HACKRF_REQUESTS = Object.freeze({
   AMP_ENABLE: 17,
   SET_LNA_GAIN: 19,
   SET_VGA_GAIN: 20,
+  GET_M0_STATE: 41, // read-only: buffer health of the current reception
 });
 
 export const HACKRF_TRANSCEIVER_MODE = Object.freeze({
@@ -34,6 +36,13 @@ export const BASEBAND_FILTER_BW_TABLE = Object.freeze([
 export const HACKRF_MIN_FREQ_HZ = 1_000_000;
 export const HACKRF_MAX_FREQ_HZ = 6_000_000_000;
 export const HACKRF_DEFAULT_SAMPLE_RATE = 2_000_000;
+
+/** Parse the firmware's streaming state (struct m0_state, 40 bytes little-endian). */
+export function parseM0State(bytes) {
+  if (bytes.byteLength < 40) return null;
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  return { overruns: view.getUint32(16, true), longestBytes: view.getUint32(20, true) };
+}
 
 export function encodeSetFreqPayload(freqHz) {
   const clamped = Math.max(HACKRF_MIN_FREQ_HZ, Math.min(HACKRF_MAX_FREQ_HZ, Math.round(freqHz)));
@@ -101,6 +110,7 @@ export class HackRFDevice {
     this.name = "HackRF One";
     this.sampleRate = HACKRF_DEFAULT_SAMPLE_RATE;
     this.frequency = 99_500_000;
+    this.ppm = 0;
     this.lnaGain = 24;
     this.vgaGain = 20;
     this.ampEnabled = false;
@@ -216,9 +226,26 @@ export class HackRFDevice {
 
   async setFrequency(freqHz) {
     const clamped = Math.max(HACKRF_MIN_FREQ_HZ, Math.min(HACKRF_MAX_FREQ_HZ, Math.round(freqHz)));
-    const payload = encodeSetFreqPayload(clamped);
+    const payload = encodeSetFreqPayload(correctedHz(clamped, this.ppm));
     await this._controlOut(HACKRF_REQUESTS.SET_FREQ, 0, 0, payload);
     this.frequency = clamped;
+  }
+
+  async setPpm(ppm) {
+    this.ppm = ppm;
+    await this.setFrequency(this.frequency);
+  }
+
+  /** USB API version in BCD, as in 0x0107. */
+  get apiVersion() {
+    const d = this.device;
+    return ((d.deviceVersionMajor || 0) << 8) | ((d.deviceVersionMinor || 0) << 4) | (d.deviceVersionSubminor || 0);
+  }
+
+  /** Overruns counted by the firmware since reception started, or null on older firmware. */
+  async readRxHealth() {
+    if (this.apiVersion < 0x0106) return null;
+    return parseM0State(await this._controlIn(HACKRF_REQUESTS.GET_M0_STATE, 40));
   }
 
   async setAmpEnable(enabled) {
