@@ -118,15 +118,15 @@ export class FFT {
     this._hasPeak = false;
   }
 
-  // Computes FFT-shifted magnitude spectrum in dBFS from interleaved Float32 I/Q
-  computeSpectrumDb(iqInterleaved, smoothing = 0.65, peakHold = false) {
+  /** Windowed transform of the I/Q starting at a given pair; the result is in _re/_im. */
+  transform(iqInterleaved, firstPair = 0) {
     const N = this.size;
     const re = this._re;
     const im = this._im;
     const win = this._window;
     const bitRev = this._bitRev;
 
-    const availablePairs = Math.floor(iqInterleaved.length / 2);
+    const availablePairs = Math.floor(iqInterleaved.length / 2) - firstPair;
     const count = Math.min(N, availablePairs);
 
     // Apply Hann window and bit-reversal copy
@@ -134,8 +134,8 @@ export class FFT {
       const j = bitRev[i];
       if (i < count) {
         const w = win[i];
-        re[j] = iqInterleaved[i * 2] * w;
-        im[j] = iqInterleaved[i * 2 + 1] * w;
+        re[j] = iqInterleaved[(firstPair + i) * 2] * w;
+        im[j] = iqInterleaved[(firstPair + i) * 2 + 1] * w;
       } else {
         re[j] = 0;
         im[j] = 0;
@@ -165,7 +165,14 @@ export class FFT {
         }
       }
     }
+  }
 
+  // Computes FFT-shifted magnitude spectrum in dBFS from interleaved Float32 I/Q
+  computeSpectrumDb(iqInterleaved, smoothing = 0.65, peakHold = false) {
+    this.transform(iqInterleaved);
+    const N = this.size;
+    const re = this._re;
+    const im = this._im;
     const halfN = N >>> 1;
     const invNorm = this._invNorm;
     const binsDb = new Float32Array(N);
@@ -371,6 +378,37 @@ export class FirDecimator {
   }
 }
 
+const NOISE_SEGMENTS = 32;
+
+/**
+ * Noise power per Hz, for the automatic squelch. It covers the whole block, because
+ * noise from power supplies comes in pulses that one short FFT may hit or miss.
+ */
+class NoiseMeter {
+  constructor() {
+    this._fft = new FFT(1024);
+    this._power = new Float32Array(1024);
+    this._windowEnergy = this._fft._window.reduce((sum, w) => sum + w * w, 0);
+  }
+
+  /** Linear power per Hz, or null when the block is too short. */
+  measure(iq, sampleRate) {
+    const size = this._fft.size;
+    const pairs = iq.length >>> 1;
+    const count = Math.min(NOISE_SEGMENTS, Math.floor(pairs / size));
+    if (count === 0 || !(sampleRate > 0)) return null;
+    const { _re: re, _im: im } = this._fft;
+    const power = this._power.fill(0);
+    for (let s = 0; s < count; s++) {
+      this._fft.transform(iq, Math.floor((s * pairs) / count));
+      for (let i = 0; i < size; i++) power[i] += re[i] * re[i] + im[i] * im[i];
+    }
+    // Most of the band may be stations: take the quieter bins
+    const floor = power.sort()[Math.floor(size * 0.3)] / count;
+    return floor / (this._windowEnergy * sampleRate);
+  }
+}
+
 class Agc {
   constructor() {
     this.reset();
@@ -397,9 +435,8 @@ class Agc {
   }
 }
 
-// The automatic squelch opens this far above the noise in the channel. Noise alone
-// was seen up to ~5 dB on a real HackRF.
-const AUTO_SQUELCH_MARGIN_DB = 8;
+// The automatic squelch opens this far above the noise in the channel.
+const AUTO_SQUELCH_MARGIN_DB = 6;
 
 const clip = (v) => Math.max(-0.98, Math.min(0.98, v));
 
@@ -890,6 +927,7 @@ export class DspEngine {
     this.subtoneResampler = new LinearResampler();
     this._subtoneMode = null;
     this.fft = new FFT(fftSize);
+    this.noiseMeter = new NoiseMeter();
     this.demod = new SdrDemodulator(audioSampleRate);
     this.averaging = 0.62;
     this.peakHold = false;
@@ -1172,7 +1210,10 @@ export class DspEngine {
     // floor is per FFT bin, so flat noise already reads ~10*log10(bw/binHz) dB.
     const binHz = sampleRate > 0 ? sampleRate / this.fft.size : 1;
     const noiseIntegrationDb = 10 * Math.log10(Math.max(1, bw / binHz));
-    this.demod.noiseDb = spec.noiseFloorDb + noiseIntegrationDb;
+    if (this.demod.squelchAuto) {
+      const density = this.noiseMeter.measure(iqInterleaved, sampleRate);
+      this.demod.noiseDb = density === null ? null : 10 * Math.log10(density * bw + 1e-12);
+    }
     const demodulated = this.demod.process(this.blanker.process(channelIq, sampleRate), sampleRate);
     const { signalDb, squelchOpen, mpx, mpxRate, audioRate } = demodulated;
     let subBuf = this.demod._subBuf ? this.demod._subBuf.subarray(0, this.demod._subIdx) : null;
