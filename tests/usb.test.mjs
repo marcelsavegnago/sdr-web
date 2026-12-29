@@ -109,3 +109,24 @@ test("RTL-SDR selects the R820T input filter for each frequency", async () => {
   assert.equal(tunerReg(0x1b), 0x7b);
   assert.equal(tunerReg(0x17) & 0x08, 0x08);
 });
+
+test("HackRF antenna power is off by default, needs reception and goes off before the radio stops", async () => {
+  const usb = createStreamUsb();
+  const sent = [];
+  usb.controlTransferOut = async ({ request, value }) => {
+    sent.push([request, value]);
+    return { status: "ok" };
+  };
+  const radio = new HackRFDevice(usb);
+  radio._opened = true;
+  await assert.rejects(radio.setAntennaPower(true), /durante a recepção/);
+  await radio.startRx(() => {});
+  assert.deepEqual(sent, [[1, 1]]);
+  await radio.setAntennaPower(true);
+  const stopping = radio.stopRx();
+  await flush();
+  while (usb.pending.length) usb.complete(0);
+  await stopping;
+  assert.deepEqual(sent, [[1, 1], [23, 1], [23, 0], [1, 0]]);
+  assert.equal(radio.antennaPower, false);
+});

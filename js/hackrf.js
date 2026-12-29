@@ -20,6 +20,7 @@ export const HACKRF_REQUESTS = Object.freeze({
   AMP_ENABLE: 17,
   SET_LNA_GAIN: 19,
   SET_VGA_GAIN: 20,
+  ANTENNA_ENABLE: 23, // 3.3 V (50 mA at most) on the antenna port
   GET_M0_STATE: 41, // read-only: buffer health of the current reception
 });
 
@@ -114,6 +115,7 @@ export class HackRFDevice {
     this.lnaGain = 24;
     this.vgaGain = 20;
     this.ampEnabled = false;
+    this.antennaPower = false; // never on by itself: it can damage what is connected
     this.boardId = null;
     this.version = "";
     this._running = false;
@@ -254,6 +256,13 @@ export class HackRFDevice {
     this.ampEnabled = Boolean(enabled);
   }
 
+  /** Power for an active antenna. The firmware itself turns it off when reception stops. */
+  async setAntennaPower(enabled) {
+    if (enabled && !this._running) throw new Error("A alimentação de antena só pode ser ligada durante a recepção.");
+    await this._controlOut(HACKRF_REQUESTS.ANTENNA_ENABLE, enabled ? 1 : 0, 0);
+    this.antennaPower = Boolean(enabled);
+  }
+
   async setLnaGain(gainDb) {
     const g = clampLnaGain(gainDb);
     await this._controlIn(HACKRF_REQUESTS.SET_LNA_GAIN, 1, 0, g);
@@ -301,6 +310,9 @@ export class HackRFDevice {
 
     // Stop the radio first so pending bulk IN transfers can finish.
     if (this._opened && this.device?.opened) {
+      if (this.antennaPower) {
+        try { await this.setAntennaPower(false); } catch {}
+      }
       try {
         await this.setTransceiverMode(HACKRF_TRANSCEIVER_MODE.OFF);
       } catch {
