@@ -395,6 +395,14 @@
                 <div class="ctrl-header"><label for="scanHoldSlider">Espera pós-squelch (Hold)</label><strong id="scanHoldValue">3.0 s</strong></div>
                 <input type="range" id="scanHoldSlider" min="1000" max="15000" step="500" value="3000" />
               </div>
+              <div class="sub-ctrl">
+                <div class="ctrl-header"><label for="scanSnrSlider">Limiar SNR</label><strong id="scanSnrValue">12 dB</strong></div>
+                <input type="range" id="scanSnrSlider" min="0" max="40" step="1" value="12" />
+              </div>
+              <div class="sub-ctrl">
+                <div class="ctrl-header"><label for="scanMaxHoldSlider">Permanência máxima</label><strong id="scanMaxHoldValue">15 s</strong></div>
+                <input type="range" id="scanMaxHoldSlider" min="0" max="60" step="1" value="15" title="0 = sem limite" />
+              </div>
               <label class="toggle-row">
                 <input type="checkbox" id="scanAutoRecToggle" />
                 <span>Auto-gravar .wav nos hits</span>

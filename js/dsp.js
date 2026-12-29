@@ -671,6 +671,7 @@ export class SdrDemodulator {
 
 export class DspEngine {
   constructor(audioSampleRate = 48_000, fftSize = 2048) {
+    this.tuneSeq = 0;
     this.fft = new FFT(fftSize);
     this.demod = new SdrDemodulator(audioSampleRate);
     this.averaging = 0.62;
@@ -694,6 +695,15 @@ export class DspEngine {
   }
 
   configure(cfg = {}) {
+    if (Number.isFinite(cfg.tuneSeq)) {
+      if (cfg.tuneSeq !== this.tuneSeq) {
+        this.tuneSeq = cfg.tuneSeq;
+        this.resetSquelch();
+      }
+    }
+    if (cfg.resetSquelch === true) {
+      this.resetSquelch();
+    }
     if (cfg.fftSize && cfg.fftSize !== this.fft.size) {
       this.fft = new FFT(cfg.fftSize);
     }
@@ -711,6 +721,7 @@ export class DspEngine {
       this.demod.setMode(cfg.mode, typeof cfg.bandwidthHz === "number");
       if (prevMode !== this.demod.mode) {
         this.rdsDecoder.reset();
+        this.resetSquelch();
       }
     }
     if (typeof cfg.bandwidthHz === "number") {
@@ -752,10 +763,17 @@ export class DspEngine {
     if (which === "all" || which === "acars") this.acarsDecoder.reset();
   }
 
+  /** Clear squelch hysteresis/hold so a previous channel cannot leak into the next. */
+  resetSquelch() {
+    this.demod._squelchOpen = false;
+    this.demod._squelchHoldRemaining = 0;
+  }
+
   reset() {
     this.fft.resetSmoothing();
     this.fft.resetPeakHold();
     this.demod.reset();
+    this.resetSquelch();
     this.resetDecoders("all");
   }
 
@@ -811,6 +829,12 @@ export class DspEngine {
 
     const t1 = typeof performance !== "undefined" ? performance.now() : Date.now();
     const snrDb = Math.max(0, signalDb - spec.noiseFloorDb);
+    // Channel power integrates noise over the demod bandwidth, while the noise
+    // floor is per FFT bin, so flat noise already reads ~10*log10(bw/binHz) dB.
+    // Normalize by that so noise-only channels read ~0-4 dB regardless of mode.
+    const binHz = sampleRate > 0 ? sampleRate / this.fft.size : 1;
+    const noiseIntegrationDb = 10 * Math.log10(Math.max(1, this.demod.bandwidthHz / binHz));
+    const channelSnrDb = Math.max(0, snrDb - noiseIntegrationDb);
     const sUnits = dbfsToSUnits(signalDb);
 
     return {
@@ -829,8 +853,11 @@ export class DspEngine {
         signalDb,
         noiseDb: spec.noiseFloorDb,
         snrDb,
+        channelSnrDb,
         sUnits,
         squelchOpen,
+        squelchDb: this.demod.squelchDb,
+        tuneSeq: this.tuneSeq || 0,
         clipPct: clipRatio * 100,
         dspMs: t1 - t0,
       },

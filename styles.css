@@ -1071,6 +1071,22 @@ select {
   color: #fda4af;
 }
 
+button.hit-item {
+  display: block;
+  width: 100%;
+  text-align: left;
+  font: inherit;
+  font-size: 11px;
+  color: inherit;
+  cursor: pointer;
+}
+
+button.hit-item:hover,
+button.hit-item:focus-visible {
+  border-color: var(--accent, #38bdf8);
+  outline: none;
+}
+
 .hit-item,
 .aprs-item {
   padding: 6px 8px;

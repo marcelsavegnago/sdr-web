@@ -7,7 +7,7 @@ import { SpectrumView } from "./spectrum.js";
 import { AudioPlayer } from "./audio.js";
 import { WavRecorder } from "./wav.js";
 import { MemoryStore } from "./memories.js";
-import { ScannerController } from "./scanner.js";
+import { ScannerController, validateScanRange } from "./scanner.js";
 import { AdsbTracker, DEFAULT_RADAR_REF } from "./adsb.js";
 import { RadarMapView } from "./map.js";
 
@@ -81,7 +81,16 @@ const state = {
   amp: false,
   acarsMessages: [],
   viewMode: "spectrum",
+  tuneSeq: 0,
 };
+
+// Set when frequency/mode changes; delivered with the next DSP config so the
+// engine clears squelch hysteresis left over from the previous channel.
+let pendingSquelchReset = false;
+let isConnecting = false;
+let scannerOwnedRecording = false;
+let scanStartBusy = false;
+
 
 // DSP Worker with transparent main-thread fallback
 let dspWorker = null;
@@ -173,6 +182,11 @@ const recCount = $("recCount");
 
 const spectrumView = new SpectrumView($("spectrumCanvas"), $("waterfallCanvas"), {
   onOffsetChange: (off) => {
+    if (scanner.running && off !== state.offsetHz) scanner.stop();
+    if (off !== state.offsetHz) {
+      state.tuneSeq++;
+      pendingSquelchReset = true;
+    }
     state.offsetHz = off;
     syncDspConfig();
     renderVfo();
@@ -212,6 +226,9 @@ function initDsp() {
       const msg = e.data;
       if (msg && msg.type === "result") {
         state.workerInFlight = Math.max(0, state.workerInFlight - 1);
+        // Drop results computed for a previous tuning (stale blocks in flight).
+        const seq = Number.isFinite(msg.tuneSeq) ? msg.tuneSeq : msg.metrics?.tuneSeq;
+        if (Number.isFinite(seq) && seq !== state.tuneSeq) return;
         handleDspResult(msg);
       }
     };
@@ -251,7 +268,10 @@ function syncDspConfig() {
     centerFreqHz: state.centerFreqHz,
     adsbEnabled: state.adsbEnabled,
     acarsEnabled: state.acarsEnabled,
+    tuneSeq: state.tuneSeq,
+    resetSquelch: pendingSquelchReset,
   };
+  pendingSquelchReset = false;
   if (dspWorker) {
     dspWorker.postMessage({ type: "config", config: cfg });
   } else if (fallbackEngine) {
@@ -294,6 +314,7 @@ function handleIqBlock(iq, sampleRate, clipRatio) {
     );
   } else if (fallbackEngine) {
     const res = fallbackEngine.processBlock(iq, state.sampleRate, clipRatio);
+    res.tuneSeq = res.metrics.tuneSeq;
     handleDspResult(res);
   }
 }
@@ -319,6 +340,7 @@ function handleDspResult(res) {
   metricSquelch.textContent = metrics.squelchOpen ? "ABERTO" : "FECHADO";
   metricSquelch.dataset.open = metrics.squelchOpen ? "true" : "false";
   metricClip.textContent = `${metrics.clipPct.toFixed(1)}%`;
+  state.lastMetrics = metrics;
   if (scanner.running) {
     scanner.tick(metrics);
   }
@@ -404,10 +426,23 @@ function renderVfo() {
   }
 }
 
-async function tuneToFrequency(targetHz, keepOffset = false) {
+async function tuneToFrequency(targetHz, keepOffset = false, options = {}) {
+  // Manual tuning (VFO, direct MHz, presets, memories...) stops a running scanner.
+  if (!options.fromScanner && scanner.running) {
+    scanner.stop();
+  }
   const clamped = Math.max(1_000_000, Math.min(6_000_000_000, Math.round(targetHz)));
-  if (keepOffset && Math.abs(clamped - state.centerFreqHz) <= state.sampleRate * 0.44) {
-    state.offsetHz = clamped - state.centerFreqHz;
+  const useOffset = keepOffset && Math.abs(clamped - state.centerFreqHz) <= state.sampleRate * 0.44;
+  const nextOffset = useOffset ? clamped - state.centerFreqHz : 0;
+  const nextCenter = useOffset ? state.centerFreqHz : clamped;
+  const changed = nextCenter !== state.centerFreqHz || nextOffset !== state.offsetHz;
+
+  // Serialize concurrent tunes: only the newest request may apply post-tune state.
+  const reqSeq = changed ? ++state.tuneSeq : state.tuneSeq;
+  if (changed) pendingSquelchReset = true;
+
+  if (useOffset) {
+    state.offsetHz = nextOffset;
   } else {
     state.centerFreqHz = clamped;
     state.offsetHz = 0;
@@ -415,21 +450,36 @@ async function tuneToFrequency(targetHz, keepOffset = false) {
       try {
         await state.device.setFrequency(clamped);
       } catch (err) {
-        showError(`Erro ao sintonizar: ${err.message}`);
+        if (reqSeq === state.tuneSeq) showError("Erro ao sintonizar: " + err.message);
       }
     }
   }
+  if (reqSeq !== state.tuneSeq) {
+    // Superseded: if this older hardware tune landed after the newer one,
+    // re-assert the newest center frequency so hardware matches the UI.
+    if (!useOffset && state.device && typeof state.device.setFrequency === "function") {
+      try {
+        await state.device.setFrequency(state.centerFreqHz);
+      } catch {
+        // ignore
+      }
+    }
+    return false;
+  }
+
   if (Math.abs(clamped - 1_090_000_000) <= 500_000) {
     state.adsbEnabled = true;
     if (state.sampleRate !== 2_000_000) {
       await setSampleRateValue(2_000_000);
+      if (reqSeq !== state.tuneSeq) return false;
     }
   } else {
     state.adsbEnabled = false;
   }
-  resetDecoders("rds");
+  if (changed) resetDecoders("rds");
   syncDspConfig();
   renderVfo();
+  return true;
 }
 
 async function setSampleRateValue(sr) {
@@ -448,6 +498,10 @@ async function setSampleRateValue(sr) {
 
 function setMode(mode) {
   if (!MODE_CONFIG[mode]) return;
+  if (state.mode !== mode) {
+    state.tuneSeq++;
+    pendingSquelchReset = true;
+  }
   state.mode = mode;
   state.bandwidthHz = MODE_CONFIG[mode].defaultBw;
   modeButtons.forEach((b) => b.classList.toggle("active", b.dataset.mode === mode));
@@ -591,6 +645,16 @@ async function activateAdsbRadar() {
 }
 
 async function connectDevice(type) {
+  if (isConnecting) return false;
+  isConnecting = true;
+  try {
+    return await connectDeviceInner(type);
+  } finally {
+    isConnecting = false;
+  }
+}
+
+async function connectDeviceInner(type) {
   hideError();
   await disconnectCurrent();
 
@@ -619,6 +683,7 @@ async function connectDevice(type) {
       gainRtlsdr.classList.remove("hidden");
     } else {
       dev = new DemoSDRDevice();
+      state.demoDevicesCreated = (state.demoDevicesCreated || 0) + 1;
       await dev.open();
       state.sampleRate = dev.sampleRate;
       await dev.setFrequency(state.centerFreqHz);
@@ -670,6 +735,7 @@ function updateRecordButtons() {
 function toggleRecording() {
   if (recorder.recording) {
     recorder.stop();
+    scannerOwnedRecording = false;
   } else {
     recorder.start({ freqHz: getTunedFreqHz(), mode: state.mode }, "manual");
   }
@@ -1226,21 +1292,27 @@ const scanner = new ScannerController({
       state.bandwidthHz = clampBandwidth(ch.mode, ch.bandwidthHz);
       syncBwUi();
     }
-    tuneToFrequency(ch.freqHz, false);
+    const p = tuneToFrequency(ch.freqHz, false, { fromScanner: true });
+    // tuneToFrequency bumps state.tuneSeq synchronously before its first await.
+    scanner.expectTuneSeq(state.tuneSeq);
+    return p;
   },
   onStateChange: () => renderScannerUi(),
   onHit: () => renderScannerUi(),
   onRecordStart: (ch) => {
+    // Never take over (or later stop) a recording the user started manually.
     if (!recorder.recording) {
-      recorder.start({ freqHz: ch.freqHz, mode: ch.mode });
+      recorder.start({ freqHz: ch.freqHz, mode: ch.mode }, "scanner");
+      scannerOwnedRecording = true;
       updateRecordButtons();
     }
   },
   onRecordStop: () => {
-    if (recorder.recording) {
+    if (scannerOwnedRecording && recorder.recording) {
       recorder.stop();
       updateRecordButtons();
     }
+    scannerOwnedRecording = false;
   },
 });
 
@@ -1283,8 +1355,18 @@ function renderScannerUi() {
   } else {
     scanHitsList.innerHTML = "";
     for (const h of scanner.hits.slice(0, 30)) {
-      const el = document.createElement("div");
+      const el = document.createElement("button");
+      el.type = "button";
       el.className = "hit-item";
+      el.dataset.freqHz = String(h.freqHz);
+      el.dataset.mode = h.mode;
+      el.title = "Sintonizar " + (h.freqHz / 1e6).toFixed(3) + " MHz (" + h.mode + ")";
+      el.setAttribute("aria-label", "Sintonizar hit " + h.name + " em " + (h.freqHz / 1e6).toFixed(3) + " MHz");
+      el.addEventListener("click", async () => {
+        if (scanner.running) scanner.stop();
+        if (MODE_CONFIG[h.mode]) setMode(h.mode);
+        await tuneToFrequency(h.freqHz, false);
+      });
       const timeStr = new Date(h.timestamp).toLocaleTimeString("pt-BR");
       el.innerHTML = `
         <div class="hit-top">
@@ -1325,31 +1407,75 @@ scanAutoRecToggle.addEventListener("change", () => {
   scanner.configure({ autoRecord: scanAutoRecToggle.checked });
 });
 
+function readScannerControls() {
+  const snrEl = $("scanSnrSlider");
+  const maxHoldEl = $("scanMaxHoldSlider");
+  scanner.configure({
+    group: scanGroupSelect.value,
+    rangeMode: scanRangeModeSelect.value,
+    dwellMs: Number(scanDwellSlider.value),
+    holdMs: Number(scanHoldSlider.value),
+    autoRecord: scanAutoRecToggle.checked,
+    minSnrDb: snrEl ? Number(snrEl.value) : 12,
+    maxHoldSec: maxHoldEl ? Number(maxHoldEl.value) : 15,
+  });
+}
+
 btnScanToggle.addEventListener("click", async () => {
   if (scanner.running) {
     scanner.stop();
     return;
   }
-  if (!state.device) {
-    await connectDevice("demo");
-  }
-  const startMhz = parseFloat(scanStartMhz.value.replace(",", ".")) || 144.0;
-  const endMhz = parseFloat(scanEndMhz.value.replace(",", ".")) || 148.0;
-  scanner.configure({
-    group: scanGroupSelect.value,
-    startHz: Math.round(startMhz * 1e6),
-    endHz: Math.round(endMhz * 1e6),
-    stepHz: Number(scanStepSelect.value) || 25_000,
-    rangeMode: scanRangeModeSelect.value,
-    dwellMs: Number(scanDwellSlider.value),
-    holdMs: Number(scanHoldSlider.value),
-    autoRecord: scanAutoRecToggle.checked,
-  });
-  const res = scanner.start(memoryStore.getAll());
-  if (!res.ok) {
-    showError(res.reason || "Nenhum canal disponível para o scanner.");
+  if (scanStartBusy || isConnecting) return;
+  scanStartBusy = true;
+  btnScanToggle.disabled = true;
+  try {
+    hideError();
+    let range = null;
+    if (scanner.config.mode === "range") {
+      range = validateScanRange(scanStartMhz.value, scanEndMhz.value, scanStepSelect.value);
+      if (!range.ok) {
+        showError(range.error);
+        return;
+      }
+    }
+    if (!state.device) {
+      await connectDevice("demo");
+      if (!state.device) return; // connection failed or cancelled
+    }
+    readScannerControls();
+    if (range) {
+      scanner.configure({ startHz: range.startHz, endHz: range.endHz, stepHz: range.stepHz });
+    }
+    const res = scanner.start(memoryStore.getAll());
+    if (!res.ok) {
+      showError(res.reason || "Nenhum canal disponível para o scanner.");
+    }
+  } finally {
+    scanStartBusy = false;
+    btnScanToggle.disabled = false;
   }
 });
+
+const scanSnrSlider = $("scanSnrSlider");
+const scanSnrValue = $("scanSnrValue");
+if (scanSnrSlider) {
+  scanSnrSlider.addEventListener("input", () => {
+    const v = Number(scanSnrSlider.value);
+    scanSnrValue.textContent = v + " dB";
+    scanner.configure({ minSnrDb: v });
+  });
+}
+
+const scanMaxHoldSlider = $("scanMaxHoldSlider");
+const scanMaxHoldValue = $("scanMaxHoldValue");
+if (scanMaxHoldSlider) {
+  scanMaxHoldSlider.addEventListener("input", () => {
+    const v = Number(scanMaxHoldSlider.value);
+    scanMaxHoldValue.textContent = v > 0 ? v + " s" : "sem limite";
+    scanner.configure({ maxHoldSec: v });
+  });
+}
 
 btnScanSkip.addEventListener("click", () => scanner.skipCurrent());
 btnScanClearSkipped.addEventListener("click", () => scanner.clearSkipped());

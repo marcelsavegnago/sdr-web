@@ -21,6 +21,9 @@ export class ScannerController {
       dwellMs: 900,
       holdMs: 3_000,
       autoRecord: false,
+      minSnrDb: 12,
+      maxHoldSec: 15,
+      settleMs: 80,
     };
 
     this.running = false;
@@ -32,6 +35,8 @@ export class ScannerController {
     this._squelchClosedAt = null;
     this._recordingForHit = false;
     this._skipped = new Map(); // key -> { key, freqHz, mode, name }
+    this._expectedTuneSeq = null;
+    this._holdStartedAt = 0;
     this.hits = [];
     this._hitSeq = 0;
   }
@@ -64,6 +69,39 @@ export class ScannerController {
     if (typeof partial.autoRecord === "boolean") {
       this.config.autoRecord = partial.autoRecord;
     }
+    if (Number.isFinite(partial.minSnrDb)) {
+      this.config.minSnrDb = Math.max(0, Math.min(40, partial.minSnrDb));
+    }
+    if (Number.isFinite(partial.maxHoldSec)) {
+      this.config.maxHoldSec = Math.max(0, Math.min(600, partial.maxHoldSec));
+    }
+    if (Number.isFinite(partial.settleMs)) {
+      this.config.settleMs = Math.max(0, Math.min(1_000, Math.round(partial.settleMs)));
+    }
+  }
+
+  static metricSnr(metrics = {}) {
+    // Prefer the bandwidth-normalized channel SNR when the DSP provides it.
+    if (Number.isFinite(metrics.channelSnrDb)) return metrics.channelSnrDb;
+    return Number.isFinite(metrics.snrDb) ? metrics.snrDb : null;
+  }
+
+  isSignal(metrics = {}) {
+    const snrDb = ScannerController.metricSnr(metrics);
+    if (snrDb === null) {
+      // Backwards compatibility: callers that only provide squelchOpen.
+      return Boolean(metrics.squelchOpen);
+    }
+    if (snrDb < this.config.minSnrDb) return false;
+    const squelchDb = Number.isFinite(metrics.squelchDb) ? metrics.squelchDb : null;
+    if (
+      squelchDb !== null &&
+      squelchDb > ScannerController.DEFAULT_RADIO_SQUELCH_DB &&
+      metrics.squelchOpen === false
+    ) {
+      return false;
+    }
+    return true;
   }
 
   _channelKey(ch) {
@@ -130,6 +168,11 @@ export class ScannerController {
     this._emitState();
   }
 
+  /** Tell the scanner which tuneSeq belongs to the channel it just tuned to. */
+  expectTuneSeq(seq) {
+    this._expectedTuneSeq = Number.isFinite(seq) ? seq : null;
+  }
+
   getCurrentChannel() {
     if (this._index < 0 || this._index >= this._channels.length) return null;
     return this._channels[this._index];
@@ -179,6 +222,7 @@ export class ScannerController {
       if (!this._skipped.has(this._channelKey(ch))) {
         this._index = nextIdx;
         this._enteredAt = now;
+        this._expectedTuneSeq = null;
         this._activeHit = null;
         this._squelchClosedAt = null;
         this.state = "scanning";
@@ -221,37 +265,63 @@ export class ScannerController {
     const cur = this.getCurrentChannel();
     if (!cur) return;
 
-    const squelchOpen = Boolean(metrics.squelchOpen);
-    const snrDb = Number.isFinite(metrics.snrDb) ? metrics.snrDb : 0;
+    // Ignore stale DSP results produced before the latest channel hop.
+    if (
+      Number.isFinite(metrics.tuneSeq) &&
+      Number.isFinite(this._expectedTuneSeq) &&
+      metrics.tuneSeq !== this._expectedTuneSeq
+    ) {
+      return;
+    }
 
-    if (squelchOpen) {
+    const snrMeasured = ScannerController.metricSnr(metrics);
+    const snrDb = snrMeasured === null ? 0 : snrMeasured;
+    let signal = this.isSignal(metrics);
+
+    // Settle window right after hopping: the DSP/hardware may still be
+    // delivering blocks from the previous channel.
+    if (!this._activeHit && now - this._enteredAt < this.config.settleMs) {
+      return;
+    }
+
+    if (signal) {
       if (!this._activeHit) {
         this._activeHit = {
           startedAt: now,
           peakSnrDb: snrDb,
           target: cur,
         };
+        this._holdStartedAt = now;
         this.state = "holding";
         if (this.config.autoRecord) {
           this._recordingForHit = true;
           this.callbacks.onRecordStart(cur);
         }
         this._emitState();
-      } else {
-        if (snrDb > this._activeHit.peakSnrDb) {
-          this._activeHit.peakSnrDb = snrDb;
-        }
+      } else if (snrDb > this._activeHit.peakSnrDb) {
+        this._activeHit.peakSnrDb = snrDb;
       }
       this._squelchClosedAt = null;
+
+      if (
+        this.config.maxHoldSec > 0 &&
+        now - this._holdStartedAt >= this.config.maxHoldSec * 1000
+      ) {
+        this._finalizeHit(now);
+        this._advance(now);
+      }
       return;
     }
 
-    // Squelch closed
+    // No signal
     if (this._activeHit) {
       if (this._squelchClosedAt === null) {
         this._squelchClosedAt = now;
       }
-      if (now - this._squelchClosedAt >= this.config.holdMs) {
+      const heldTooLong =
+        this.config.maxHoldSec > 0 &&
+        now - this._holdStartedAt >= this.config.maxHoldSec * 1000;
+      if (now - this._squelchClosedAt >= this.config.holdMs || heldTooLong) {
         this._finalizeHit(now);
         this._advance(now);
       }
@@ -261,6 +331,10 @@ export class ScannerController {
     if (now - this._enteredAt >= this.config.dwellMs) {
       this._advance(now);
     }
+  }
+
+  processMetrics(metrics = {}, nowOverride = null) {
+    return this.tick(metrics, nowOverride);
   }
 
   getStatus() {
@@ -280,4 +354,64 @@ export class ScannerController {
   _emitState() {
     this.callbacks.onStateChange(this.getStatus());
   }
+}
+
+ScannerController.DEFAULT_RADIO_SQUELCH_DB = -70;
+ScannerController.MAX_RANGE_CHANNELS = 2_000;
+
+/**
+ * Strict decimal parser accepting comma or dot as decimal separator.
+ * Rejects empty strings, "abc", "118.0.5", "1e3", hex, etc.
+ */
+export function parseStrictDecimal(raw) {
+  if (typeof raw === "number") return Number.isFinite(raw) ? raw : null;
+  if (typeof raw !== "string") return null;
+  const s = raw.trim().replace(",", ".");
+  if (!/^[+-]?(\d+(\.\d*)?|\.\d+)$/.test(s)) return null;
+  const v = Number(s);
+  return Number.isFinite(v) ? v : null;
+}
+
+/**
+ * Validate range-scan inputs (strings from the UI or numbers).
+ * startMhz/endMhz in MHz, step in Hz (number or string).
+ * Returns { ok: true, startHz, endHz, stepHz, channelCount } or { ok: false, error }.
+ */
+export function validateScanRange(startMhz, endMhz, step) {
+  const start = parseStrictDecimal(startMhz);
+  const end = parseStrictDecimal(endMhz);
+  const stepVal = parseStrictDecimal(step);
+  if (start === null) {
+    return { ok: false, error: "Faixa inválida: início '" + String(startMhz ?? "").trim() + "' não é um número em MHz." };
+  }
+  if (end === null) {
+    return { ok: false, error: "Faixa inválida: fim '" + String(endMhz ?? "").trim() + "' não é um número em MHz." };
+  }
+  if (stepVal === null) {
+    return { ok: false, error: "Faixa inválida: passo '" + String(step ?? "").trim() + "' não é um número." };
+  }
+  for (const [label, v] of [["início", start], ["fim", end]]) {
+    if (v < 1 || v > 6000) {
+      return { ok: false, error: "Faixa inválida: " + label + " deve estar entre 1 e 6000 MHz." };
+    }
+  }
+  if (start >= end) {
+    return { ok: false, error: "Faixa inválida: o início deve ser menor que o fim." };
+  }
+  const stepHz = Math.round(stepVal);
+  if (!(stepHz > 0)) {
+    return { ok: false, error: "Faixa inválida: o passo deve ser maior que zero." };
+  }
+  const startHz = Math.round(start * 1e6);
+  const endHz = Math.round(end * 1e6);
+  const channelCount = Math.floor((endHz - startHz) / stepHz) + 1;
+  const maxChannels = ScannerController.MAX_RANGE_CHANNELS;
+  if (channelCount > maxChannels) {
+    return {
+      ok: false,
+      error: "Faixa muito grande: " + channelCount.toLocaleString("pt-BR") + " canais (máximo " + maxChannels.toLocaleString("pt-BR") + "). Aumente o passo ou reduza a faixa.",
+      channelCount,
+    };
+  }
+  return { ok: true, startHz, endHz, stepHz, channelCount };
 }

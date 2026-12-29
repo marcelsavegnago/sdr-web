@@ -250,3 +250,182 @@ test("ScannerController cycles memories, holds on squelch open, logs hit, and sk
   scanner.stop();
   assert.equal(scanner.running, false);
 });
+
+// ---------------------------------------------------------------------------
+// Scanner fixes: SNR threshold, stale tuneSeq / settle, max-hold, range validation
+// ---------------------------------------------------------------------------
+import { validateScanRange, parseStrictDecimal } from "../js/scanner.js";
+import { DspEngine } from "../js/dsp.js";
+
+const scanMems = [
+  { name: "Ch1", freqHz: 119_750_000, mode: "AM", bandwidthHz: 8000, group: "Aviação", scan: true },
+  { name: "Ch2", freqHz: 126_800_000, mode: "AM", bandwidthHz: 8000, group: "Aviação", scan: true },
+  { name: "Ch3", freqHz: 146_520_000, mode: "NFM", bandwidthHz: 12500, group: "HAM", scan: true },
+];
+
+test("Scanner SNR threshold ignores flat noise floor even when radio squelch is open", () => {
+  let now = 0;
+  const tuned = [];
+  let recStarts = 0;
+  const scanner = new ScannerController({
+    nowFn: () => now,
+    onTune: (ch) => tuned.push(ch.freqHz),
+    onRecordStart: () => recStarts++,
+  });
+  scanner.configure({ mode: "memories", dwellMs: 500, autoRecord: true });
+  assert.equal(scanner.config.minSnrDb, 12, "default SNR threshold is 12 dB");
+  scanner.start(scanMems);
+  // Default radio squelch (-70 dBFS) is open on noise at ~-59 dBFS, but SNR is ~0-4 dB.
+  for (let i = 0; i < 12; i++) {
+    now += 300;
+    scanner.processMetrics({ squelchOpen: true, squelchDb: -70, snrDb: i % 2 ? 3.5 : 0.5 });
+    assert.equal(scanner.state, "scanning", "noise must not lock the scanner");
+  }
+  assert.ok(tuned.length >= 4, "scanner keeps stepping through channels");
+  assert.equal(recStarts, 0, "no recording on noise");
+  assert.equal(scanner.hits.length, 0);
+
+  // Real signal with SNR >= 12 dB locks.
+  now += 200;
+  scanner.processMetrics({ squelchOpen: true, squelchDb: -70, snrDb: 15 });
+  assert.equal(scanner.state, "holding");
+  assert.equal(recStarts, 1);
+
+  // User-raised radio squelch still vetoes.
+  scanner.stop();
+  scanner.start(scanMems);
+  now += 200;
+  scanner.processMetrics({ squelchOpen: false, squelchDb: -30, snrDb: 20 });
+  assert.equal(scanner.state, "scanning", "closed user squelch above default vetoes lock");
+});
+
+test("Scanner ignores stale metrics (tuneSeq) and settles after a channel hop / skip", () => {
+  let now = 0;
+  const tuned = [];
+  let recStarts = 0;
+  const scanner = new ScannerController({
+    nowFn: () => now,
+    onTune: (ch) => tuned.push(ch.freqHz),
+    onRecordStart: () => recStarts++,
+  });
+  scanner.configure({ mode: "memories", dwellMs: 500, holdMs: 1000, autoRecord: true });
+  scanner.start(scanMems);
+  scanner.expectTuneSeq(5);
+  now += 200;
+  scanner.processMetrics({ squelchOpen: true, snrDb: 25, tuneSeq: 5 });
+  assert.equal(scanner.state, "holding");
+  assert.equal(recStarts, 1);
+
+  // Skip from active channel to the next (empty) channel.
+  scanner.skipCurrent();
+  assert.equal(tuned[tuned.length - 1], 126_800_000);
+  scanner.expectTuneSeq(7);
+
+  // Stale block from the previous active channel (old tuneSeq) must be ignored.
+  now += 150;
+  scanner.processMetrics({ squelchOpen: true, snrDb: 25, tuneSeq: 5 });
+  assert.equal(scanner.state, "scanning", "stale tuneSeq must not cause a false lock");
+
+  // Even with the right seq, metrics inside the settle window are ignored.
+  now = scanner._enteredAt + 40;
+  scanner.processMetrics({ squelchOpen: true, snrDb: 25, tuneSeq: 7 });
+  assert.equal(scanner.state, "scanning", "settle window must not lock");
+
+  // After settling, empty channel noise does not lock and dwell advances.
+  now = scanner._enteredAt + 120;
+  scanner.processMetrics({ squelchOpen: true, snrDb: 2, tuneSeq: 7 });
+  assert.equal(scanner.state, "scanning");
+  now = scanner._enteredAt + 600;
+  scanner.processMetrics({ squelchOpen: true, snrDb: 2, tuneSeq: 7 });
+  assert.equal(tuned[tuned.length - 1], 146_520_000);
+  assert.equal(recStarts, 1, "no false WAV recording after skip");
+  assert.equal(scanner.hits.length, 1, "only the real hit on the skipped channel is logged");
+  scanner.stop();
+});
+
+test("Scanner max-hold timeout releases a continuous carrier", () => {
+  let now = 0;
+  const tuned = [];
+  let recStops = 0;
+  const scanner = new ScannerController({
+    nowFn: () => now,
+    onTune: (ch) => tuned.push(ch.freqHz),
+    onRecordStop: () => recStops++,
+  });
+  scanner.configure({ mode: "memories", dwellMs: 500, autoRecord: true, maxHoldSec: 15 });
+  assert.equal(scanner.config.maxHoldSec, 15);
+  scanner.start(scanMems);
+  now += 200;
+  scanner.processMetrics({ squelchOpen: true, snrDb: 30 });
+  assert.equal(scanner.state, "holding");
+  for (let t = 0; t < 14; t++) {
+    now += 1000;
+    scanner.processMetrics({ squelchOpen: true, snrDb: 30 });
+    assert.equal(scanner.state, "holding");
+  }
+  now += 1000;
+  scanner.processMetrics({ squelchOpen: true, snrDb: 30 });
+  assert.equal(scanner.hits.length, 1, "hit finalized at max hold");
+  assert.equal(recStops, 1, "recording stopped at max hold");
+  assert.equal(tuned[tuned.length - 1], 126_800_000, "advanced to next channel");
+
+  // maxHoldSec = 0 means no limit.
+  scanner.stop();
+  scanner.configure({ maxHoldSec: 0 });
+  scanner.start(scanMems);
+  now += 200;
+  scanner.processMetrics({ squelchOpen: true, snrDb: 30 });
+  now += 120_000;
+  scanner.processMetrics({ squelchOpen: true, snrDb: 30 });
+  assert.equal(scanner.state, "holding", "0 = sem limite");
+  scanner.stop();
+});
+
+test("Range scan validation rejects invalid input with Portuguese errors", () => {
+  assert.equal(parseStrictDecimal("144,5"), 144.5);
+  assert.equal(parseStrictDecimal("144.5"), 144.5);
+  for (const bad of ["abc", "118.0.5", "", "  ", "1e3", "12,3,4"]) {
+    assert.equal(parseStrictDecimal(bad), null, `should reject ${JSON.stringify(bad)}`);
+  }
+  assert.equal(validateScanRange("abc", "148", "25000").ok, false);
+  assert.match(validateScanRange("abc", "148", "25000").error, /Faixa inválida/);
+  assert.equal(validateScanRange("144", "", "25000").ok, false);
+  assert.equal(validateScanRange("118.0.5", "120", "25000").ok, false);
+  assert.match(validateScanRange("120", "119", "25000").error, /início deve ser menor/);
+  assert.equal(validateScanRange("120", "120", "25000").ok, false);
+  assert.match(validateScanRange("0.5", "2", "25000").error, /entre 1 e 6000/);
+  assert.match(validateScanRange("100", "6001", "25000").error, /entre 1 e 6000/);
+  assert.equal(validateScanRange("144", "148", "0").ok, false);
+  assert.equal(validateScanRange("144", "148", "-5").ok, false);
+  const ok = validateScanRange("144,000", "148.000", "25000");
+  assert.equal(ok.ok, true);
+  assert.equal(ok.startHz, 144_000_000);
+  assert.equal(ok.endHz, 148_000_000);
+  assert.equal(ok.channelCount, 161);
+  const big = validateScanRange("144", "148", "1000");
+  assert.equal(big.ok, false);
+  assert.match(big.error, /máximo 2\.000/);
+});
+
+test("DspEngine resetSquelch clears squelch hold and tuneSeq change resets squelch", () => {
+  const eng = new DspEngine(48_000, 2048);
+  eng.demod._squelchOpen = true;
+  eng.demod._squelchHoldRemaining = 1000;
+  eng.resetSquelch();
+  assert.equal(eng.demod._squelchOpen, false);
+  assert.equal(eng.demod._squelchHoldRemaining, 0);
+
+  eng.demod._squelchOpen = true;
+  eng.configure({ tuneSeq: 3 });
+  assert.equal(eng.tuneSeq, 3);
+  assert.equal(eng.demod._squelchOpen, false, "new tuneSeq resets squelch");
+
+  eng.demod._squelchOpen = true;
+  eng.configure({ tuneSeq: 3, squelchDb: -60 });
+  assert.equal(eng.demod._squelchOpen, true, "same tuneSeq keeps squelch state");
+
+  const iq = new Float32Array(4096);
+  const res = eng.processBlock(iq, 1_024_000, 0);
+  assert.equal(res.metrics.tuneSeq, 3);
+  assert.equal(res.metrics.squelchDb, -60);
+});

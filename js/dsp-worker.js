@@ -12,6 +12,11 @@ self.onmessage = (event) => {
     return;
   }
 
+  if (msg.type === "resetSquelch") {
+    engine.resetSquelch();
+    return;
+  }
+
   if (msg.type === "resetPeak") {
     engine.resetPeakHold();
     return;
@@ -41,6 +46,7 @@ self.onmessage = (event) => {
         audio: res.audio,
         decoded: res.decoded,
         metrics: res.metrics,
+        tuneSeq: res.metrics.tuneSeq,
       },
       transfer
     );
