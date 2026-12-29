@@ -185,7 +185,7 @@ export class FFT {
 
     for (let i = 0; i < N; i++) {
       const src = (i + halfN) & (N - 1);
-      const mag = Math.hypot(re[src], im[src]) * invNorm;
+      const mag = Math.sqrt(re[src] * re[src] + im[src] * im[src]) * invNorm;
       let db = 20 * Math.log10(mag + 1e-9);
       if (db < -130) db = -130;
       if (db > 5) db = 5;
@@ -289,9 +289,22 @@ const FIR_KAISER_BETA = 6.76; // ~70 dB stopband
 const FIR_WIDTH_FACTOR = 4.32; // transition width [output rates] = factor / taps per output
 const FIR_MAX_SPAN = 26; // taps per output sample, bounds CPU at high sample rates
 
+const firSpan = (passHz, stopHz, outputRate) =>
+  Math.max(4, Math.ceil((FIR_WIDTH_FACTOR * outputRate) / Math.max(1, stopHz - passHz)));
+
+/** Decimation close to inputRate / targetRate that can be split in two stages. */
+export function chooseDecimation(inputRate, targetRate) {
+  const factor = Math.max(1, Math.round(inputRate / targetRate));
+  if (factor < 11) return factor;
+  for (let d = 2; d * d <= factor; d++) if (factor % d === 0) return factor;
+  return factor + 1; // prime
+}
+
 /**
  * Decimating complex low-pass FIR (Kaiser-windowed sinc). Unlike averaging the
  * input samples, it rejects stations that would fold onto the tuned channel.
+ * Large factors are split: a short filter first lowers the rate, removing only what
+ * would fold onto the channel, and the sharp one runs on far fewer samples.
  */
 export class FirDecimator {
   constructor() {
@@ -304,9 +317,26 @@ export class FirDecimator {
     const key = `${factor}:${inputRate}:${passHz}:${stopHz}`;
     if (key === this._key) return;
     this._key = key;
-    const outputRate = inputRate / factor;
-    const width = Math.max(1, stopHz - passHz) / outputRate;
-    const span = Math.min(FIR_MAX_SPAN, Math.max(4, Math.ceil(FIR_WIDTH_FACTOR / width)));
+    const span = Math.min(FIR_MAX_SPAN, firSpan(passHz, stopHz, inputRate / factor));
+    let first = 1;
+    let bestCost = span; // multiplications per input sample
+    for (let f = 2; f <= factor / 2; f++) {
+      const middleRate = inputRate / f;
+      if (factor % f !== 0 || middleRate - stopHz <= passHz) continue;
+      const firstSpan = firSpan(passHz, middleRate - stopHz, middleRate);
+      if (firstSpan > FIR_MAX_SPAN || firstSpan + span / f >= bestCost) continue;
+      bestCost = firstSpan + span / f;
+      first = f;
+    }
+    this._first = null;
+    if (first > 1) {
+      this._first = new FirDecimator();
+      this._first._design(first, inputRate, passHz, inputRate / first - stopHz, firSpan(passHz, inputRate / first - stopHz, inputRate / first));
+    }
+    this._design(factor / first, inputRate / first, passHz, stopHz, span);
+  }
+
+  _design(factor, inputRate, passHz, stopHz, span) {
     const n = span * factor + 1;
     const cutoff = (passHz + stopHz) / 2 / inputRate;
     const mid = (n - 1) / 2;
@@ -326,6 +356,7 @@ export class FirDecimator {
   }
 
   reset() {
+    this._first?.reset();
     const history = this.taps ? this.taps.length - 1 : 0;
     this._history = history;
     this._i = new Float32Array(history);
@@ -337,6 +368,10 @@ export class FirDecimator {
 
   /** Buffers with room for `count` new samples, to be written from index `offset`. */
   begin(count) {
+    return this._first ? this._first._begin(count) : this._begin(count);
+  }
+
+  _begin(count) {
     const need = this._history + count;
     if (this._i.length < need) {
       const i = new Float32Array(need);
@@ -351,6 +386,15 @@ export class FirDecimator {
 
   /** Filter the `count` samples just written; results are in outI/outQ. Returns their number. */
   finish(count) {
+    if (!this._first) return this._finish(count);
+    const middle = this._first._finish(count);
+    const { i, q, offset } = this._begin(middle);
+    i.set(this._first.outI.subarray(0, middle), offset);
+    q.set(this._first.outQ.subarray(0, middle), offset);
+    return this._finish(middle);
+  }
+
+  _finish(count) {
     const { taps, factor, _i: bufI, _q: bufQ, _history: history } = this;
     const n = taps.length;
     const maxOut = Math.ceil(count / factor) + 1;
@@ -360,16 +404,36 @@ export class FirDecimator {
     }
     let out = 0;
     let start = this._skip;
+    // Most of the time of the whole receiver is spent here. The taps are symmetric and
+    // two partial sums let the processor overlap the additions.
+    const half = n >> 1;
+    const pairs = half & ~1;
     for (; start < count; start += factor) {
-      let sumI = 0;
-      let sumQ = 0;
-      for (let k = 0; k < n; k++) {
-        const h = taps[k];
-        sumI += h * bufI[start + k];
-        sumQ += h * bufQ[start + k];
+      const last = start + n - 1;
+      let i0 = 0;
+      let i1 = 0;
+      let q0 = 0;
+      let q1 = 0;
+      for (let k = 0; k < pairs; k += 2) {
+        const a = start + k;
+        const b = last - k;
+        const h0 = taps[k];
+        const h1 = taps[k + 1];
+        i0 += h0 * (bufI[a] + bufI[b]);
+        q0 += h0 * (bufQ[a] + bufQ[b]);
+        i1 += h1 * (bufI[a + 1] + bufI[b - 1]);
+        q1 += h1 * (bufQ[a + 1] + bufQ[b - 1]);
       }
-      this.outI[out] = sumI;
-      this.outQ[out++] = sumQ;
+      if (pairs < half) {
+        i0 += taps[pairs] * (bufI[start + pairs] + bufI[last - pairs]);
+        q0 += taps[pairs] * (bufQ[start + pairs] + bufQ[last - pairs]);
+      }
+      if (n & 1) {
+        i0 += taps[half] * bufI[start + half];
+        q0 += taps[half] * bufQ[start + half];
+      }
+      this.outI[out] = i0 + i1;
+      this.outQ[out++] = q0 + q1;
     }
     this._skip = start - count;
     bufI.copyWithin(0, count, count + history);
@@ -612,19 +676,26 @@ export class SdrDemodulator {
   _downconvert(iq, numPairs, ncoStep) {
     const { i: bufI, q: bufQ, offset } = this._decimator.begin(numPairs);
     const twoPi = Math.PI * 2;
-    let phase = this._ncoPhase;
-    for (let i = 0; i < numPairs; i++) {
-      const rawI = iq[i * 2];
-      const rawQ = iq[i * 2 + 1];
-      const cosP = Math.cos(phase);
-      const sinP = Math.sin(phase);
-      phase += ncoStep;
-      if (phase > twoPi) phase -= twoPi;
-      else if (phase < -twoPi) phase += twoPi;
-      bufI[offset + i] = rawI * cosP - rawQ * sinP;
-      bufQ[offset + i] = rawI * sinP + rawQ * cosP;
+    const stepCos = Math.cos(ncoStep);
+    const stepSin = Math.sin(ncoStep);
+    // Rotating a vector is much cheaper than a sine and a cosine per sample; starting
+    // again from the exact phase now and then keeps rounding errors from adding up.
+    for (let start = 0; start < numPairs; start += 1024) {
+      const end = Math.min(numPairs, start + 1024);
+      const phase = this._ncoPhase + ncoStep * start;
+      let cosP = Math.cos(phase);
+      let sinP = Math.sin(phase);
+      for (let i = start; i < end; i++) {
+        const rawI = iq[i * 2];
+        const rawQ = iq[i * 2 + 1];
+        bufI[offset + i] = rawI * cosP - rawQ * sinP;
+        bufQ[offset + i] = rawI * sinP + rawQ * cosP;
+        const nextCos = cosP * stepCos - sinP * stepSin;
+        sinP = cosP * stepSin + sinP * stepCos;
+        cosP = nextCos;
+      }
     }
-    this._ncoPhase = phase;
+    this._ncoPhase = (this._ncoPhase + ncoStep * numPairs) % twoPi;
     return this._decimator.finish(numPairs);
   }
 
@@ -661,7 +732,7 @@ export class SdrDemodulator {
       // Stage 1: decimate IQ to ~240 kHz. The FIR is also the channel filter, so its
       // stopband starts well before the neighboring stations 200 and 400 kHz away.
       const targetIfRate = Math.max(240_000, bw * 1.35);
-      const dec1 = Math.max(1, Math.round(inputSampleRate / targetIfRate));
+      const dec1 = chooseDecimation(inputSampleRate, targetIfRate);
       const ifRate = inputSampleRate / dec1;
       const dec2 = Math.max(1, Math.round(ifRate / audioRate));
 
@@ -744,7 +815,7 @@ export class SdrDemodulator {
     // Narrowband modes: NFM, AM, USB, LSB, CW
     // Decimate IQ to audioRate (48 kHz) with an anti-aliasing FIR, then apply 2-stage
     // cascaded complex LPF at audioRate with exact adjustable cutoff = bw / 2.
-    const dec = Math.max(1, Math.round(inputSampleRate / audioRate));
+    const dec = chooseDecimation(inputSampleRate, audioRate);
     const effAudioRate = inputSampleRate / dec;
     const cutoffHz = Math.max(80, Math.min(effAudioRate * 0.42, bw * 0.5));
     this._bq1.configure(cutoffHz, effAudioRate, 0.5411961);
