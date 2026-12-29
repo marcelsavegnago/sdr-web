@@ -307,6 +307,23 @@ test("Settings and the last channel survive a reload", async () => {
   assert.deepEqual(await read(), [146_520_000, "NFM", "30", -50, "-50", "magma"]);
 });
 
+test("Listening filters are applied, shown and remembered", async () => {
+  await page.click("#btnDemo");
+  await page.selectOption("#nrSelect", "medium");
+  await page.selectOption("#blankerSelect", "high");
+  assert.equal(await page.locator("#notchSlider").isVisible(), false);
+  await page.selectOption("#notchSelect", "manual");
+  await page.locator("#notchSlider").fill("2500");
+  assert.equal(await page.textContent("#notchValue"), "2500 Hz");
+  await page.waitForFunction(() => window.__sdrApp.state.lastMetrics?.notchesHz?.[0] === 2500);
+  await waitText("rdsTopPs", /SDR WEB/); // the decoder keeps working
+  await page.waitForTimeout(400); // settings are saved with a small delay
+  await page.reload();
+  const values = await page.evaluate(() => ["nrSelect", "notchSelect", "notchSlider", "blankerSelect"].map((id) => document.getElementById(id).value));
+  assert.deepEqual(values, ["medium", "manual", "2500", "high"]);
+  assert.equal(await page.locator("#notchSlider").isVisible(), true);
+});
+
 test("Phone: canvases follow their panels, and everything fits in both orientations", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.click("#btnDemo");

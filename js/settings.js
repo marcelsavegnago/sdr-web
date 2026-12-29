@@ -1,5 +1,6 @@
 // Radio and display settings remembered between visits, persisted in this browser only
 import { MODE_CONFIG, clampBandwidth } from "./dsp.js";
+import { BLANKER_LEVELS, NOTCH_MAX_HZ, NOTCH_MIN_HZ, NOTCH_MODES, NR_LEVELS } from "./noise.js";
 import { PPM_LIMIT } from "./ppm.js";
 import { MAX_TUNE_HZ, MIN_TUNE_HZ } from "./tuning.js";
 
@@ -15,6 +16,10 @@ const RULES = {
   volume: num(0, 100),
   squelchDb: num(-110, -15),
   agcMode: oneOf("fast", "medium", "slow", "off"),
+  noiseReduction: oneOf(...Object.keys(NR_LEVELS)),
+  notchMode: oneOf(...NOTCH_MODES),
+  notchHz: num(NOTCH_MIN_HZ, NOTCH_MAX_HZ),
+  blanker: oneOf(...Object.keys(BLANKER_LEVELS)),
   palette: oneOf("classic", "viridis", "turbo", "magma"),
   fftSize: oneOf(1024, 2048, 4096),
   averaging: num(0, 0.9),

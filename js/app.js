@@ -18,6 +18,7 @@ import { createDiagnosticsPanel } from "./ui-diagnostics.js";
 import { createImagesPanel } from "./ui-images.js";
 import { createIqPanel } from "./ui-iq.js";
 import { createMemoriesPanel } from "./ui-memories.js";
+import { NOISE_SETTINGS, createNoisePanel } from "./ui-noise.js";
 import { createPpmPanel } from "./ui-ppm.js";
 import { createRadarPanel } from "./ui-radar.js";
 import { createRecordingsPanel } from "./ui-recordings.js";
@@ -245,6 +246,10 @@ function syncDspConfig() {
     peakHold: state.peakHold,
     squelchDb: state.squelchDb,
     agcMode: state.agcMode,
+    noiseReduction: state.noiseReduction,
+    notchMode: state.notchMode,
+    notchHz: state.notchHz,
+    blanker: state.blanker,
     decoderMode: state.decoderMode,
     centerFreqHz: state.centerFreqHz,
     adsbEnabled: state.adsbEnabled,
@@ -305,6 +310,7 @@ function persistSettings() {
     volume: Number(volumeSlider.value),
     squelchDb: state.squelchDb,
     agcMode: state.agcMode,
+    ...Object.fromEntries(NOISE_SETTINGS.map((key) => [key, state[key]])),
     palette: state.palette,
     fftSize: state.fftSize,
     averaging: state.averaging,
@@ -319,7 +325,7 @@ function applySavedSettings(s) {
   ppm.load(s);
   if (s.mode) setMode(s.mode);
   if (s.bandwidthHz) state.bandwidthHz = s.bandwidthHz;
-  for (const key of ["squelchDb", "agcMode", "palette", "fftSize", "averaging", "minDb", "maxDb"]) {
+  for (const key of ["squelchDb", "agcMode", ...NOISE_SETTINGS, "palette", "fftSize", "averaging", "minDb", "maxDb"]) {
     if (s[key] !== undefined) state[key] = s[key];
   }
   if (s.volume !== undefined) {
@@ -331,6 +337,7 @@ function applySavedSettings(s) {
   squelchSlider.value = String(state.squelchDb);
   squelchValue.textContent = `${state.squelchDb} dB`;
   agcSelect.value = state.agcMode;
+  noise.sync();
   paletteSelect.value = state.palette;
   fftSizeSelect.value = String(state.fftSize);
   const avgPct = Math.round(state.averaging * 100);
@@ -409,6 +416,7 @@ function handleDspResult(res) {
   metricClip.textContent = `${metrics.clipPct.toFixed(1)}%`;
   state.lastMetrics = metrics;
   // Every block of a radio has the same length, audio included
+  noise.onMetrics(metrics);
   ppm.onMetrics(metrics, (audio?.length || 0) / AUDIO_RATE);
   if (scanner.running) {
     scanner.tick(metrics);
@@ -1210,6 +1218,7 @@ const resetDecoders = (which) => decoders.resetDecoders(which);
 const updateDecoderBadgeCount = () => decoders.updateDecoderBadgeCount();
 
 const recordings = createRecordingsPanel();
+const noise = createNoisePanel({ onChange: syncDspConfig });
 const ppm = createPpmPanel({ getTunedFreqHz, showError, save: scheduleSettingsSave });
 const iq = createIqPanel({
   getRecordingInfo: () =>

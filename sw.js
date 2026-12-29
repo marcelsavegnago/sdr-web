@@ -1,5 +1,5 @@
 // Service Worker for SDR Web PWA — network-first with cache fallback
-const CACHE_NAME = "sdr-web-v14";
+const CACHE_NAME = "sdr-web-v15";
 const ASSETS = [
   "./",
   "./index.html",
@@ -48,6 +48,8 @@ const ASSETS = [
   "./js/ui-diagnostics.js",
   "./js/ui-iq.js",
   "./js/ui-ppm.js",
+  "./js/noise.js",
+  "./js/ui-noise.js",
 ];
 
 self.addEventListener("install", (event) => {
