@@ -142,6 +142,38 @@ test("AcarsDecoder decodes MSK 2400 baud audio with valid CRC-16 and rejects cor
   assert.equal(badOut.length, 0, "Corrupted ACARS CRC should be rejected");
 });
 
+test("AcarsDecoder reads on-air tone coding (1200 Hz = bit changed) with noise, clock error and either polarity", () => {
+  const frame = encodeAcarsFrame({ text: "POS SBRP FL145" });
+  const bits = new Array(128).fill(1); // pre-key
+  for (const byte of frame) for (let k = 0; k < 8; k++) bits.push((byte >> k) & 1);
+  bits.push(1, 1, 1, 1);
+
+  let seed = 7;
+  const rnd = () => (seed = (seed * 1103515245 + 12345) & 0x7fffffff) / 0x7fffffff;
+  const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-12)) * Math.cos(2 * Math.PI * rnd());
+
+  for (const polarity of [1, -1]) {
+    for (const rate of [48_000, 47_990]) {
+      const audio = [];
+      for (let i = 0; i < 777; i++) audio.push(0.35 * gauss());
+      let phase = 0.4;
+      let prev = 1;
+      for (const bit of bits) {
+        const hz = bit === prev ? 2400 : 1200;
+        prev = bit;
+        for (let k = 0; k < 20; k++) {
+          phase += (2 * Math.PI * hz) / rate;
+          audio.push(polarity * 0.7 * Math.sin(phase) + 0.35 * gauss());
+        }
+      }
+      for (let i = 0; i < 200; i++) audio.push(0.35 * gauss());
+      const out = new AcarsDecoder().processAudio(Float32Array.from(audio), 48_000);
+      assert.equal(out.length, 1, `polarity ${polarity}, rate ${rate}`);
+      assert.equal(out[0].registration, "PR-GXA");
+    }
+  }
+});
+
 test("parseAprsPosition extracts lat/lon/symbol/comment from uncompressed APRS payloads", () => {
   const pos1 = parseAprsPosition("!2110.50S/04746.50W-SDR Web Demo APRS");
   assert.ok(pos1);
