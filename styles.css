@@ -1908,11 +1908,6 @@ button.hit-item:focus-visible {
 }
 
 @media (max-width: 960px) {
-  /* While receiving, only the controls in use stay: stop first to switch radios. */
-  .is-connected .btn-connect {
-    display: none;
-  }
-
   .stage-content[data-view="split"] .canvas-stack,
   .stage-content[data-view="split"] .radar-panel {
     min-height: 0;
@@ -2044,6 +2039,18 @@ button.hit-item:focus-visible {
 
 .help-details-body {
   margin-top: 8px;
+}
+
+/* While receiving, the header stays in one line: stop first to switch radios */
+@media (max-width: 1200px) {
+  .is-connected .btn-connect {
+    display: none;
+  }
+}
+@media (max-width: 960px) {
+  .is-connected .rx-badge {
+    display: none;
+  }
 }
 
 /* Unavailable buttons must look unavailable */

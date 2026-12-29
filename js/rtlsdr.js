@@ -520,7 +520,7 @@ export class RTLSDRDevice {
       device: this.device,
       endpoint: 1,
       transferBytes,
-      queueDepth: RX_QUEUE_DEPTH,
+      queueDepth: () => RX_QUEUE_DEPTH,
       isActive: () => this._running && this._rxSession === session,
       onData: (bytes) => {
         const { iq, clipRatio } = uint8ToFloat32IQ(bytes);

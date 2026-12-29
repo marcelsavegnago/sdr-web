@@ -558,6 +558,16 @@ test("Keyboard: the digits tune, and the toggles tell their state", async () => 
   assert.notEqual(await tuned(), 99_991_000);
 });
 
+test("The header stays in one line while receiving, down to a small window", async () => {
+  await page.click("#btnDemo");
+  await waitText("statusText", /ms DSP/);
+  for (const width of [1366, 1201, 1200, 1059, 961]) {
+    await page.setViewportSize({ width, height: 800 });
+    const height = await page.locator(".topbar").evaluate((el) => el.offsetHeight);
+    assert.ok(height < 60, `${height}px at ${width}px`);
+  }
+});
+
 test("Phone: the closed panel is out of reach, and Escape or its button closes it", async () => {
   const phone = await browser.newPage({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true });
   try {

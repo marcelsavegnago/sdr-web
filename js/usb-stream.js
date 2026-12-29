@@ -5,9 +5,18 @@
 // and the next request, and the radio's small internal buffer overflows.
 
 /**
+ * Blocks that hold `seconds` of signal. The faster the radio, the more blocks it takes
+ * to ride out the same pause of the browser.
+ */
+export function blocksFor(seconds, sampleRate, pairsPerBlock, min) {
+  return Math.max(min, Math.ceil((seconds * sampleRate) / pairsPerBlock) || 0);
+}
+
+/**
  * Read a bulk IN endpoint until `isActive()` turns false or a transfer fails.
  * Data is delivered strictly in submission order. The returned promise settles
  * only when no transfer is left pending.
+ * queueDepth: () => number of transfers to keep queued; it may change while streaming.
  */
 export async function streamBulkIn({
   device,
@@ -35,7 +44,7 @@ export async function streamBulkIn({
 
   try {
     while (isActive()) {
-      while (pending.length < queueDepth) submit();
+      while (pending.length < queueDepth()) submit();
       const { res, err } = await pending.shift();
       if (!isActive()) break;
       if (err) throw err;
@@ -47,7 +56,7 @@ export async function streamBulkIn({
         await device.clearHalt("in", endpoint);
         continue;
       }
-      submit(); // refill before processing, so the queue never runs short
+      while (pending.length < queueDepth()) submit(); // refill before processing, so the queue never runs short
       if (res.status === "ok" && res.data && res.data.byteLength > 0) {
         onData(new Uint8Array(res.data.buffer, res.data.byteOffset, res.data.byteLength));
       }
