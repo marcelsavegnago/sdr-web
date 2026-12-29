@@ -9,6 +9,7 @@ export const EVENT_TYPES = Object.freeze({
   rds: "Emissora FM",
   subtone: "Subtom",
   scanner: "Scanner",
+  channel: "Canal vigiado",
   recording: "Gravação",
   radio: "Rádio",
 });

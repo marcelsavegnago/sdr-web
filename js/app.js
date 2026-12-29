@@ -14,6 +14,7 @@ import { $, formatBw } from "./dom.js";
 import { state } from "./state.js";
 import { ADSB_FREQ_HZ, isAdsbFrequency, planTuning } from "./tuning.js";
 import { Reconnector } from "./reconnect.js";
+import { createChannelsPanel } from "./ui-channels.js";
 import { createDecodersPanel } from "./ui-decoders.js";
 import { createDiagnosticsPanel } from "./ui-diagnostics.js";
 import { createEventsPanel } from "./ui-events.js";
@@ -79,7 +80,7 @@ let fallbackEngine = null;
 
 const audioPlayer = new AudioPlayer(AUDIO_RATE);
 const recorder = new WavRecorder(AUDIO_RATE, (rec) => {
-  recordings.library.add(rec);
+  addRecording(rec);
   events.add({
     type: "recording",
     at: rec.timestamp.getTime(),
@@ -90,6 +91,10 @@ const recorder = new WavRecorder(AUDIO_RATE, (rec) => {
   });
   updateRecordButtons();
 });
+
+function addRecording(rec) {
+  recordings.library.add(rec);
+}
 
 const monitor = new RxMonitor({ onLoss: (detail) => iq.recorder.noteLoss(detail) });
 
@@ -222,6 +227,8 @@ function initDsp() {
       if (msg && msg.type === "result") {
         state.workerInFlight = Math.max(0, state.workerInFlight - 1);
         // Drop results computed for a previous tuning (stale blocks in flight).
+        // A watched channel goes on while only the tuned one changes
+        if (state.device && msg.centerFreqHz === state.centerFreqHz) channels.handle(msg.channels);
         const seq = Number.isFinite(msg.tuneSeq) ? msg.tuneSeq : msg.metrics?.tuneSeq;
         if (Number.isFinite(seq) && seq !== state.tuneSeq) return;
         handleDspResult(msg);
@@ -265,6 +272,7 @@ function syncDspConfig() {
     notchHz: state.notchHz,
     blanker: state.blanker,
     stereo: state.stereo,
+    watch: state.watch,
     decoderMode: state.decoderMode,
     centerFreqHz: state.centerFreqHz,
     adsbEnabled: state.adsbEnabled,
@@ -328,6 +336,8 @@ function persistSettings() {
     squelchAuto: state.squelchAuto,
     agcMode: state.agcMode,
     stereo: state.stereo,
+    watch: state.watch,
+    watchRecord: state.watchRecord,
     ...Object.fromEntries(NOISE_SETTINGS.map((key) => [key, state[key]])),
     palette: state.palette,
     fftSize: state.fftSize,
@@ -345,7 +355,7 @@ function applySavedSettings(s) {
   if (s.bandwidthHz) state.bandwidthHz = s.bandwidthHz;
   // Someone who had already chosen a threshold keeps it
   if (s.squelchAuto === undefined && s.squelchDb !== undefined && s.squelchDb !== -70) state.squelchAuto = false;
-  for (const key of ["squelchDb", "squelchAuto", "agcMode", "stereo", ...NOISE_SETTINGS, "palette", "fftSize", "averaging", "minDb", "maxDb"]) {
+  for (const key of ["squelchDb", "squelchAuto", "agcMode", "stereo", "watch", "watchRecord", ...NOISE_SETTINGS, "palette", "fftSize", "averaging", "minDb", "maxDb"]) {
     if (s[key] !== undefined) state[key] = s[key];
   }
   if (s.volume !== undefined) {
@@ -358,6 +368,7 @@ function applySavedSettings(s) {
   agcSelect.value = state.agcMode;
   noise.sync();
   stereoToggle.checked = state.stereo;
+  channels.sync();
   paletteSelect.value = state.palette;
   fftSizeSelect.value = String(state.fftSize);
   const avgPct = Math.round(state.averaging * 100);
@@ -400,6 +411,7 @@ function handleIqBlock(samples, sampleRate, clipRatio) {
   } else if (fallbackEngine) {
     const res = fallbackEngine.processBlock(samples, state.sampleRate, clipRatio);
     res.tuneSeq = res.metrics.tuneSeq;
+    channels.handle(res.channels);
     handleDspResult(res);
   }
   return true;
@@ -412,7 +424,8 @@ function handleDspResult(res) {
 
   if (audio && audio.length) {
     if (!state.audioPaused) {
-      audioPlayer.push(audio, audioRight);
+      const mixed = channels.mix(audio, audioRight);
+      audioPlayer.push(mixed.left, mixed.right);
     }
     const snr = ScannerController.metricSnr(metrics);
     recorder.push(audio, metrics.squelchOpen, {
@@ -562,6 +575,7 @@ async function tuneToFrequency(targetHz, keepOffset = false, options = {}) {
     centerFreqHz: state.centerFreqHz,
     sampleRate: state.sampleRate,
     deviceType: state.deviceType,
+    watch: state.watch,
   });
   if (plan.outOfBand) {
     const half = state.sampleRate / 2;
@@ -739,6 +753,7 @@ const reconnector = new Reconnector({
 async function disconnectCurrent() {
   if (scanner.running) scanner.stop();
   if (recorder.recording) recorder.stop();
+  channels.end();
   iq.stop("A gravação parou porque o receptor foi desconectado.");
   if (state.device) {
     const dev = state.device;
@@ -870,6 +885,7 @@ async function connectDeviceInner(type, { replay, usbDevice, sampleRate }) {
         centerFreqHz: state.centerFreqHz,
         sampleRate: state.sampleRate,
         deviceType: type,
+        watch: state.watch,
       });
       state.centerFreqHz = plan.centerFreqHz;
       state.offsetHz = plan.offsetHz;
@@ -1384,6 +1400,30 @@ const iq = createIqPanel({
 });
 const monitorPanel = createDiagnosticsPanel({ monitor, reconnector, onTick: iq.tick });
 const memories = createMemoriesPanel({ memoryStore, spectrumView, tuneToMemory, getTunedFreqHz });
+const channels = createChannelsPanel({
+  audioRate: AUDIO_RATE,
+  getTunedFreqHz,
+  recordingSource,
+  showError,
+  onChange: () => syncDspConfig(),
+  onRecording: addRecording,
+  onTransmission: ({ channel, startedAt, durationSec, peakSnrDb }) =>
+    events.add({
+      type: "channel",
+      at: startedAt,
+      freqHz: channel.freqHz,
+      mode: channel.mode,
+      text: channel.name || `Transmissão em ${(channel.freqHz / 1e6).toFixed(3)} MHz`,
+      detail: `SNR ${peakSnrDb.toFixed(0)} dB · ${durationSec.toFixed(1).replace(".", ",")} s`,
+    }),
+  tuneTo: async (freqHz, mode, bandwidthHz) => {
+    if (scanner.running) scanner.stop();
+    setMode(mode);
+    state.bandwidthHz = bandwidthHz;
+    syncBwUi();
+    await tuneToFrequency(freqHz);
+  },
+});
 const { scanner, renderScannerUi, releaseRecording } = createScannerPanel({
   memoryStore,
   recorder,

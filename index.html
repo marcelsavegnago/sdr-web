@@ -224,6 +224,17 @@
               <input type="range" id="bwSlider" min="100000" max="250000" step="1000" value="180000" />
             </div>
 
+            <div class="ctrl-group" id="watchGroup">
+              <div class="ctrl-header"><span>Canais vigiados</span><strong id="watchCount">0/4</strong></div>
+              <p class="ism-note" id="watchEmpty">Recebe outros canais de voz (NFM ou AM) da mesma faixa enquanto você ouve este.</p>
+              <div class="watch-list" id="watchList"></div>
+              <button type="button" class="btn btn-ghost btn-full" id="btnWatchAdd">＋ Vigiar a frequência atual</button>
+              <label class="toggle-row">
+                <input type="checkbox" id="watchRecordToggle" checked />
+                <span>Gravar cada transmissão</span>
+              </label>
+            </div>
+
             <div class="ctrl-group" id="stereoGroup">
               <div class="ctrl-header"><span>FM estéreo</span><strong id="stereoStatus"></strong></div>
               <label class="toggle-row">

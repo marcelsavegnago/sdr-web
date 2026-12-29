@@ -171,6 +171,44 @@ test("The event log lists, filters, tunes and exports what was decoded", async (
   await waitText("eventSummary", /^0 evento/);
 });
 
+test("A watched channel is recorded and logged while another one is tuned", async () => {
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  await page.evaluate(() => {
+    window.__sdrApp.memoryStore.add({ name: "VHF", freqHz: 146_520_000, mode: "NFM", bandwidthHz: 12_500, group: "Teste" });
+    [...document.querySelectorAll(".mem-item")].find((el) => el.textContent.includes("146.520")).querySelector(".mem-main").click();
+  });
+  await page.waitForFunction(() => window.__sdrApp.state.mode === "NFM");
+  await openTab("radio");
+  await page.click("#btnWatchAdd");
+  await waitText("watchCount", /^1\/4$/);
+  await page.click("#btnWatchAdd"); // the same one again
+  await waitText("errorText", /já está sendo vigiado/);
+
+  await page.click("#btnDirectFreq");
+  await page.fill("#freqInput", "146.8");
+  await page.press("#freqInput", "Enter");
+  await page.waitForFunction(() => window.__sdrApp.state.centerFreqHz + window.__sdrApp.state.offsetHz === 146_800_000);
+  await waitText("watchList", /recebendo/);
+  await page.waitForTimeout(1500);
+  await page.click("#watchList .mem-scan-btn");
+  assert.equal(await page.locator("#watchList .mem-scan-btn").getAttribute("aria-pressed"), "true");
+  await page.click("#btnDisconnect");
+  await waitText("watchList", /sem recepção/);
+  await waitText("recCount", /^1$/);
+  await openTab("recordings");
+  assert.match(await page.locator("#recordingsList").textContent(), /146\.520/);
+  await openTab("log");
+  await page.selectOption("#eventType", "channel");
+  await waitText("eventSummary", /^1 de /);
+
+  await page.reload();
+  await waitText("watchCount", /^1\/4$/);
+  await openTab("radio");
+  await page.click('#watchList button[title="Deixar de vigiar"]');
+  await waitText("watchCount", /^0\/4$/);
+});
+
 test("Recordings and I/Q captures survive a reload until they are deleted", async () => {
   await page.click("#btnDemo");
   await waitText("statusText", /Demo/);

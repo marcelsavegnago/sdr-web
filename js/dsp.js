@@ -1,3 +1,4 @@
+import { ChannelBank } from "./channels.js";
 import { ImpulseBlanker, ListeningFilter } from "./noise.js";
 import { StereoDecoder } from "./stereo.js";
 import { CwDecoder, AprsDecoder, RdsDecoder } from "./decoders.js";
@@ -999,6 +1000,7 @@ export class DspEngine {
     this.fft = new FFT(fftSize);
     this.noiseMeter = new NoiseMeter();
     this.demod = new SdrDemodulator(audioSampleRate);
+    this.channels = new ChannelBank(() => ({ demod: new SdrDemodulator(audioSampleRate), resampler: new LinearResampler() }));
     this.averaging = 0.62;
     this.peakHold = false;
     this.decoderMode = "auto"; // "auto" | "cw" | "aprs" | "rds" | "off"
@@ -1082,6 +1084,7 @@ export class DspEngine {
     }
     if (typeof cfg.centerFreqHz === "number" && cfg.centerFreqHz !== this.centerFreqHz) {
       this.resetDc();
+      this.channels.reset();
       this.fft.resetSmoothing(); // another band has another noise floor
       this.audioResampler.reset();
       this.listenResampler.reset();
@@ -1150,6 +1153,7 @@ export class DspEngine {
     if (typeof cfg.centerFreqHz === "number") {
       this.centerFreqHz = cfg.centerFreqHz;
     }
+    if (Array.isArray(cfg.watch)) this.channels.configure(cfg.watch);
     if (cfg.ism433Mode === "auto" || cfg.ism433Mode === "on" || cfg.ism433Mode === "off") {
       this.ism433Mode = cfg.ism433Mode;
     }
@@ -1236,6 +1240,7 @@ export class DspEngine {
     this.fft.resetSmoothing();
     this.fft.resetPeakHold();
     this.demod.reset();
+    this.channels.reset();
     this.resetDc();
     this.audioResampler.reset();
     this.listenResampler.reset();
@@ -1281,8 +1286,10 @@ export class DspEngine {
     // floor is per FFT bin, so flat noise already reads ~10*log10(bw/binHz) dB.
     const binHz = sampleRate > 0 ? sampleRate / this.fft.size : 1;
     const noiseIntegrationDb = 10 * Math.log10(Math.max(1, bw / binHz));
+    const watching = this.channels.receivers.size > 0;
+    const density = this.demod.squelchAuto || watching ? this.noiseMeter.measure(iqInterleaved, sampleRate) : null;
+    const channels = watching ? this.channels.process(iqInterleaved, sampleRate, this.centerFreqHz, density) : [];
     if (this.demod.squelchAuto) {
-      const density = this.noiseMeter.measure(iqInterleaved, sampleRate);
       this.demod.noiseDb = density === null ? null : 10 * Math.log10(density * bw + 1e-12);
     }
     const demodulated = this.demod.process(this.blanker.process(channelIq, sampleRate), sampleRate);
@@ -1398,6 +1405,7 @@ export class DspEngine {
       peakDb: spec.peakBinsDb,
       audio: heard,
       audioRight: heardRight, // null: mono
+      channels, // watched ones
       decoded: {
         cwAppended,
         cwWpm,
