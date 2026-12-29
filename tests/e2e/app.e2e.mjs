@@ -144,6 +144,42 @@ test("A manual recording appears in the list", async () => {
   await waitText("recCount", /^0$/);
 });
 
+test("Recordings and I/Q captures survive a reload until they are deleted", async () => {
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  await openTab("recordings");
+  await page.click("#btnRecordIq");
+  await page.click("#btnRecordTop");
+  await waitText("iqStatus", /Gravando: [1-9]/);
+  await page.click("#btnRecordTop");
+  await page.click("#btnRecordIq");
+  await waitText("iqStatus", /Captura guardada/);
+  await waitText("recSummary", /guardados neste navegador/);
+
+  await page.reload();
+  await waitText("recCount", /^1$/);
+  await openTab("recordings");
+  await page.locator("#iqList .rec-item").waitFor();
+  const riff = await page.evaluate(async () => (await fetch(document.querySelector("#recordingsList a").href)).text());
+  assert.match(riff, /^RIFF/);
+  await page.click("#iqList button >> text=Reproduzir");
+  await waitText("statusText", /Captura I\/Q/);
+
+  await page.click('#iqList button[title="Excluir captura"]');
+  page.once("dialog", (d) => d.accept());
+  await page.click("#btnClearRecordings");
+  await waitText("recCount", /^0$/);
+  // The list empties at once; the disk follows a moment later
+  await page.evaluate(async () => {
+    const { RecordingStore, RECORDING_KINDS } = await import("./js/recording-store.js");
+    const left = async () => (await Promise.all(RECORDING_KINDS.map((k) => new RecordingStore(k).all()))).flat().length;
+    while (await left()) await new Promise((r) => setTimeout(r, 50));
+  });
+  await page.reload();
+  await page.waitForTimeout(300);
+  assert.equal(await page.locator(".rec-item").count(), 0);
+});
+
 test("Radar reference can be changed and survives a reload", async () => {
   await page.click('[data-view-mode="map"]');
   await waitText("radarInfo", /SBRP/);

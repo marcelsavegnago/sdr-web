@@ -1,6 +1,7 @@
 // Raw I/Q panel: record, list, download and play SigMF captures
 import { $ } from "./dom.js";
 import { state } from "./state.js";
+import { RecordingStore } from "./recording-store.js";
 import { IqRecorder } from "./iq-recorder.js";
 import { openCapture } from "./sigmf.js";
 import { ReplayDevice } from "./replay.js";
@@ -14,6 +15,7 @@ export function createIqPanel({ getRecordingInfo, connectReplay, disconnect, sho
   const loopToggle = $("iqLoopToggle");
   const status = $("iqStatus");
   const list = $("iqList");
+  const store = new RecordingStore("iq");
   const recorder = new IqRecorder({ onFull: () => stop("A gravação parou no limite de 1 GB.") });
   let player = null;
   let shown = "";
@@ -43,7 +45,10 @@ export function createIqPanel({ getRecordingInfo, connectReplay, disconnect, sho
     const size = document.createElement("span");
     size.textContent = `${rec.durationSec.toFixed(1)} s · ${mb(rec.sizeBytes)}`;
     meta.append(title, size);
-    item.append(meta);
+    const date = document.createElement("p");
+    date.className = "ism-note";
+    date.textContent = new Date(rec.startedAt).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "medium" });
+    item.append(meta, date);
     if (rec.losses.length) {
       const warn = document.createElement("p");
       warn.className = "ism-note iq-loss";
@@ -78,7 +83,8 @@ export function createIqPanel({ getRecordingInfo, connectReplay, disconnect, sho
     del.addEventListener("click", () => {
       URL.revokeObjectURL(url);
       item.remove();
-      if (!list.children.length) list.innerHTML = '<p class="empty-msg">Nenhuma captura nesta sessão.</p>';
+      store.remove(rec.id).catch(() => {});
+      if (!list.children.length) list.innerHTML = '<p class="empty-msg">Nenhuma captura ainda.</p>';
     });
     actions.append(play, dl, del);
     item.append(actions);
@@ -101,8 +107,18 @@ export function createIqPanel({ getRecordingInfo, connectReplay, disconnect, sho
     if (!recorder.recording) return;
     const rec = recorder.stop();
     renderButton();
-    if (rec) addRow(rec);
-    setStatus([reason, rec ? "Baixe a captura para guardar: ela some ao fechar a página." : "Nenhuma amostra recebida."].filter(Boolean).join(" "));
+    const say = (text) => setStatus([reason, text].filter(Boolean).join(" "));
+    if (!rec) return say("Nenhuma amostra recebida.");
+    rec.id = `${rec.startedAt}-iq`;
+    addRow(rec);
+    say("Guardando a captura…");
+    const saving = shown;
+    store.put(rec).then(
+      () => "Captura guardada neste navegador.",
+      () => "Não foi possível guardar a captura: baixe antes de fechar a página."
+    ).then((text) => {
+      if (shown === saving) say(text); // unless something newer is on display
+    });
   }
 
   async function open(files) {
@@ -159,6 +175,10 @@ export function createIqPanel({ getRecordingInfo, connectReplay, disconnect, sho
   window.addEventListener("beforeunload", (e) => {
     if (recorder.recording) e.preventDefault();
   });
+
+  store.all().then((saved) => {
+    for (const rec of saved.sort((a, b) => a.startedAt - b.startedAt)) addRow(rec);
+  }, () => {}); // no storage: captures of this visit stay in memory
 
   return { recorder, stop, open, tick };
 }

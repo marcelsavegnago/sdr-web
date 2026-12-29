@@ -30,6 +30,7 @@ const ASSETS = [
   "./js/dom.js",
   "./js/radar-ref.js",
   "./js/recordings.js",
+  "./js/recording-store.js",
   "./js/settings.js",
   "./js/state.js",
   "./js/tuning.js",

@@ -69,7 +69,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 - **FM estéreo:** separa os canais esquerdo e direito das emissoras, passando aos poucos para mono quando o sinal enfraquece. As gravações saem em estéreo.
 - **Tratamento de ruído:** redução de ruído em três níveis, filtro de apitos (automático ou manual) e filtro de estalos. Afetam só o que se ouve e se grava em áudio, exceto o filtro de estalos, que age antes da demodulação. ADS-B e 433 MHz recebem sempre o sinal original.
 - **Medidores e sintonia:** S-meter (S1–S9+40 dB), indicadores de SNR e de saturação, VFO digital com dígitos clicáveis e ajustáveis pela rolagem, e entrada direta de frequência. Arraste as bordas do filtro ou a linha de squelch diretamente no espectro.
-- **Gravação de áudio:** gravação WAV PCM de 16 bits, manual ou acionada pelo squelch. As gravações ficam na memória até você excluí-las ou fechar a página; acima de 200 MB, as automáticas mais antigas são removidas.
+- **Gravação de áudio:** gravação WAV PCM de 16 bits, manual ou acionada pelo squelch. Gravações de áudio e capturas I/Q ficam guardadas no navegador, no seu disco, até você excluí-las; acima de 1 GB, os áudios automáticos mais antigos são removidos.
 - **Gravação e reprodução de I/Q:** salve tudo o que o rádio recebe em uma captura [SigMF](https://sigmf.org) (até 1 GB) e reproduza depois como se fosse um rádio. Capturas de outros programas também abrem (`ci8`, `cu8`, `ci16_le` e `cf32_le`).
 - **Diagnóstico da recepção:** o indicador **PERDAS** conta as falhas com perda de amostras: blocos descartados pelo computador, lacunas na entrega USB e estouros informados pelo firmware do HackRF (API USB 1.06 ou mais nova).
 - **Correção de frequência:** ajuste o erro do cristal em ppm ou meça-o com uma emissora FM forte. Cada tipo de rádio guarda o próprio valor.
@@ -236,7 +236,8 @@ sdr-web/
 | [`js/map.js`](js/map.js) | Radar vetorial offline e mapa escuro com Leaflet |
 | [`js/radar-ref.js`](js/radar-ref.js) | Posição de referência do radar |
 | [`js/settings.js`](js/settings.js) | Ajustes e último canal, guardados no navegador |
-| [`js/recordings.js`](js/recordings.js) | Gravações da sessão e limite de memória |
+| [`js/recordings.js`](js/recordings.js) | Lista de gravações e limite de espaço |
+| [`js/recording-store.js`](js/recording-store.js) | Gravações guardadas no disco pelo navegador (IndexedDB) |
 | [`js/sigmf.js`](js/sigmf.js), [`js/iq-recorder.js`](js/iq-recorder.js), [`js/replay.js`](js/replay.js) | Capturas I/Q: formato do arquivo, gravação e reprodução |
 | [`js/diagnostics.js`](js/diagnostics.js) | Contagem de amostras perdidas |
 | [`js/ppm.js`](js/ppm.js) | Correção de frequência e sua medição |

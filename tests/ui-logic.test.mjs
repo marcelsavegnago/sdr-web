@@ -59,6 +59,34 @@ test("RecordingLibrary bounds automatic clips, keeps manual ones and frees memor
   assert.equal(lib.totalBytes, 0);
 });
 
+test("RecordingLibrary restores saved recordings and tells which ones are only in memory", async () => {
+  const disk = new Map([["a", { id: "a", trigger: "manual", sizeBytes: 5, timestamp: new Date(1000), blob: "A" }]]);
+  let full = false;
+  const store = {
+    all: async () => [...disk.values()],
+    put: async (r) => {
+      if (full) throw new Error("QuotaExceededError");
+      disk.set(r.id, r);
+    },
+    remove: async (id) => void disk.delete(id),
+  };
+  const lib = new RecordingLibrary({ store, createUrl: (b) => `blob:${b}`, revokeUrl: () => {} });
+  const rec = (id, ms) => ({ id, trigger: "squelch", sizeBytes: 5, timestamp: new Date(ms), blob: id, url: `blob:${id}` });
+  const saving = lib.add(rec("b", 2000)); // before the saved ones are loaded
+  assert.equal(lib.unsaved, 1);
+  await saving;
+  await lib.load();
+  assert.deepEqual(lib.items.map((r) => [r.id, r.url, r.saved]), [["b", "blob:b", true], ["a", "blob:A", true]]);
+  assert.equal("url" in disk.get("b"), false, "object URLs do not outlive the page");
+  full = true;
+  await lib.add(rec("c", 3000));
+  assert.equal(lib.unsaved, 1);
+  lib.remove("a");
+  assert.deepEqual([...disk.keys()], ["b"]);
+  lib.clear();
+  assert.equal(disk.size, 0);
+});
+
 test("Radar reference is validated, saved and restored", () => {
   assert.equal(parseRadarReference("91", "0").ok, false);
   assert.equal(parseRadarReference("10", "abc").ok, false);

@@ -69,7 +69,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 - **FM stereo:** separates the left and right channels of broadcast stations, blending gradually to mono as the signal weakens. Recordings are saved in stereo.
 - **Noise handling:** three-level noise reduction, whistle notch (automatic or manual), and impulse blanker. They only affect the audio you hear and record, except the blanker, which acts before demodulation. ADS-B and 433 MHz always receive the original signal.
 - **Metering and tuning:** S-meter (S1–S9+40 dB), SNR and clipping indicators, a digital VFO with clickable and scrollable digits, and direct frequency entry. Drag the filter edges or the squelch line directly on the spectrum.
-- **Audio recording:** manual or squelch-triggered 16-bit PCM WAV recording. Clips stay in memory until you delete them or close the page; past 200 MB, the oldest automatic clips are removed.
+- **Audio recording:** manual or squelch-triggered 16-bit PCM WAV recording. Audio recordings and I/Q captures are kept by the browser, on your disk, until you delete them; past 1 GB, the oldest automatic audio clips are removed.
 - **Raw I/Q recording and playback:** save everything the radio receives as a [SigMF](https://sigmf.org) capture (up to 1 GB) and play it back later as if it were a radio. Captures from other programs also open (`ci8`, `cu8`, `ci16_le`, and `cf32_le`).
 - **Reception diagnostics:** the **PERDAS** indicator counts lost samples: blocks discarded by the computer, gaps in USB delivery, and overruns reported by the HackRF firmware (USB API 1.06 or later).
 - **Frequency correction:** adjust the crystal error in ppm, or measure it against a strong FM station. Each type of radio keeps its own value.
@@ -236,7 +236,8 @@ sdr-web/
 | [`js/map.js`](js/map.js) | Offline vector radar and Leaflet dark map |
 | [`js/radar-ref.js`](js/radar-ref.js) | Radar reference position |
 | [`js/settings.js`](js/settings.js) | Settings and last channel, stored in the browser |
-| [`js/recordings.js`](js/recordings.js) | Session recordings and memory limit |
+| [`js/recordings.js`](js/recordings.js) | Recordings list and space limit |
+| [`js/recording-store.js`](js/recording-store.js) | Recordings kept on disk by the browser (IndexedDB) |
 | [`js/sigmf.js`](js/sigmf.js), [`js/iq-recorder.js`](js/iq-recorder.js), [`js/replay.js`](js/replay.js) | Raw I/Q captures: file format, recording, and playback |
 | [`js/diagnostics.js`](js/diagnostics.js) | Lost-sample accounting |
 | [`js/ppm.js`](js/ppm.js) | Frequency correction and its measurement |

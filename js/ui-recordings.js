@@ -1,6 +1,9 @@
 // Recordings list: playback, download and removal
 import { $ } from "./dom.js";
+import { RecordingStore } from "./recording-store.js";
 import { RecordingLibrary } from "./recordings.js";
+
+const when = (date) => date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "medium" });
 
 export function createRecordingsPanel() {
   const list = $("recordingsList");
@@ -8,7 +11,7 @@ export function createRecordingsPanel() {
   const summary = $("recSummary");
   const btnClear = $("btnClearRecordings");
   const rows = new Map(); // id -> element; kept across updates so playback is not interrupted
-  const library = new RecordingLibrary({ onChange: render });
+  const library = new RecordingLibrary({ store: new RecordingStore("wav"), onChange: render });
 
   function createRow(rec) {
     const item = document.createElement("div");
@@ -21,9 +24,13 @@ export function createRecordingsPanel() {
     const duration = document.createElement("span");
     duration.textContent = `${rec.durationSec.toFixed(1)} s`;
     meta.append(title, duration);
+    const date = document.createElement("p");
+    date.className = "ism-note";
+    date.textContent = when(rec.timestamp);
 
     const audio = document.createElement("audio");
     audio.controls = true;
+    audio.preload = "none"; // there may be hundreds of clips
     audio.src = rec.url;
 
     const actions = document.createElement("div");
@@ -43,7 +50,7 @@ export function createRecordingsPanel() {
     del.addEventListener("click", () => library.remove(rec.id));
     actions.append(dl, del);
 
-    item.append(meta, audio, actions);
+    item.append(meta, date, audio, actions);
     return item;
   }
 
@@ -62,23 +69,35 @@ export function createRecordingsPanel() {
     if (items.length === 0) {
       list.innerHTML = '<p class="empty-msg">Nenhuma gravação ainda. Clique em ● REC ou pressione R.</p>';
     }
-    // Newest first: only new rows are inserted
+    // Newest first: only new rows are inserted, each one before the next older recording
+    let next = null;
     for (let i = items.length - 1; i >= 0; i--) {
-      if (rows.has(items[i].id)) continue;
-      const el = createRow(items[i]);
-      rows.set(items[i].id, el);
-      list.prepend(el);
+      let el = rows.get(items[i].id);
+      if (!el) {
+        el = createRow(items[i]);
+        rows.set(items[i].id, el);
+        list.insertBefore(el, next);
+      }
+      next = el;
     }
 
     const mb = library.totalBytes / (1024 * 1024);
     summary.textContent = items.length
-      ? `${mb.toFixed(1)} MB na memória. Baixe o que quiser guardar: tudo é apagado ao fechar a página.` +
+      ? (library.unsaved
+          ? `${mb.toFixed(1)} MB. ${library.unsaved} gravação(ões) ainda só na memória: baixe antes de fechar a página.`
+          : `${mb.toFixed(1)} MB guardados neste navegador. Limpar os dados do site apaga tudo.`) +
         (library.discarded
-          ? ` ${library.discarded} gravação(ões) automática(s) antiga(s) removida(s) pelo limite de 200 MB.`
+          ? ` ${library.discarded} gravação(ões) automática(s) antiga(s) removida(s) pelo limite de 1 GB.`
           : "")
       : "";
   }
 
-  btnClear.addEventListener("click", () => library.clear());
+  btnClear.addEventListener("click", () => {
+    if (window.confirm(`Excluir as ${library.items.length} gravações guardadas? Não dá para desfazer.`)) library.clear();
+  });
+  window.addEventListener("beforeunload", (e) => {
+    if (library.unsaved) e.preventDefault();
+  });
+  library.load();
   return { library };
 }
