@@ -271,7 +271,7 @@ function createMockUSB({ opened = false, claimed = false, configured = true } = 
     failClaim: false,
     failRelease: false,
     hangTransfer: false,
-    pending: null,
+    pending: [],
 
     async open() {
       this.log.push("open");
@@ -293,10 +293,10 @@ function createMockUSB({ opened = false, claimed = false, configured = true } = 
       if (setup.request === HACKRF_REQUESTS.SET_TRANSCEIVER_MODE) {
         this.modes.push(setup.value);
         this.log.push(setup.value === HACKRF_TRANSCEIVER_MODE.OFF ? "OFF" : "RECEIVE");
-        if (setup.value === HACKRF_TRANSCEIVER_MODE.OFF && this.pending && !this.hangTransfer) {
-          const resolve = this.pending;
-          this.pending = null;
-          resolve({ status: "ok", data: new DataView(new ArrayBuffer(0)) });
+        if (setup.value === HACKRF_TRANSCEIVER_MODE.OFF && !this.hangTransfer) {
+          for (const { resolve } of this.pending.splice(0)) {
+            resolve({ status: "ok", data: new DataView(new ArrayBuffer(0)) });
+          }
         }
       }
       return { status: "ok" };
@@ -307,7 +307,7 @@ function createMockUSB({ opened = false, claimed = false, configured = true } = 
     transferIn(endpoint) {
       assert.equal(endpoint, 1);
       this.log.push("transferIn");
-      return new Promise((resolve) => { this.pending = resolve; });
+      return new Promise((resolve, reject) => { this.pending.push({ resolve, reject }); });
     },
     async clearHalt(direction, endpoint) {
       assert.equal(direction, "in");

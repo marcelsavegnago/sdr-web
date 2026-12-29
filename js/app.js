@@ -15,6 +15,9 @@ import { renderNoaaLineRgba, NOAA_LINE_WIDTH } from "./noaa.js";
 const AUDIO_RATE = 48_000;
 // Tune the scanner's hardware LO 200 kHz above the channel to avoid the DC spike.
 const SCANNER_OFFSET_HZ = 200_000;
+// A main-thread hiccup delivers every queued USB transfer at once. The worker is
+// far faster than real time, so absorb that burst instead of dropping samples.
+const MAX_WORKER_IN_FLIGHT = 16;
 const VFO_PLACES = [
   1_000_000_000,
   100_000_000, 10_000_000, 1_000_000,
@@ -324,7 +327,7 @@ function handleIqBlock(iq, sampleRate, clipRatio) {
     spectrumView.setState({ sampleRate });
   }
   if (dspWorker) {
-    if (state.workerInFlight >= 2) return; // drop frame only if worker queue is backed up
+    if (state.workerInFlight >= MAX_WORKER_IN_FLIGHT) return; // drop frame only if worker queue is backed up
     state.workerInFlight++;
     dspWorker.postMessage(
       { type: "iq", iq, sampleRate: state.sampleRate, clipRatio },
