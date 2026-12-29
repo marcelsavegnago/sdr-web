@@ -196,7 +196,7 @@ export class WavRecorder {
     const filename = `sdr_${stamp}_${mhz}MHz_${meta.mode}.wav`;
 
     const item = {
-      id: this._nextId++,
+      id: `${dt.getTime()}-${this._nextId++}`, // unique across visits
       timestamp: dt,
       freqHz: meta.freqHz,
       mode: meta.mode,

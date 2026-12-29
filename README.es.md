@@ -69,7 +69,7 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 - **FM estéreo:** separa los canales izquierdo y derecho de las emisoras y pasa gradualmente a mono cuando la señal se debilita. Las grabaciones se guardan en estéreo.
 - **Tratamiento del ruido:** reducción de ruido en tres niveles, filtro de silbidos (automático o manual) y filtro de chasquidos. Solo afectan al audio que se oye y se graba, salvo el filtro de chasquidos, que actúa antes de la demodulación. ADS-B y 433 MHz reciben siempre la señal original.
 - **Indicadores y sintonía:** medidor S (S1–S9+40 dB), indicadores de SNR y de saturación, VFO digital con dígitos que se ajustan con clic o con la rueda del ratón, y entrada directa de frecuencia. Arrastra los bordes del filtro o la línea del silenciador directamente sobre el espectro.
-- **Grabación de audio:** grabación WAV PCM de 16 bits, manual o activada por el silenciador. Las grabaciones permanecen en memoria hasta que las borres o cierres la página; al superar 200 MB, se eliminan las automáticas más antiguas.
+- **Grabación de audio:** grabación WAV PCM de 16 bits, manual o activada por el silenciador. Las grabaciones de audio y las capturas I/Q quedan guardadas en el navegador, en tu disco, hasta que las borres; al superar 1 GB, se eliminan los audios automáticos más antiguos.
 - **Grabación y reproducción de I/Q:** guarda todo lo que recibe la radio en una captura [SigMF](https://sigmf.org) (hasta 1 GB) y reprodúcela después como si fuera una radio. También se abren capturas de otros programas (`ci8`, `cu8`, `ci16_le` y `cf32_le`).
 - **Diagnóstico de la recepción:** el indicador **PERDAS** cuenta los fallos con pérdida de muestras: bloques descartados por el ordenador, huecos en la entrega USB y desbordamientos informados por el firmware del HackRF (API USB 1.06 o posterior).
 - **Corrección de frecuencia:** ajusta el error del cristal en ppm o mídelo con una emisora FM fuerte. Cada tipo de radio guarda su propio valor.
@@ -236,7 +236,8 @@ sdr-web/
 | [`js/map.js`](js/map.js) | Radar vectorial sin conexión y mapa oscuro con Leaflet |
 | [`js/radar-ref.js`](js/radar-ref.js) | Posición de referencia del radar |
 | [`js/settings.js`](js/settings.js) | Ajustes y último canal, guardados en el navegador |
-| [`js/recordings.js`](js/recordings.js) | Grabaciones de la sesión y límite de memoria |
+| [`js/recordings.js`](js/recordings.js) | Lista de grabaciones y límite de espacio |
+| [`js/recording-store.js`](js/recording-store.js) | Grabaciones guardadas en disco por el navegador (IndexedDB) |
 | [`js/sigmf.js`](js/sigmf.js), [`js/iq-recorder.js`](js/iq-recorder.js), [`js/replay.js`](js/replay.js) | Capturas I/Q: formato del archivo, grabación y reproducción |
 | [`js/diagnostics.js`](js/diagnostics.js) | Recuento de muestras perdidas |
 | [`js/ppm.js`](js/ppm.js) | Corrección de frecuencia y su medición |

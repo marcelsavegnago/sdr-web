@@ -1,0 +1,60 @@
+// Recordings kept on disk by the browser (IndexedDB), so they survive closing the page.
+// Nothing leaves this computer: the data belongs to this browser and this site.
+
+const DB_NAME = "sdr-web-recordings";
+export const RECORDING_KINDS = Object.freeze(["wav", "iq"]);
+
+const done = (request) =>
+  new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+
+/** kind: "wav" or "iq". Records need a unique `id`; blobs are stored with them. */
+export class RecordingStore {
+  constructor(kind, { idb = globalThis.indexedDB, storage = globalThis.navigator?.storage } = {}) {
+    this.kind = kind;
+    this._idb = idb;
+    this._storage = storage;
+    this._db = null;
+  }
+
+  _open() {
+    this._db ??= (async () => {
+      if (!this._idb) throw new Error("IndexedDB indisponível");
+      const request = this._idb.open(DB_NAME, 1);
+      request.onupgradeneeded = () => {
+        for (const kind of RECORDING_KINDS) request.result.createObjectStore(kind, { keyPath: "id" });
+      };
+      return done(request);
+    })();
+    this._db.catch(() => (this._db = null)); // allow another try later
+    return this._db;
+  }
+
+  async _run(mode, action) {
+    const tx = (await this._open()).transaction(this.kind, mode);
+    const finished = new Promise((resolve, reject) => {
+      tx.oncomplete = resolve;
+      tx.onabort = tx.onerror = () => reject(tx.error); // disk full, for example
+    });
+    finished.catch(() => {}); // the request below may report the same failure first
+    const result = await done(action(tx.objectStore(this.kind)));
+    await finished;
+    return result;
+  }
+
+  all() {
+    return this._run("readonly", (store) => store.getAll());
+  }
+
+  async put(rec) {
+    await this._run("readwrite", (store) => store.put(rec));
+    // Ask the browser not to evict the data when the disk gets full. It may say no.
+    this._storage?.persist?.().catch(() => {});
+  }
+
+  remove(id) {
+    return this._run("readwrite", (store) => store.delete(id));
+  }
+}
