@@ -1,23 +1,148 @@
-// Modo Demo SDR — gera I/Q sintético realista em tempo real sem hardware
+// Synthetic IQ Demo Device — tests all 6 modes (WFM, NFM, AM, USB, LSB, CW) without USB hardware
 
-export const DEMO_DEFAULT_SAMPLE_RATE = 1_024_000;
+const MORSE_TABLE = {
+  C: "-.-.",
+  Q: "--.-",
+  D: "-..",
+  E: ".",
+  S: "...",
+  R: ".-.",
+  W: ".--",
+  B: "-...",
+  K: "-.-",
+  " ": " ",
+};
+
+function buildMorseEnvelope(text) {
+  // Returns array of 0/1 dit slots (1 dit = 70 ms ~ 17 WPM)
+  const slots = [];
+  for (const ch of text.toUpperCase()) {
+    if (ch === " ") {
+      slots.push(0, 0, 0, 0);
+      continue;
+    }
+    const code = MORSE_TABLE[ch];
+    if (!code) continue;
+    for (const sym of code) {
+      if (sym === ".") slots.push(1, 0);
+      else if (sym === "-") slots.push(1, 1, 1, 0);
+    }
+    slots.push(0, 0);
+  }
+  slots.push(0, 0, 0, 0, 0, 0);
+  return new Uint8Array(slots);
+}
+
+const CW_BEACON_SLOTS = buildMorseEnvelope("CQ CQ DE SDRWEB K");
+const CW_DIT_SEC = 0.07;
+
+const DEMO_SIGNALS = [
+  // FM Commercial Broadcast band (~99.5 MHz)
+  {
+    id: "fm-995",
+    freqHz: 99_500_000,
+    kind: "wfm",
+    amp: 0.42,
+    devHz: 55_000,
+    notes: [440, 554.37, 659.25, 880, 659.25, 554.37],
+  },
+  {
+    id: "fm-999",
+    freqHz: 99_900_000,
+    kind: "wfm",
+    amp: 0.24,
+    devHz: 45_000,
+    notes: [330, 392, 493.88, 587.33],
+  },
+  // Aviation AM (Ribeirão Preto SBRP)
+  {
+    id: "sbrp-app",
+    freqHz: 119_750_000,
+    kind: "am-voice",
+    amp: 0.32,
+    burstPeriod: 4.5,
+    burstDuty: 0.62,
+    baseTone: 520,
+  },
+  {
+    id: "sbrp-twr",
+    freqHz: 126_800_000,
+    kind: "am-voice",
+    amp: 0.28,
+    burstPeriod: 5.2,
+    burstDuty: 0.55,
+    baseTone: 660,
+  },
+  // CW Beacon & SSB (USB/LSB) in 2m Weak-Signal sub-band (144.100 - 144.250 MHz)
+  {
+    id: "cw-beacon",
+    freqHz: 144_100_000,
+    kind: "cw",
+    amp: 0.34,
+  },
+  {
+    id: "ssb-lsb",
+    freqHz: 144_160_000,
+    kind: "lsb",
+    amp: 0.28,
+    baseTone: 620,
+  },
+  {
+    id: "ssb-usb",
+    freqHz: 144_200_000,
+    kind: "usb",
+    amp: 0.34,
+    baseTone: 540,
+  },
+  // APRS 144.390 MHz (NFM AFSK bursts)
+  {
+    id: "aprs",
+    freqHz: 144_390_000,
+    kind: "nfm-afsk",
+    amp: 0.36,
+    devHz: 3_500,
+    burstPeriod: 2.8,
+    burstDuty: 0.35,
+  },
+  // HAM VHF 146.520 MHz (NFM)
+  {
+    id: "ham-vhf",
+    freqHz: 146_520_000,
+    kind: "nfm-voice",
+    amp: 0.30,
+    devHz: 3_800,
+    burstPeriod: 4.0,
+    burstDuty: 0.65,
+    baseTone: 480,
+  },
+  // HAM UHF 438.950 MHz (NFM)
+  {
+    id: "ham-uhf",
+    freqHz: 438_950_000,
+    kind: "nfm-voice",
+    amp: 0.30,
+    devHz: 3_500,
+    burstPeriod: 3.8,
+    burstDuty: 0.6,
+    baseTone: 590,
+  },
+];
 
 export class DemoSDRDevice {
   constructor() {
     this.type = "demo";
-    this.name = "Modo Demo (Simulador RF)";
-    this.sampleRate = DEMO_DEFAULT_SAMPLE_RATE;
+    this.name = "Modo Demo (IQ sintético)";
+    this.sampleRate = 1_024_000;
     this.frequency = 99_500_000;
-    this.gainDb = 24;
     this._running = false;
     this._timer = null;
     this._sampleIndex = 0;
     this._fmPhases = new Map();
+    this._rng = 0x12345678;
   }
 
   async open() {
-    this._sampleIndex = 0;
-    this._fmPhases.clear();
+    return { name: this.name, sampleRate: this.sampleRate };
   }
 
   async setFrequency(freqHz) {
@@ -25,121 +150,54 @@ export class DemoSDRDevice {
   }
 
   async setSampleRate(sampleRateHz) {
-    this.sampleRate = Math.max(256_000, Math.min(2_048_000, Math.round(sampleRateHz)));
+    this.sampleRate = Math.max(256_000, Math.min(8_000_000, Math.round(sampleRateHz)));
   }
 
-  async setGain(gainDb) {
-    this.gainDb = Math.max(0, Math.min(60, Number(gainDb) || 0));
-  }
-
-  _getBandSignals() {
-    const f = this.frequency;
-    const halfSpan = this.sampleRate * 0.48;
-    const list = [];
-
-    const addIfVisible = (sig) => {
-      const offset = sig.freqHz - f;
-      if (Math.abs(offset) <= halfSpan) {
-        list.push({ ...sig, offset });
-      }
-    };
-
-    // Aviação (118–137 MHz)
-    addIfVisible({ id: "atc1", freqHz: 119_750_000, kind: "am-voice", amp: 0.22, baseTone: 410, burstPeriod: 7.5, burstDuty: 0.58 });
-    addIfVisible({ id: "atc2", freqHz: 126_800_000, kind: "am-voice", amp: 0.20, baseTone: 520, burstPeriod: 6.2, burstDuty: 0.62 });
-    addIfVisible({ id: "atis", freqHz: 119_900_000, kind: "am-voice", amp: 0.11, baseTone: 330, burstPeriod: 12.0, burstDuty: 0.85 });
-
-    // Rádio FM (88–108 MHz)
-    addIfVisible({ id: "fm1", freqHz: 99_500_000, kind: "wfm", amp: 0.34, chord: [261.63, 329.63, 392.0, 523.25], tempo: 2.2 });
-    addIfVisible({ id: "fm2", freqHz: 99_100_000, kind: "wfm", amp: 0.20, chord: [293.66, 369.99, 440.0, 587.33], tempo: 1.7 });
-    addIfVisible({ id: "fm3", freqHz: 99_800_000, kind: "wfm", amp: 0.16, chord: [220.0, 277.18, 329.63, 440.0], tempo: 2.8 });
-
-    // APRS & HAM VHF (144–148 MHz)
-    addIfVisible({ id: "aprs", freqHz: 144_390_000, kind: "nfm-afsk", amp: 0.24, burstPeriod: 4.5, burstDuty: 0.28 });
-    addIfVisible({ id: "ham2m", freqHz: 146_520_000, kind: "nfm-voice", amp: 0.25, baseTone: 460, burstPeriod: 8.0, burstDuty: 0.65 });
-    addIfVisible({ id: "ham2m_aux", freqHz: 146_640_000, kind: "nfm-voice", amp: 0.13, baseTone: 610, burstPeriod: 9.5, burstDuty: 0.50 });
-
-    // HAM UHF (430–440 MHz)
-    addIfVisible({ id: "ham70", freqHz: 438_950_000, kind: "nfm-voice", amp: 0.23, baseTone: 490, burstPeriod: 7.0, burstDuty: 0.60 });
-    addIfVisible({ id: "ham70_b", freqHz: 438_800_000, kind: "nfm-afsk", amp: 0.14, burstPeriod: 5.5, burstDuty: 0.30 });
-
-    // Fallback test beacon if tuned outside known presets
-    if (list.length === 0) {
-      list.push({
-        id: "beacon",
-        freqHz: f + 45_000,
-        offset: 45_000,
-        kind: "nfm-voice",
-        amp: 0.20,
-        baseTone: 550,
-        burstPeriod: 6.0,
-        burstDuty: 0.70,
-      });
-    }
-
-    return list;
+  _randNormal() {
+    let x = this._rng;
+    x ^= x << 13;
+    x ^= x >>> 17;
+    x ^= x << 5;
+    this._rng = x >>> 0;
+    const u1 = ((this._rng & 0xffff) / 65536) - 0.5;
+    const u2 = (((this._rng >>> 16) & 0xffff) / 65536) - 0.5;
+    return (u1 + u2) * 1.4;
   }
 
   _generateBlock(numSamples) {
-    const fs = this.sampleRate;
     const iq = new Float32Array(numSamples * 2);
-    const gainScale = Math.pow(10, (this.gainDb - 24) / 25);
-    const noiseAmp = 0.012 * gainScale;
-    const signals = this._getBandSignals();
+    const fs = this.sampleRate;
+    const halfFs = fs * 0.46;
     const twoPi = Math.PI * 2;
     const startIdx = this._sampleIndex;
 
-    // Fast pseudo-random Gaussian-like noise (sum of 3 uniforms)
-    let seed = (startIdx * 1664525 + 1013904223) >>> 0;
-    const nextRand = () => {
-      seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0;
-      return (seed / 4294967296) - 0.5;
-    };
-
-    for (let i = 0; i < numSamples; i++) {
-      const nI = (nextRand() + nextRand() + nextRand()) * noiseAmp;
-      const nQ = (nextRand() + nextRand() + nextRand()) * noiseAmp;
-      iq[i * 2] = nI;
-      iq[i * 2 + 1] = nQ;
+    // Background thermal noise floor (~ -68 dBFS)
+    const noiseAmp = 0.008;
+    for (let i = 0; i < numSamples * 2; i++) {
+      iq[i] = this._randNormal() * noiseAmp;
     }
 
-    for (const sig of signals) {
-      const amp = sig.amp * gainScale;
-      const omega = (twoPi * sig.offset) / fs;
+    for (const sig of DEMO_SIGNALS) {
+      const df = sig.freqHz - this.frequency;
+      if (Math.abs(df) > halfFs) continue;
 
-      if (sig.kind === "am-voice") {
-        for (let i = 0; i < numSamples; i++) {
-          const n = startIdx + i;
-          const t = n / fs;
-          const cycle = (t % sig.burstPeriod) / sig.burstPeriod;
-          if (cycle > sig.burstDuty) continue;
+      const omega = (twoPi * df) / fs;
+      const amp = sig.amp;
 
-          // Speech-like syllabic modulation
-          const syllable = 0.5 + 0.5 * Math.sin(twoPi * 4.2 * t) * Math.sin(twoPi * 1.15 * t + 0.4);
-          const audio =
-            (0.55 * Math.sin(twoPi * sig.baseTone * t) +
-              0.30 * Math.sin(twoPi * (sig.baseTone * 1.85) * t) +
-              0.15 * Math.sin(twoPi * (sig.baseTone * 2.75) * t)) *
-            syllable;
-          const env = amp * (1 + 0.72 * audio);
-          const ph = omega * n;
-          iq[i * 2] += env * Math.cos(ph);
-          iq[i * 2 + 1] += env * Math.sin(ph);
-        }
-      } else if (sig.kind === "wfm") {
+      if (sig.kind === "wfm") {
         let fmPhase = this._fmPhases.get(sig.id) || 0;
-        const dev = 60_000; // 60 kHz FM deviation
-        const devRad = (twoPi * dev) / fs;
+        const devRad = (twoPi * sig.devHz) / fs;
+        const notes = sig.notes;
         for (let i = 0; i < numSamples; i++) {
           const n = startIdx + i;
           const t = n / fs;
-          const noteIdx = Math.floor(t * sig.tempo) % sig.chord.length;
-          const noteFreq = sig.chord[noteIdx];
-          const env = 0.7 + 0.3 * Math.sin(twoPi * (sig.tempo * 0.5) * t);
+          const noteIdx = Math.floor(t * 2.2) % notes.length;
+          const fNote = notes[noteIdx];
+          const env = 0.65 + 0.35 * Math.sin(twoPi * 2.2 * t);
           const audio =
-            (0.65 * Math.sin(twoPi * noteFreq * t) +
-              0.25 * Math.sin(twoPi * noteFreq * 2 * t) +
-              0.10 * Math.sin(twoPi * 19_000 * t)) *
+            (0.65 * Math.sin(twoPi * fNote * t) +
+              0.25 * Math.sin(twoPi * fNote * 0.5 * t) +
+              0.1 * Math.sin(twoPi * fNote * 2 * t)) *
             env;
           fmPhase += devRad * audio;
           if (fmPhase > twoPi) fmPhase -= twoPi;
@@ -149,10 +207,58 @@ export class DemoSDRDevice {
           iq[i * 2 + 1] += amp * Math.sin(ph);
         }
         this._fmPhases.set(sig.id, fmPhase);
-      } else if (sig.kind === "nfm-voice" || sig.kind === "nfm-afsk") {
+      } else if (sig.kind === "am-voice") {
+        for (let i = 0; i < numSamples; i++) {
+          const n = startIdx + i;
+          const t = n / fs;
+          const cycle = (t % sig.burstPeriod) / sig.burstPeriod;
+          if (cycle > sig.burstDuty) continue;
+          const syllable = 0.55 + 0.45 * Math.sin(twoPi * 4.2 * t);
+          const audio =
+            (0.55 * Math.sin(twoPi * sig.baseTone * t) +
+              0.3 * Math.sin(twoPi * (sig.baseTone * 1.48) * t) +
+              0.15 * Math.sin(twoPi * (sig.baseTone * 2.1) * t)) *
+            syllable;
+          const env = amp * (1 + 0.65 * audio);
+          const ph = omega * n;
+          iq[i * 2] += env * Math.cos(ph);
+          iq[i * 2 + 1] += env * Math.sin(ph);
+        }
+      } else if (sig.kind === "cw") {
+        const totalSlots = CW_BEACON_SLOTS.length;
+        for (let i = 0; i < numSamples; i++) {
+          const n = startIdx + i;
+          const t = n / fs;
+          const slotFloat = (t / CW_DIT_SEC) % totalSlots;
+          const slotIdx = Math.floor(slotFloat);
+          if (!CW_BEACON_SLOTS[slotIdx]) continue;
+          // Soft edge shaping to avoid key clicks
+          const frac = slotFloat - slotIdx;
+          let env = 1;
+          if (frac < 0.08) env = frac / 0.08;
+          else if (frac > 0.92) env = (1 - frac) / 0.08;
+          const ph = omega * n;
+          iq[i * 2] += amp * env * Math.cos(ph);
+          iq[i * 2 + 1] += amp * env * Math.sin(ph);
+        }
+      } else if (sig.kind === "usb" || sig.kind === "lsb") {
+        const sign = sig.kind === "usb" ? 1 : -1;
+        for (let i = 0; i < numSamples; i++) {
+          const n = startIdx + i;
+          const t = n / fs;
+          const syllable = 0.5 + 0.5 * Math.sin(twoPi * 3.1 * t);
+          const base = sig.baseTone;
+          // Analytic single-sideband signal: sum of complex exponentials strictly above (USB) or below (LSB) carrier
+          const ph1 = omega * n + sign * twoPi * base * t;
+          const ph2 = omega * n + sign * twoPi * (base * 1.65) * t;
+          const ph3 = omega * n + sign * twoPi * (base * 2.35) * t;
+          const scale = amp * syllable;
+          iq[i * 2] += scale * (0.55 * Math.cos(ph1) + 0.3 * Math.cos(ph2) + 0.15 * Math.cos(ph3));
+          iq[i * 2 + 1] += scale * (0.55 * Math.sin(ph1) + 0.3 * Math.sin(ph2) + 0.15 * Math.sin(ph3));
+        }
+      } else if (sig.kind === "nfm-afsk" || sig.kind === "nfm-voice") {
         let fmPhase = this._fmPhases.get(sig.id) || 0;
-        const dev = 3_500; // 3.5 kHz NFM deviation
-        const devRad = (twoPi * dev) / fs;
+        const devRad = (twoPi * sig.devHz) / fs;
         for (let i = 0; i < numSamples; i++) {
           const n = startIdx + i;
           const t = n / fs;
@@ -182,7 +288,6 @@ export class DemoSDRDevice {
       }
     }
 
-    // Clip to [-1, 1] and compute clip ratio
     let clipped = 0;
     for (let i = 0; i < iq.length; i++) {
       if (iq[i] >= 0.995) {
@@ -201,7 +306,7 @@ export class DemoSDRDevice {
   async startRx(onSamples) {
     if (this._running) return;
     this._running = true;
-    const blockSamples = 32768; // ~32 ms @ 1.024 MSPS
+    const blockSamples = 32768;
     const tickMs = Math.max(16, Math.round((blockSamples / this.sampleRate) * 1000));
 
     const emit = () => {

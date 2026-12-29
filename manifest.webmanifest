@@ -1,0 +1,18 @@
+{
+  "name": "SDR Web",
+  "short_name": "SDR Web",
+  "description": "Console SDR RX-only no navegador via WebUSB (HackRF One, RTL-SDR e Modo Demo)",
+  "display": "standalone",
+  "start_url": "./",
+  "scope": "./",
+  "theme_color": "#0b1117",
+  "background_color": "#0b1117",
+  "icons": [
+    {
+      "src": "./icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

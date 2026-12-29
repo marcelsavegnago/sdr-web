@@ -1,0 +1,42 @@
+// ES Module Web Worker for zero-copy SDR DSP processing
+import { DspEngine } from "./dsp.js";
+
+const engine = new DspEngine(48_000, 2048);
+
+self.onmessage = (event) => {
+  const msg = event.data;
+  if (!msg || !msg.type) return;
+
+  if (msg.type === "config") {
+    engine.configure(msg.config || {});
+    return;
+  }
+
+  if (msg.type === "resetPeak") {
+    engine.resetPeakHold();
+    return;
+  }
+
+  if (msg.type === "reset") {
+    engine.reset();
+    return;
+  }
+
+  if (msg.type === "iq") {
+    const iq = msg.iq;
+    if (!iq || !iq.length) return;
+    const res = engine.processBlock(iq, msg.sampleRate, msg.clipRatio || 0);
+    const transfer = [res.spectrumDb.buffer, res.audio.buffer];
+    if (res.peakDb) transfer.push(res.peakDb.buffer);
+    self.postMessage(
+      {
+        type: "result",
+        spectrumDb: res.spectrumDb,
+        peakDb: res.peakDb,
+        audio: res.audio,
+        metrics: res.metrics,
+      },
+      transfer
+    );
+  }
+};

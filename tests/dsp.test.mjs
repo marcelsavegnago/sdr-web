@@ -4,7 +4,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { FFT, SdrDemodulator } from "../js/dsp.js";
+import { FFT, SdrDemodulator, DspEngine, dbfsToSUnits, MODE_CONFIG, clampBandwidth } from "../js/dsp.js";
 import {
   HACKRF_REQUESTS,
   HACKRF_TRANSCEIVER_MODE,
@@ -421,4 +421,172 @@ test("RTL-SDR reuses an opened device, clears halt before release and handles cl
   await blocked.close();
   assert.equal(busy.opened, false);
   assert.ok(!busy.log.includes("reset"));
+});
+
+
+test("FFT supports 1024, 2048, and 4096 points with Peak Hold and reset", () => {
+  const fs = 2_048_000;
+  for (const N of [1024, 2048, 4096]) {
+    const toneHz = fs / 8; // +Fs/8 -> bin N/2 + N/8
+    const expectedBin = (N >>> 1) + (N >>> 3);
+    const iq = new Float32Array(N * 2);
+    for (let i = 0; i < N; i++) {
+      const ph = (2 * Math.PI * toneHz * i) / fs;
+      iq[i * 2] = Math.cos(ph);
+      iq[i * 2 + 1] = Math.sin(ph);
+    }
+    const fft = new FFT(N);
+    const s1 = fft.computeSpectrumDb(iq, 0, true);
+    assert.equal(s1.binsDb.length, N);
+    assert.equal(s1.peakBinsDb.length, N);
+    assert.equal(s1.peakBin, expectedBin);
+
+    // Silence block: peak hold must retain previous peak
+    const quiet = new Float32Array(N * 2);
+    const s2 = fft.computeSpectrumDb(quiet, 0, true);
+    assert.ok(s2.peakBinsDb[expectedBin] > -5, "Peak hold should retain previous tone peak");
+    assert.ok(s2.binsDb[expectedBin] < -80, "Live spectrum should drop on silence");
+
+    fft.resetPeakHold();
+    const s3 = fft.computeSpectrumDb(quiet, 0, true);
+    assert.ok(s3.peakBinsDb[expectedBin] < -80, "Peak hold should clear after reset");
+  }
+});
+
+test("USB demodulator recovers 1 kHz upper-sideband tone and rejects lower sideband", () => {
+  const fs = 1_024_000;
+  const audioRate = 48_000;
+  const offsetHz = 20_000;
+  const toneHz = 1_000;
+  const numSamples = 131_072;
+  const iq = new Float32Array(numSamples * 2);
+
+  for (let i = 0; i < numSamples; i++) {
+    const t = i / fs;
+    // Upper sideband tone at offset + 1000 Hz
+    const ph = 2 * Math.PI * (offsetHz + toneHz) * t;
+    iq[i * 2] = 0.4 * Math.cos(ph);
+    iq[i * 2 + 1] = 0.4 * Math.sin(ph);
+  }
+
+  const demod = new SdrDemodulator(audioRate);
+  demod.setMode("USB");
+  demod.setBandwidthHz(2_700);
+  demod.setOffsetHz(offsetHz);
+  demod.setSquelchDb(-95);
+
+  const { audio, squelchOpen } = demod.process(iq, fs);
+  assert.equal(squelchOpen, true);
+  const steady = audio.subarray(2000);
+  const pTarget = tonePowerAt(steady, audioRate, toneHz);
+  const pOther = tonePowerAt(steady, audioRate, 2_200);
+  assert.ok(pTarget > pOther * 8, `USB tone power ${pTarget} should dominate ${pOther}`);
+
+  // Same signal demodulated as LSB should be strongly attenuated in channel power (> 15 dB)
+  const demodLsb = new SdrDemodulator(audioRate);
+  demodLsb.setMode("LSB");
+  demodLsb.setBandwidthHz(2_700);
+  demodLsb.setOffsetHz(offsetHz);
+  demodLsb.setSquelchDb(-95);
+  demodLsb.setAgcMode("off");
+  const usbNoAgc = new SdrDemodulator(audioRate);
+  usbNoAgc.setMode("USB");
+  usbNoAgc.setBandwidthHz(2_700);
+  usbNoAgc.setOffsetHz(offsetHz);
+  usbNoAgc.setSquelchDb(-95);
+  usbNoAgc.setAgcMode("off");
+  const usbRes2 = usbNoAgc.process(iq, fs);
+  const lsbRes = demodLsb.process(iq, fs);
+  assert.ok(
+    usbRes2.signalDb - lsbRes.signalDb > 15,
+    `USB should reject opposite sideband by >15 dB (USB=${usbRes2.signalDb.toFixed(1)} dB, LSB=${lsbRes.signalDb.toFixed(1)} dB)`
+  );
+});
+
+test("LSB demodulator recovers 1 kHz lower-sideband tone", () => {
+  const fs = 1_024_000;
+  const audioRate = 48_000;
+  const offsetHz = -15_000;
+  const toneHz = 1_000;
+  const numSamples = 131_072;
+  const iq = new Float32Array(numSamples * 2);
+
+  for (let i = 0; i < numSamples; i++) {
+    const t = i / fs;
+    // Lower sideband tone at offset - 1000 Hz
+    const ph = 2 * Math.PI * (offsetHz - toneHz) * t;
+    iq[i * 2] = 0.4 * Math.cos(ph);
+    iq[i * 2 + 1] = 0.4 * Math.sin(ph);
+  }
+
+  const demod = new SdrDemodulator(audioRate);
+  demod.setMode("LSB");
+  demod.setBandwidthHz(2_700);
+  demod.setOffsetHz(offsetHz);
+  demod.setSquelchDb(-95);
+
+  const { audio, squelchOpen } = demod.process(iq, fs);
+  assert.equal(squelchOpen, true);
+  const steady = audio.subarray(2000);
+  const pTarget = tonePowerAt(steady, audioRate, toneHz);
+  const pOther = tonePowerAt(steady, audioRate, 2_300);
+  assert.ok(pTarget > pOther * 8, `LSB tone power ${pTarget} should dominate ${pOther}`);
+});
+
+test("CW demodulator produces 700 Hz BFO audio tone from carrier at offset", () => {
+  const fs = 1_024_000;
+  const audioRate = 48_000;
+  const offsetHz = 12_000;
+  const numSamples = 131_072;
+  const iq = new Float32Array(numSamples * 2);
+
+  for (let i = 0; i < numSamples; i++) {
+    const t = i / fs;
+    const ph = 2 * Math.PI * offsetHz * t;
+    iq[i * 2] = 0.4 * Math.cos(ph);
+    iq[i * 2 + 1] = 0.4 * Math.sin(ph);
+  }
+
+  const demod = new SdrDemodulator(audioRate);
+  demod.setMode("CW");
+  demod.setBandwidthHz(600);
+  demod.setOffsetHz(offsetHz);
+  demod.setSquelchDb(-95);
+
+  const { audio, squelchOpen } = demod.process(iq, fs);
+  assert.equal(squelchOpen, true);
+  const steady = audio.subarray(2000);
+  const pBfo = tonePowerAt(steady, audioRate, 700);
+  const pOther = tonePowerAt(steady, audioRate, 1_900);
+  assert.ok(pBfo > pOther * 8, `CW 700 Hz BFO power ${pBfo} should dominate ${pOther}`);
+});
+
+test("Bandwidth clamping, S-meter conversion, and DspEngine integration", () => {
+  assert.equal(clampBandwidth("WFM", 50_000), MODE_CONFIG.WFM.minBw);
+  assert.equal(clampBandwidth("WFM", 400_000), MODE_CONFIG.WFM.maxBw);
+  assert.equal(clampBandwidth("CW", 100), MODE_CONFIG.CW.minBw);
+  assert.equal(clampBandwidth("USB", 3_200), 3_200);
+
+  const s1 = dbfsToSUnits(-110);
+  assert.equal(s1.label, "S1");
+  const s9 = dbfsToSUnits(-55);
+  assert.equal(s9.label, "S9");
+  const s9p20 = dbfsToSUnits(-35);
+  assert.equal(s9p20.label, "S9+20");
+  assert.ok(s9p20.normalized > s9.normalized && s9.normalized > s1.normalized);
+
+  const engine = new DspEngine(48_000, 2048);
+  engine.configure({ mode: "AM", bandwidthHz: 8_000, agcMode: "fast", peakHold: true, squelchDb: -95 });
+  const iq = new Float32Array(16384 * 2);
+  for (let i = 0; i < 16384; i++) {
+    iq[i * 2] = 0.25;
+    iq[i * 2 + 1] = 0;
+  }
+  const res = engine.processBlock(iq, 1_024_000, 0.01);
+  assert.equal(res.spectrumDb.length, 2048);
+  assert.equal(res.peakDb.length, 2048);
+  assert.ok(res.audio.length > 500);
+  assert.equal(typeof res.metrics.dspMs, "number");
+  assert.equal(res.metrics.sUnits.sValue, 9);
+  assert.ok(Math.abs(res.metrics.clipPct - 1.0) < 0.001);
 });

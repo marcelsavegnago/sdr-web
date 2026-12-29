@@ -1,42 +1,47 @@
-# SDR Web
+# SDR Web — Console SDR RX-Only via WebUSB
 
-Receptor SDR **100% no navegador via WebUSB** — sem backend, sem servidor e sem etapa de build.
+Console SDR profissional **100% estático no navegador**, sem servidor e sem bundler, servido diretamente pelo **GitHub Pages** em HTTPS:
 
-🔗 **Acesse online (GitHub Pages):** https://marcelsavegnago.github.io/sdr-web/
+- **Demo ao vivo:** https://marcelsavegnago.github.io/sdr-web/
 
-## Recursos
+## Recursos (Fase 1)
 
-- **Suporte WebUSB (RX-only):**
-  - **HackRF One** (`VID 0x1d50`, `PID 0x6089`) — LNA, VGA, Pré-amp RF, sintonia de 1 MHz a 6 GHz.
-  - **RTL-SDR** (`RTL2832U` + `R820T`/`R820T2`, `0x0bda:0x2838` e `0x0bda:0x2832`) — AGC e ganho manual.
-  - **Modo Demo** integrado — gera sinais I/Q sintéticos em tempo real (Aviação AM, Rádio FM WFM, APRS/HAM NFM) para testar sem hardware.
-- **Espectro (FFT) + Waterfall ao vivo** interativos (clique ou arraste para sintonizar dentro da banda; duplo clique para centralizar).
-- **Demodulação em tempo real no navegador:** **AM**, **NFM** e **WFM** com squelch ajustável (histerese + hold) e áudio via Web Audio API (`AudioWorklet` com fallback).
-- **Presets rápidos:** Aviação SBRP (`119,750` e `126,800 MHz` AM), Rádio FM (`99,5 MHz` WFM), APRS (`144,390 MHz` NFM), HAM VHF (`146,520 MHz` NFM) e HAM UHF (`438,950 MHz` NFM).
-- **Gravação WAV no navegador:** gravação manual ou automática por squelch, com player embutido e download direto em PCM 16-bit mono.
-- **Interface responsiva:** pronta para desktop, tablet e celular Android (via cabo OTG).
+- **WebUSB RX-Only:** suporte nativo no navegador (Chrome, Edge, Brave no desktop e Android via USB-OTG) para **HackRF One** e **RTL-SDR (RTL2832U + R820T/R820T2)**, além de **Modo Demo** com sinais IQ sintéticos para testar todos os modos sem rádio conectado.
+- **Segurança estritamente RX-Only:** o driver do HackRF implementa apenas os modos `OFF (0)` e `RECEIVE (1)` — zero comandos de transmissão (`TX`) ou `TXVGA`.
+- **Motor DSP em Web Worker (zero-copy):** processamento de FFT e demodulação fora da thread da interface com transferência de `ArrayBuffer` e fallback transparente na thread principal.
+- **6 Demoduladores com largura de banda ajustável:**
+  - `WFM` (100–250 kHz, de-ênfase 75 µs)
+  - `NFM` (5–30 kHz, de-ênfase 75 µs)
+  - `AM` (4–20 kHz, envelope + DC blocker + AGC)
+  - `USB` / `LSB` (1–6 kHz, deslocamento de banda lateral + filtro complexo + AGC)
+  - `CW` (200–1500 Hz, filtro estreito + tom BFO 700 Hz + AGC)
+- **Espectro + Waterfall HiDPI:**
+  - Zoom `1×–16×` (roda do mouse ou botões) e Pan (arraste na régua ou `Shift+arraste`).
+  - **Filtro passband interativo:** arraste o centro para sintonizar ou as bordas esquerda/direita para alterar `bandwidthHz` em tempo real.
+  - **4 paletas de Waterfall:** `Classic`, `Viridis`, `Turbo` e `Magma`.
+  - **Peak Hold** com reset, linha de squelch arrastável, tooltip de frequência/dB e **S-meter graduado** (`S1–S9+40 dB`).
+  - FFT selecionável (`1024 / 2048 / 4096` pontos) e AGC (`Fast / Medium / Slow / Off`).
+- **VFO Digital Interativo:** clique na metade superior/inferior ou role a roda do mouse sobre qualquer dígito (`100 MHz` até `1 Hz`) ou digite a frequência direta em MHz.
+- **Gravação `.wav`:** gravação manual ou automática por squelch com player integrado e download PCM 16-bit mono.
+- **PWA Instalável:** manifesto, ícone vetorial e Service Worker (`network-first`) para instalação como app no desktop e no Android.
 
-## Segurança — Operação estritamente RX-only
+## Atalhos de Teclado
 
-O driver do HackRF One em `js/hackrf.js` implementa **exclusivamente** os modos `OFF (0)` e `RECEIVE (1)`. Nenhum comando de transmissão ou controle de ganho TX existe no código. Todo o DSP roda localmente na aba do navegador.
-
-## Requisitos de navegador e sistema operacional
-
-- **Navegador:** Chrome, Edge ou Brave (Desktop ou Android) acessando via **HTTPS** (ou `localhost`). Firefox e Safari não possuem suporte a WebUSB (mas rodam o Modo Demo).
-- **Linux:** nenhum outro programa pode estar usando o SDR ao mesmo tempo (ex.: pause serviços como `vigia-hackrf.service`, `rtl_tcp` ou GQRX). Se necessário, configure regras `udev` com permissão para o seu usuário (`MODE="0666"` ou grupo `plugdev`).
-- **Windows:** instale o driver **WinUSB** via [Zadig](https://zadig.akeo.ie/) no HackRF One ou na `Interface 0` do RTL-SDR.
-- **Android:** conecte o SDR via cabo **OTG** e abra o link no Chrome/Edge/Brave.
+| Tecla | Ação |
+| --- | --- |
+| `1`–`6` | Alternar modo (`WFM / NFM / AM / USB / LSB / CW`) |
+| `←` / `→` | Sintonia fina (± passo do modo) |
+| `+` / `-` | Zoom no espectro |
+| `M` | Mudo / ativar áudio |
+| `R` | Iniciar / parar gravação `.wav` |
+| `Space` | Pausar / retomar áudio |
 
 ## Testes locais
 
 ```bash
-# Verificar sintaxe e rodar testes unitários (Node.js 18+)
 node --test tests/dsp.test.mjs
-
-# Servir localmente (sem build)
-python3 -m http.server 8080
 ```
 
 ## Licença
 
-MIT — veja [LICENSE](LICENSE).
+MIT

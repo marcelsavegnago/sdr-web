@@ -1,13 +1,62 @@
-// Pure-JS SDR DSP Engine: Radix-2 FFT, Frequency Shifter, AM/NFM/WFM Demodulators, Squelch
+// Pure-JS Professional SDR DSP Engine
+// Radix-2 FFT (1024/2048/4096) with Peak Hold & S-meter,
+// 6 Demodulators (WFM, NFM, AM, USB, LSB, CW) with adjustable bandwidth, AGC, and Squelch.
 
-export const MODE_BANDWIDTH_HZ = Object.freeze({
-  AM: 10_000,
-  NFM: 15_000,
-  WFM: 180_000,
+export const MODES = Object.freeze(["WFM", "NFM", "AM", "USB", "LSB", "CW"]);
+
+export const MODE_CONFIG = Object.freeze({
+  WFM: Object.freeze({ defaultBw: 180_000, minBw: 100_000, maxBw: 250_000, symmetric: true }),
+  NFM: Object.freeze({ defaultBw: 12_500, minBw: 5_000, maxBw: 30_000, symmetric: true }),
+  AM: Object.freeze({ defaultBw: 10_000, minBw: 4_000, maxBw: 20_000, symmetric: true }),
+  USB: Object.freeze({ defaultBw: 2_700, minBw: 1_000, maxBw: 6_000, symmetric: false, side: "upper" }),
+  LSB: Object.freeze({ defaultBw: 2_700, minBw: 1_000, maxBw: 6_000, symmetric: false, side: "lower" }),
+  CW: Object.freeze({ defaultBw: 600, minBw: 200, maxBw: 1_500, symmetric: true, bfoHz: 700 }),
 });
 
+export const MODE_BANDWIDTH_HZ = Object.freeze({
+  WFM: MODE_CONFIG.WFM.defaultBw,
+  NFM: MODE_CONFIG.NFM.defaultBw,
+  AM: MODE_CONFIG.AM.defaultBw,
+  USB: MODE_CONFIG.USB.defaultBw,
+  LSB: MODE_CONFIG.LSB.defaultBw,
+  CW: MODE_CONFIG.CW.defaultBw,
+});
+
+export const AGC_PRESETS = Object.freeze({
+  fast: Object.freeze({ attack: 0.08, release: 0.0025, maxGain: 35 }),
+  medium: Object.freeze({ attack: 0.03, release: 0.0007, maxGain: 30 }),
+  slow: Object.freeze({ attack: 0.012, release: 0.0002, maxGain: 25 }),
+  off: Object.freeze({ attack: 0, release: 0, maxGain: 1 }),
+});
+
+export function clampBandwidth(mode, bwHz) {
+  const cfg = MODE_CONFIG[mode] || MODE_CONFIG.NFM;
+  const v = Number.isFinite(bwHz) ? bwHz : cfg.defaultBw;
+  return Math.max(cfg.minBw, Math.min(cfg.maxBw, Math.round(v)));
+}
+
+/**
+ * Convert channel power in dBFS to an S-meter reading (S1..S9..S9+40 dB).
+ * Reference: S9 = -55 dBFS, 6 dB per S-unit below S9 (S1 = -103 dBFS).
+ */
+export function dbfsToSUnits(dbfs) {
+  const s9Ref = -55;
+  const val = Number.isFinite(dbfs) ? dbfs : -120;
+  if (val >= s9Ref) {
+    const over = Math.min(40, Math.round(val - s9Ref));
+    const overRounded = Math.round(over / 5) * 5;
+    const label = overRounded > 0 ? `S9+${overRounded}` : "S9";
+    const normalized = Math.min(1, 0.6 + (over / 40) * 0.4);
+    return { label, sValue: 9, overDb: over, normalized };
+  }
+  const rawS = 9 + (val - s9Ref) / 6;
+  const clampedS = Math.max(1, Math.min(9, Math.round(rawS)));
+  const normalized = Math.max(0, Math.min(0.6, ((rawS - 1) / 8) * 0.6));
+  return { label: `S${clampedS}`, sValue: clampedS, overDb: 0, normalized };
+}
+
 export class FFT {
-  constructor(size = 1024) {
+  constructor(size = 2048) {
     if ((size & (size - 1)) !== 0 || size < 16) {
       throw new Error("FFT size must be a power of 2 >= 16");
     }
@@ -20,7 +69,10 @@ export class FFT {
     this._re = new Float32Array(size);
     this._im = new Float32Array(size);
     this._smooth = new Float32Array(size);
+    this._peak = new Float32Array(size);
+    this._peak.fill(-130);
     this._hasSmooth = false;
+    this._hasPeak = false;
 
     for (let i = 0; i < size; i++) {
       let x = i;
@@ -52,8 +104,13 @@ export class FFT {
     this._hasSmooth = false;
   }
 
+  resetPeakHold() {
+    this._peak.fill(-130);
+    this._hasPeak = false;
+  }
+
   // Computes FFT-shifted magnitude spectrum in dBFS from interleaved Float32 I/Q
-  computeSpectrumDb(iqInterleaved, smoothing = 0.65) {
+  computeSpectrumDb(iqInterleaved, smoothing = 0.65, peakHold = false) {
     const N = this.size;
     const re = this._re;
     const im = this._im;
@@ -104,13 +161,13 @@ export class FFT {
     const invNorm = this._invNorm;
     const binsDb = new Float32Array(N);
     const smooth = this._smooth;
+    const peakArr = this._peak;
     const alpha = Math.max(0, Math.min(0.95, smoothing));
 
     let peakDb = -140;
     let peakBin = halfN;
 
     for (let i = 0; i < N; i++) {
-      // FFT-shift: negative frequencies first, DC at halfN, positive frequencies right
       const src = (i + halfN) & (N - 1);
       const mag = Math.hypot(re[src], im[src]) * invNorm;
       let db = 20 * Math.log10(mag + 1e-9);
@@ -128,16 +185,25 @@ export class FFT {
         peakDb = val;
         peakBin = i;
       }
+      if (peakHold) {
+        if (!this._hasPeak || val > peakArr[i]) {
+          peakArr[i] = val;
+        }
+      }
     }
     this._hasSmooth = true;
+    if (peakHold) {
+      this._hasPeak = true;
+    }
 
-    // Estimate noise floor using 30th percentile
+    // Noise floor estimate (30th percentile)
     const sorted = Float32Array.from(binsDb).sort();
-    const noiseFloorDb = sorted[Math.floor(N * 0.30)];
+    const noiseFloorDb = sorted[Math.floor(N * 0.3)];
     const snrDb = Math.max(0, peakDb - noiseFloorDb);
 
     return {
       binsDb,
+      peakBinsDb: peakHold ? Float32Array.from(peakArr) : null,
       noiseFloorDb,
       peakDb,
       peakBin,
@@ -146,365 +212,519 @@ export class FFT {
   }
 }
 
-class ComplexBiquadLPF {
+class ComplexBiquad {
   constructor() {
-    this.b0 = 1;
-    this.b1 = 0;
-    this.b2 = 0;
-    this.a1 = 0;
-    this.a2 = 0;
-    this.reset();
+    this.b0 = 1; this.b1 = 0; this.b2 = 0;
+    this.a1 = 0; this.a2 = 0;
+    this.x1I = 0; this.x2I = 0; this.y1I = 0; this.y2I = 0;
+    this.x1Q = 0; this.x2Q = 0; this.y1Q = 0; this.y2Q = 0;
+    this._lastFc = -1;
+    this._lastFs = -1;
   }
 
-  configure(sampleRate, cutoffHz, q = 0.7071) {
-    const fc = Math.max(100, Math.min(sampleRate * 0.45, cutoffHz));
-    const w0 = (2 * Math.PI * fc) / sampleRate;
+  configure(fc, fs, q = 0.70710678) {
+    if (fc === this._lastFc && fs === this._lastFs) return;
+    this._lastFc = fc;
+    this._lastFs = fs;
+    const clampedFc = Math.max(40, Math.min(fs * 0.45, fc));
+    const w0 = (2 * Math.PI * clampedFc) / fs;
     const cosW = Math.cos(w0);
     const sinW = Math.sin(w0);
     const alpha = sinW / (2 * q);
-    const a0 = 1 + alpha;
-    this.b0 = ((1 - cosW) / 2) / a0;
-    this.b1 = (1 - cosW) / a0;
-    this.b2 = ((1 - cosW) / 2) / a0;
-    this.a1 = (-2 * cosW) / a0;
-    this.a2 = (1 - alpha) / a0;
+    const invA0 = 1 / (1 + alpha);
+    this.b0 = ((1 - cosW) * 0.5) * invA0;
+    this.b1 = (1 - cosW) * invA0;
+    this.b2 = this.b0;
+    this.a1 = (-2 * cosW) * invA0;
+    this.a2 = (1 - alpha) * invA0;
   }
 
   reset() {
-    this.x1r = 0; this.x2r = 0; this.y1r = 0; this.y2r = 0;
-    this.x1i = 0; this.x2i = 0; this.y1i = 0; this.y2i = 0;
+    this.x1I = this.x2I = this.y1I = this.y2I = 0;
+    this.x1Q = this.x2Q = this.y1Q = this.y2Q = 0;
   }
 
-  processSample(re, im) {
-    const yr = this.b0 * re + this.b1 * this.x1r + this.b2 * this.x2r - this.a1 * this.y1r - this.a2 * this.y2r;
-    this.x2r = this.x1r; this.x1r = re;
-    this.y2r = this.y1r; this.y1r = yr;
+  processI(x) {
+    const y = this.b0 * x + this.b1 * this.x1I + this.b2 * this.x2I - this.a1 * this.y1I - this.a2 * this.y2I;
+    this.x2I = this.x1I; this.x1I = x;
+    this.y2I = this.y1I; this.y1I = y;
+    return y;
+  }
 
-    const yi = this.b0 * im + this.b1 * this.x1i + this.b2 * this.x2i - this.a1 * this.y1i - this.a2 * this.y2i;
-    this.x2i = this.x1i; this.x1i = im;
-    this.y2i = this.y1i; this.y1i = yi;
-
-    return [yr, yi];
+  processQ(x) {
+    const y = this.b0 * x + this.b1 * this.x1Q + this.b2 * this.x2Q - this.a1 * this.y1Q - this.a2 * this.y2Q;
+    this.x2Q = this.x1Q; this.x1Q = x;
+    this.y2Q = this.y1Q; this.y1Q = y;
+    return y;
   }
 }
 
 export class SdrDemodulator {
-  constructor(audioRate = 48_000) {
-    this.audioRate = audioRate;
+  constructor(audioSampleRate = 48_000) {
+    this.audioSampleRate = audioSampleRate;
     this.mode = "WFM";
+    this.bandwidthHz = MODE_CONFIG.WFM.defaultBw;
     this.offsetHz = 0;
-    this.squelchDb = -65;
+    this.squelchDb = -70;
+    this.agcMode = "medium";
 
-    // Oscillator state for frequency shifting
-    this._oscRe = 1;
-    this._oscIm = 0;
-    this._oscCount = 0;
+    // NCO phase for baseband frequency shift
+    this._ncoPhase = 0;
+    // BFO phase for USB/LSB/CW audio reconstruction
+    this._bfoPhase = 0;
 
-    // Channel filter
-    this._lpf = new ComplexBiquadLPF();
-    this._configuredRate = 0;
-    this._configuredMode = "";
+    // 2-stage cascaded complex LPF state (narrowband & WFM intermediate)
+    this._lp1I = 0;
+    this._lp1Q = 0;
+    this._lp2I = 0;
+    this._lp2Q = 0;
+    this._bq1 = new ComplexBiquad();
+    this._bq2 = new ComplexBiquad();
 
-    // FM discriminator previous IQ sample
-    this._prevRe = 1;
-    this._prevIm = 0;
+    // Decimation accumulators
+    this._stage1AccI = 0;
+    this._stage1AccQ = 0;
+    this._stage1Count = 0;
+    this._stage2Acc = 0;
+    this._stage2Count = 0;
 
-    // De-emphasis & audio filters
-    this._deemph = 0;
+    // FM discriminator previous sample
+    this._prevI = 1;
+    this._prevQ = 0;
+
+    // Audio de-emphasis (75 us) & DC blocker
+    this._deemphState = 0;
     this._dcPrevIn = 0;
     this._dcPrevOut = 0;
+
+    // AGC state
     this._agcGain = 2.0;
 
-    // Resampler phase accumulator
-    this._resampPhase = 0;
-    this._lastSample = 0;
-    this._lastI = 0;
-    this._lastQ = 0;
-
-    // Squelch state
-    this._powerEma = 1e-8;
+    // Squelch hysteresis & hold state
     this._squelchOpen = false;
-    this._squelchHoldSamples = 0;
-    this._squelchGain = 0;
-    this.signalDb = -100;
+    this._squelchHoldRemaining = 0;
+    this._signalDb = -100;
   }
 
-  setMode(mode) {
-    if (mode !== "AM" && mode !== "NFM" && mode !== "WFM") return;
+  setMode(mode, preserveBw = false) {
+    if (!MODE_CONFIG[mode]) return;
     if (this.mode !== mode) {
       this.mode = mode;
+      if (!preserveBw) {
+        this.bandwidthHz = MODE_CONFIG[mode].defaultBw;
+      } else {
+        this.bandwidthHz = clampBandwidth(mode, this.bandwidthHz);
+      }
       this.reset();
     }
   }
 
+  setBandwidthHz(bwHz) {
+    this.bandwidthHz = clampBandwidth(this.mode, bwHz);
+  }
+
   setOffsetHz(offsetHz) {
-    this.offsetHz = Number(offsetHz) || 0;
+    this.offsetHz = Number.isFinite(offsetHz) ? offsetHz : 0;
   }
 
   setSquelchDb(db) {
-    this.squelchDb = Math.max(-120, Math.min(0, Number(db)));
+    this.squelchDb = Number.isFinite(db) ? db : -70;
+  }
+
+  setAgcMode(agcMode) {
+    if (AGC_PRESETS[agcMode]) {
+      this.agcMode = agcMode;
+    }
   }
 
   reset() {
-    this._oscRe = 1;
-    this._oscIm = 0;
-    this._oscCount = 0;
-    this._lpf.reset();
-    this._prevRe = 1;
-    this._prevIm = 0;
-    this._deemph = 0;
+    this._lp1I = 0;
+    this._lp1Q = 0;
+    this._lp2I = 0;
+    this._lp2Q = 0;
+    this._bq1.reset();
+    this._bq2.reset();
+    this._stage1AccI = 0;
+    this._stage1AccQ = 0;
+    this._stage1Count = 0;
+    this._stage2Acc = 0;
+    this._stage2Count = 0;
+    this._prevI = 1;
+    this._prevQ = 0;
+    this._deemphState = 0;
     this._dcPrevIn = 0;
     this._dcPrevOut = 0;
     this._agcGain = 2.0;
-    this._resampPhase = 0;
-    this._lastSample = 0;
-    this._lastI = 0;
-    this._lastQ = 0;
-    this._configuredRate = 0;
+    this._bfoPhase = 0;
   }
 
-  process(iqInterleaved, sampleRate) {
-    const numPairs = iqInterleaved.length >>> 1;
-    if (numPairs === 0) {
-      return { audio: new Float32Array(0), squelchOpen: this._squelchOpen, signalDb: this.signalDb };
+  _applyAgc(sample) {
+    if (this.agcMode === "off") {
+      return Math.max(-0.98, Math.min(0.98, sample * 2.5));
     }
-
-    // Stage 1: Mix by -offsetHz and decimate to intermediate rate (~200-256 kHz)
-    const decim1 = Math.max(1, Math.floor(sampleRate / 220_000));
-    const interRate = sampleRate / decim1;
-
-    if (this._configuredRate !== interRate || this._configuredMode !== this.mode) {
-      const cutoff =
-        this.mode === "WFM" ? 95_000 : this.mode === "NFM" ? 7_500 : 5_000;
-      this._lpf.configure(interRate, cutoff, 0.7071);
-      this._configuredRate = interRate;
-      this._configuredMode = this.mode;
-    }
-
-    const dAngle = (-2 * Math.PI * this.offsetHz) / sampleRate;
-    const stepRe = Math.cos(dAngle);
-    const stepIm = Math.sin(dAngle);
-    let oscRe = this._oscRe;
-    let oscIm = this._oscIm;
-
-    const interLen = Math.floor(numPairs / decim1);
-    const interI = new Float32Array(interLen);
-    const interQ = new Float32Array(interLen);
-    const invDecim1 = 1 / decim1;
-
-    let idx = 0;
-    for (let out = 0; out < interLen; out++) {
-      let sumI = 0;
-      let sumQ = 0;
-      for (let k = 0; k < decim1; k++) {
-        const sI = iqInterleaved[idx];
-        const sQ = iqInterleaved[idx + 1];
-        idx += 2;
-
-        // Complex multiply (sI + j*sQ) * (oscRe + j*oscIm)
-        sumI += sI * oscRe - sQ * oscIm;
-        sumQ += sI * oscIm + sQ * oscRe;
-
-        const nextRe = oscRe * stepRe - oscIm * stepIm;
-        const nextIm = oscRe * stepIm + oscIm * stepRe;
-        oscRe = nextRe;
-        oscIm = nextIm;
-      }
-
-      // Periodic oscillator renormalization to prevent floating-point drift
-      if ((++this._oscCount & 255) === 0) {
-        const invMag = 1 / Math.hypot(oscRe, oscIm);
-        oscRe *= invMag;
-        oscIm *= invMag;
-      }
-
-      const [fi, fq] = this._lpf.processSample(sumI * invDecim1, sumQ * invDecim1);
-      interI[out] = fi;
-      interQ[out] = fq;
-    }
-    this._oscRe = oscRe;
-    this._oscIm = oscIm;
-
-    // Measure channel power for squelch
-    let blockPower = 0;
-    for (let i = 0; i < interLen; i++) {
-      blockPower += interI[i] * interI[i] + interQ[i] * interQ[i];
-    }
-    blockPower = interLen > 0 ? blockPower / interLen : 1e-12;
-    this._powerEma = 0.72 * this._powerEma + 0.28 * blockPower;
-    this.signalDb = Math.max(-120, Math.min(5, 10 * Math.log10(this._powerEma + 1e-12)));
-
-    // Stage 2: Demodulate & resample to audioRate (48 kHz)
-    const ratio = interRate / this.audioRate;
-    const expectedOut = Math.ceil((interLen + 1) / ratio);
-    const outBuf = new Float32Array(expectedOut);
-    let outCount = 0;
-
-    if (this.mode === "WFM") {
-      // Discriminator at intermediate rate, de-emphasis 75 us, then average+resample to 48 kHz
-      const tau = 75e-6;
-      const dt = 1 / interRate;
-      const deAlpha = dt / (tau + dt);
-      const fmGain = interRate / (2 * Math.PI * 75_000);
-
-      let prevRe = this._prevRe;
-      let prevIm = this._prevIm;
-      let deemph = this._deemph;
-
-      const demod = new Float32Array(interLen);
-      for (let i = 0; i < interLen; i++) {
-        const re = interI[i];
-        const im = interQ[i];
-        const cross = im * prevRe - re * prevIm;
-        const dot = re * prevRe + im * prevIm;
-        prevRe = re;
-        prevIm = im;
-        const inst = Math.atan2(cross, dot) * fmGain;
-        deemph += deAlpha * (inst - deemph);
-        demod[i] = deemph;
-      }
-      this._prevRe = prevRe;
-      this._prevIm = prevIm;
-      this._deemph = deemph;
-
-      // Resample with boxcar anti-aliasing over ratio window
-      let phase = this._resampPhase;
-      while (phase < interLen) {
-        const i0 = Math.floor(phase);
-        const i1 = Math.min(interLen - 1, i0 + 1);
-        const frac = phase - i0;
-        const s0 = i0 >= 0 ? demod[i0] : this._lastSample;
-        const s1 = demod[i1];
-        const sample = s0 + frac * (s1 - s0);
-        outBuf[outCount++] = Math.tanh(sample * 0.85);
-        phase += ratio;
-      }
-      this._resampPhase = phase - interLen;
-      if (interLen > 0) this._lastSample = demod[interLen - 1];
-    } else if (this.mode === "AM") {
-      // Resample filtered baseband I/Q to 48 kHz, then envelope + DC blocker + AGC
-      let phase = this._resampPhase;
-      let dcPrevIn = this._dcPrevIn;
-      let dcPrevOut = this._dcPrevOut;
-      let agcGain = this._agcGain;
-
-      while (phase < interLen) {
-        const i0 = Math.floor(phase);
-        const i1 = Math.min(interLen - 1, i0 + 1);
-        const frac = phase - i0;
-        const r0 = i0 >= 0 ? interI[i0] : this._lastI;
-        const q0 = i0 >= 0 ? interQ[i0] : this._lastQ;
-        const re = r0 + frac * (interI[i1] - r0);
-        const im = q0 + frac * (interQ[i1] - q0);
-
-        const env = Math.hypot(re, im);
-        // DC blocker (removes AM carrier DC component)
-        const ac = env - dcPrevIn + 0.994 * dcPrevOut;
-        dcPrevIn = env;
-        dcPrevOut = ac;
-
-        // Smooth AGC
-        const level = Math.abs(ac * agcGain);
-        if (level > 0.35) {
-          agcGain *= 0.997;
-        } else if (level < 0.18) {
-          agcGain *= 1.0004;
-        }
-        if (agcGain < 0.25) agcGain = 0.25;
-        if (agcGain > 20) agcGain = 20;
-
-        outBuf[outCount++] = Math.tanh(ac * agcGain);
-        phase += ratio;
-      }
-      this._resampPhase = phase - interLen;
-      this._dcPrevIn = dcPrevIn;
-      this._dcPrevOut = dcPrevOut;
-      this._agcGain = agcGain;
-      if (interLen > 0) {
-        this._lastI = interI[interLen - 1];
-        this._lastQ = interQ[interLen - 1];
-      }
+    const preset = AGC_PRESETS[this.agcMode] || AGC_PRESETS.medium;
+    const out = sample * this._agcGain;
+    const mag = Math.abs(out);
+    const target = 0.28;
+    if (mag > target) {
+      this._agcGain += (target / (mag + 1e-6) - 1) * preset.attack * this._agcGain;
     } else {
-      // NFM: Resample filtered baseband I/Q to 48 kHz, then conjugate FM discriminator + de-emphasis
-      let phase = this._resampPhase;
-      let prevRe = this._prevRe;
-      let prevIm = this._prevIm;
-      let deemph = this._deemph;
-      let dcPrevIn = this._dcPrevIn;
-      let dcPrevOut = this._dcPrevOut;
-
-      const fmGain = this.audioRate / (2 * Math.PI * 5_000);
-      const tau = 300e-6;
-      const dt = 1 / this.audioRate;
-      const deAlpha = dt / (tau + dt);
-
-      while (phase < interLen) {
-        const i0 = Math.floor(phase);
-        const i1 = Math.min(interLen - 1, i0 + 1);
-        const frac = phase - i0;
-        const r0 = i0 >= 0 ? interI[i0] : this._lastI;
-        const q0 = i0 >= 0 ? interQ[i0] : this._lastQ;
-        const re = r0 + frac * (interI[i1] - r0);
-        const im = q0 + frac * (interQ[i1] - q0);
-
-        const cross = im * prevRe - re * prevIm;
-        const dot = re * prevRe + im * prevIm;
-        prevRe = re;
-        prevIm = im;
-
-        const inst = Math.atan2(cross, dot) * fmGain;
-        deemph += deAlpha * (inst - deemph);
-
-        // Gentle DC / sub-audible tone blocker
-        const hp = deemph - dcPrevIn + 0.985 * dcPrevOut;
-        dcPrevIn = deemph;
-        dcPrevOut = hp;
-
-        outBuf[outCount++] = Math.tanh(hp * 0.75);
-        phase += ratio;
-      }
-      this._resampPhase = phase - interLen;
-      this._prevRe = prevRe;
-      this._prevIm = prevIm;
-      this._deemph = deemph;
-      this._dcPrevIn = dcPrevIn;
-      this._dcPrevOut = dcPrevOut;
-      if (interLen > 0) {
-        this._lastI = interI[interLen - 1];
-        this._lastQ = interQ[interLen - 1];
-      }
+      this._agcGain += preset.release * (preset.maxGain - this._agcGain);
     }
+    if (this._agcGain < 0.15) this._agcGain = 0.15;
+    if (this._agcGain > preset.maxGain) this._agcGain = preset.maxGain;
+    return Math.max(-0.98, Math.min(0.98, sample * this._agcGain));
+  }
 
-    const audio = outBuf.subarray(0, outCount);
+  _applyDcBlock(x) {
+    const y = x - this._dcPrevIn + 0.995 * this._dcPrevOut;
+    this._dcPrevIn = x;
+    this._dcPrevOut = y;
+    return y;
+  }
 
-    // Squelch with 2 dB hysteresis & 350 ms hold
-    const holdSamples = Math.round(this.audioRate * 0.35);
-    if (this.signalDb >= this.squelchDb) {
+  _updateSquelch(powerSum, powerCount, numOutSamples) {
+    const meanPower = powerCount > 0 ? powerSum / powerCount : 1e-12;
+    this._signalDb = Math.max(-130, Math.min(5, 10 * Math.log10(meanPower + 1e-12)));
+
+    const openThresh = this.squelchDb;
+    const closeThresh = this.squelchDb - 2.0; // 2 dB hysteresis
+    const holdSamples = Math.round(this.audioSampleRate * 0.35); // 350 ms hold
+
+    if (this._signalDb >= openThresh) {
       this._squelchOpen = true;
-      this._squelchHoldSamples = holdSamples;
-    } else if (this.signalDb < this.squelchDb - 2) {
-      if (this._squelchHoldSamples > 0) {
-        this._squelchHoldSamples = Math.max(0, this._squelchHoldSamples - outCount);
-      } else {
+      this._squelchHoldRemaining = holdSamples;
+    } else if (this._squelchOpen && this._signalDb < closeThresh) {
+      this._squelchHoldRemaining -= numOutSamples;
+      if (this._squelchHoldRemaining <= 0) {
         this._squelchOpen = false;
+        this._squelchHoldRemaining = 0;
+      }
+    }
+  }
+
+  /**
+   * Process interleaved Float32 IQ block and return demodulated 48 kHz mono audio + metrics.
+   */
+  process(iqInterleaved, inputSampleRate) {
+    const numPairs = iqInterleaved.length >>> 1;
+    if (numPairs === 0 || inputSampleRate <= 0) {
+      return {
+        audio: new Float32Array(0),
+        signalDb: this._signalDb,
+        squelchOpen: this._squelchOpen,
+      };
+    }
+
+    const mode = this.mode;
+    const bw = this.bandwidthHz;
+    const twoPi = Math.PI * 2;
+    const audioRate = this.audioSampleRate;
+
+    // For USB/LSB, shift center of the passband to DC, filter symmetrically at +-bw/2,
+    // then mix back by +-bw/2 at audio rate.
+    let shiftHz = this.offsetHz;
+    if (mode === "USB") shiftHz = this.offsetHz + bw * 0.5;
+    else if (mode === "LSB") shiftHz = this.offsetHz - bw * 0.5;
+
+    const ncoStep = (-twoPi * shiftHz) / inputSampleRate;
+    let phase = this._ncoPhase;
+
+    // 75 us de-emphasis alpha at 48 kHz
+    const deemphAlpha = 1 - Math.exp(-1 / (audioRate * 75e-6));
+
+    if (mode === "WFM") {
+      // Stage 1: decimate IQ to ~240 kHz intermediate rate with adjustable LPF (bw/2)
+      const targetIfRate = Math.max(240_000, bw * 1.35);
+      const dec1 = Math.max(1, Math.round(inputSampleRate / targetIfRate));
+      const ifRate = inputSampleRate / dec1;
+      const dec2 = Math.max(1, Math.round(ifRate / audioRate));
+
+      const cutoffIf = Math.min(ifRate * 0.45, bw * 0.5);
+      const lpAlpha = 1 - Math.exp((-twoPi * cutoffIf) / ifRate);
+
+      const maxOut = Math.ceil(numPairs / (dec1 * dec2)) + 4;
+      const out = new Float32Array(maxOut);
+      let outIdx = 0;
+
+      let accI = this._stage1AccI;
+      let accQ = this._stage1AccQ;
+      let c1 = this._stage1Count;
+      let lpI = this._lp1I;
+      let lpQ = this._lp1Q;
+      let prevI = this._prevI;
+      let prevQ = this._prevQ;
+      let acc2 = this._stage2Acc;
+      let c2 = this._stage2Count;
+      let deemph = this._deemphState;
+
+      let powerSum = 0;
+      let powerCount = 0;
+
+      for (let i = 0; i < numPairs; i++) {
+        const rawI = iqInterleaved[i * 2];
+        const rawQ = iqInterleaved[i * 2 + 1];
+        const cosP = Math.cos(phase);
+        const sinP = Math.sin(phase);
+        phase += ncoStep;
+        if (phase > twoPi) phase -= twoPi;
+        else if (phase < -twoPi) phase += twoPi;
+
+        accI += rawI * cosP - rawQ * sinP;
+        accQ += rawI * sinP + rawQ * cosP;
+        c1++;
+
+        if (c1 >= dec1) {
+          const avgI = accI / c1;
+          const avgQ = accQ / c1;
+          accI = 0;
+          accQ = 0;
+          c1 = 0;
+
+          lpI += lpAlpha * (avgI - lpI);
+          lpQ += lpAlpha * (avgQ - lpQ);
+
+          powerSum += lpI * lpI + lpQ * lpQ;
+          powerCount++;
+
+          // Polar FM discriminator
+          const re = lpI * prevI + lpQ * prevQ;
+          const im = lpQ * prevI - lpI * prevQ;
+          prevI = lpI;
+          prevQ = lpQ;
+          const dPhase = Math.atan2(im, re);
+
+          // Scale FM deviation (~75 kHz full scale)
+          const fmNorm = (dPhase * ifRate) / (twoPi * 75_000);
+          acc2 += fmNorm;
+          c2++;
+
+          if (c2 >= dec2) {
+            const audioRaw = acc2 / c2;
+            acc2 = 0;
+            c2 = 0;
+
+            deemph += deemphAlpha * (audioRaw - deemph);
+            if (outIdx < maxOut) {
+              out[outIdx++] = Math.max(-0.98, Math.min(0.98, deemph * 0.75));
+            }
+          }
+        }
+      }
+
+      this._ncoPhase = phase;
+      this._stage1AccI = accI;
+      this._stage1AccQ = accQ;
+      this._stage1Count = c1;
+      this._lp1I = lpI;
+      this._lp1Q = lpQ;
+      this._prevI = prevI;
+      this._prevQ = prevQ;
+      this._stage2Acc = acc2;
+      this._stage2Count = c2;
+      this._deemphState = deemph;
+
+      const audio = out.subarray(0, outIdx);
+      this._updateSquelch(powerSum, powerCount, outIdx);
+      if (!this._squelchOpen) audio.fill(0);
+      return {
+        audio: Float32Array.from(audio),
+        signalDb: this._signalDb,
+        squelchOpen: this._squelchOpen,
+      };
+    }
+
+    // Narrowband modes: NFM, AM, USB, LSB, CW
+    // Decimate IQ to audioRate (48 kHz) via integrate-and-dump, then apply 2-stage
+    // cascaded complex LPF at audioRate with exact adjustable cutoff = bw / 2.
+    const dec = Math.max(1, Math.round(inputSampleRate / audioRate));
+    const effAudioRate = inputSampleRate / dec;
+    const cutoffHz = Math.max(80, Math.min(effAudioRate * 0.42, bw * 0.5));
+    this._bq1.configure(cutoffHz, effAudioRate, 0.5411961);
+    this._bq2.configure(cutoffHz, effAudioRate, 1.3065630);
+    const bq1 = this._bq1;
+    const bq2 = this._bq2;
+
+    const maxOut = Math.ceil(numPairs / dec) + 4;
+    const out = new Float32Array(maxOut);
+    let outIdx = 0;
+
+    let accI = this._stage1AccI;
+    let accQ = this._stage1AccQ;
+    let c1 = this._stage1Count;
+    let lp1I = this._lp1I;
+    let lp1Q = this._lp1Q;
+    let lp2I = this._lp2I;
+    let lp2Q = this._lp2Q;
+    let prevI = this._prevI;
+    let prevQ = this._prevQ;
+    let deemph = this._deemphState;
+    let bfoPhase = this._bfoPhase;
+
+    // BFO frequency for SSB / CW reconstruction at audio rate
+    let bfoHz = 0;
+    if (mode === "USB") bfoHz = bw * 0.5;
+    else if (mode === "LSB") bfoHz = -bw * 0.5;
+    else if (mode === "CW") bfoHz = MODE_CONFIG.CW.bfoHz;
+    const bfoStep = (twoPi * bfoHz) / effAudioRate;
+
+    let powerSum = 0;
+    let powerCount = 0;
+
+    for (let i = 0; i < numPairs; i++) {
+      const rawI = iqInterleaved[i * 2];
+      const rawQ = iqInterleaved[i * 2 + 1];
+      const cosP = Math.cos(phase);
+      const sinP = Math.sin(phase);
+      phase += ncoStep;
+      if (phase > twoPi) phase -= twoPi;
+      else if (phase < -twoPi) phase += twoPi;
+
+      accI += rawI * cosP - rawQ * sinP;
+      accQ += rawI * sinP + rawQ * cosP;
+      c1++;
+
+      if (c1 >= dec) {
+        const avgI = accI / c1;
+        const avgQ = accQ / c1;
+        accI = 0;
+        accQ = 0;
+        c1 = 0;
+
+        // 4th-order Butterworth complex LPF (24 dB/oct selectivity)
+        lp2I = bq2.processI(bq1.processI(avgI));
+        lp2Q = bq2.processQ(bq1.processQ(avgQ));
+
+        powerSum += lp2I * lp2I + lp2Q * lp2Q;
+        powerCount++;
+
+        let sample = 0;
+        if (mode === "NFM") {
+          const re = lp2I * prevI + lp2Q * prevQ;
+          const im = lp2Q * prevI - lp2I * prevQ;
+          prevI = lp2I;
+          prevQ = lp2Q;
+          const dPhase = Math.atan2(im, re);
+          const fmNorm = (dPhase * effAudioRate) / (twoPi * 5_000);
+          deemph += deemphAlpha * (fmNorm - deemph);
+          sample = Math.max(-0.98, Math.min(0.98, this._applyDcBlock(deemph) * 0.75));
+        } else if (mode === "AM") {
+          const env = Math.hypot(lp2I, lp2Q);
+          const ac = this._applyDcBlock(env);
+          sample = this._applyAgc(ac);
+        } else {
+          // USB, LSB, CW: mix filtered complex baseband with BFO and take real part
+          const cosB = Math.cos(bfoPhase);
+          const sinB = Math.sin(bfoPhase);
+          bfoPhase += bfoStep;
+          if (bfoPhase > twoPi) bfoPhase -= twoPi;
+          else if (bfoPhase < -twoPi) bfoPhase += twoPi;
+
+          const mixed = lp2I * cosB - lp2Q * sinB;
+          const ac = this._applyDcBlock(mixed);
+          sample = this._applyAgc(ac);
+        }
+
+        if (outIdx < maxOut) {
+          out[outIdx++] = sample;
+        }
       }
     }
 
-    // Smooth squelch gating to prevent clicks
-    const targetGain = this._squelchOpen ? 1.0 : 0.0;
-    let g = this._squelchGain;
-    const ramp = 0.01;
-    for (let i = 0; i < outCount; i++) {
-      if (g < targetGain) g = Math.min(targetGain, g + ramp);
-      else if (g > targetGain) g = Math.max(targetGain, g - ramp);
-      audio[i] *= g;
+    this._ncoPhase = phase;
+    this._stage1AccI = accI;
+    this._stage1AccQ = accQ;
+    this._stage1Count = c1;
+    this._lp1I = lp1I;
+    this._lp1Q = lp1Q;
+    this._lp2I = lp2I;
+    this._lp2Q = lp2Q;
+    this._prevI = prevI;
+    this._prevQ = prevQ;
+    this._deemphState = deemph;
+    this._bfoPhase = bfoPhase;
+
+    const audio = out.subarray(0, outIdx);
+    this._updateSquelch(powerSum, powerCount, outIdx);
+    if (!this._squelchOpen) audio.fill(0);
+    return {
+      audio: Float32Array.from(audio),
+      signalDb: this._signalDb,
+      squelchOpen: this._squelchOpen,
+    };
+  }
+}
+
+export class DspEngine {
+  constructor(audioSampleRate = 48_000, fftSize = 2048) {
+    this.fft = new FFT(fftSize);
+    this.demod = new SdrDemodulator(audioSampleRate);
+    this.averaging = 0.62;
+    this.peakHold = false;
+  }
+
+  configure(cfg = {}) {
+    if (cfg.fftSize && cfg.fftSize !== this.fft.size) {
+      this.fft = new FFT(cfg.fftSize);
     }
-    this._squelchGain = g;
+    if (typeof cfg.averaging === "number") {
+      this.averaging = Math.max(0, Math.min(0.95, cfg.averaging));
+    }
+    if (typeof cfg.peakHold === "boolean") {
+      if (!cfg.peakHold && this.peakHold) {
+        this.fft.resetPeakHold();
+      }
+      this.peakHold = cfg.peakHold;
+    }
+    if (cfg.mode) {
+      this.demod.setMode(cfg.mode, typeof cfg.bandwidthHz === "number");
+    }
+    if (typeof cfg.bandwidthHz === "number") {
+      this.demod.setBandwidthHz(cfg.bandwidthHz);
+    }
+    if (typeof cfg.offsetHz === "number") {
+      this.demod.setOffsetHz(cfg.offsetHz);
+    }
+    if (typeof cfg.squelchDb === "number") {
+      this.demod.setSquelchDb(cfg.squelchDb);
+    }
+    if (cfg.agcMode) {
+      this.demod.setAgcMode(cfg.agcMode);
+    }
+  }
+
+  resetPeakHold() {
+    this.fft.resetPeakHold();
+  }
+
+  reset() {
+    this.fft.resetSmoothing();
+    this.fft.resetPeakHold();
+    this.demod.reset();
+  }
+
+  processBlock(iqInterleaved, sampleRate, clipRatio = 0) {
+    const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
+    const spec = this.fft.computeSpectrumDb(iqInterleaved, this.averaging, this.peakHold);
+    const { audio, signalDb, squelchOpen } = this.demod.process(iqInterleaved, sampleRate);
+    const t1 = typeof performance !== "undefined" ? performance.now() : Date.now();
+
+    const snrDb = Math.max(0, signalDb - spec.noiseFloorDb);
+    const sUnits = dbfsToSUnits(signalDb);
 
     return {
+      spectrumDb: spec.binsDb,
+      peakDb: spec.peakBinsDb,
       audio,
-      squelchOpen: this._squelchOpen,
-      signalDb: this.signalDb,
+      metrics: {
+        signalDb,
+        noiseDb: spec.noiseFloorDb,
+        snrDb,
+        sUnits,
+        squelchOpen,
+        clipPct: clipRatio * 100,
+        dspMs: t1 - t0,
+      },
     };
   }
 }
