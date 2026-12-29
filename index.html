@@ -91,7 +91,8 @@
             <div class="t-item"><span class="t-lbl">MODO</span><strong id="metricMode">WFM · 180 kHz</strong></div>
             <div class="t-item t-pill hidden" id="rdsTopBadge"><span class="t-lbl">RDS</span><strong id="rdsTopPs">—</strong></div>
             <div class="t-item t-pill hidden" id="adsbTopBadge" title="Aeronaves ADS-B ativas"><span class="t-lbl">ADS-B</span><strong id="adsbTopCount">0</strong></div>
-            <div class="t-item t-pill hidden" id="scanTopBadge"><span class="t-lbl">SCAN</span><strong id="scanTopState">ATIVO</strong></div>
+            <div class="t-item t-pill hidden" id="subtoneTopBadge" title="Subtom CTCSS/DCS detectado"><span class="t-lbl">SUBTOM</span><strong id="subtoneTopValue">—</strong></div>
+          <div class="t-item t-pill hidden" id="scanTopBadge"><span class="t-lbl">SCAN</span><strong id="scanTopState">ATIVO</strong></div>
           </div>
 
           <div class="view-toolbar">
@@ -513,6 +514,42 @@
                 <p class="empty-msg">Nenhum pacote AX.25 válido recebido (tente 144.390 MHz NFM).</p>
               </div>
             </div>
+        <!-- CTCSS / DCS Subtone Card -->
+        <div class="dec-card" id="subtoneCard">
+          <div class="dec-card-head">
+            <strong>CTCSS / DCS (Subtom VHF/UHF)</strong>
+            <span class="dec-badge" id="subtoneBadge" data-sync="false">SEM SUBTOM</span>
+          </div>
+          <div class="subtone-live">
+            <strong id="subtoneValue">—</strong>
+            <span id="subtoneSnr">SNR —</span>
+          </div>
+          <p class="ism-note">Detectado no áudio NFM antes do filtro passa-altas de voz. Tente 146.520 MHz (88.5 Hz) ou 438.950 MHz (123.0 Hz) no Demo.</p>
+          <div class="subtone-history" id="subtoneHistory">
+            <p class="empty-msg">Nenhum subtom detectado ainda.</p>
+          </div>
+        </div>
+
+        <!-- ISM 433 MHz Weather Sensors Card -->
+        <div class="dec-card" id="ismCard">
+          <div class="dec-card-head">
+            <strong>Sensores ISM 433 MHz</strong>
+            <div class="btn-row-tight">
+              <span class="dec-badge" id="ismStateBadge" data-sync="false">AUTO</span>
+              <button type="button" class="btn btn-ghost btn-xs" id="btnIsmToggle" aria-pressed="false" title="Alternar decodificador ISM: Auto → Ligado → Desligado">Auto</button>
+            </div>
+          </div>
+          <p class="ism-note">Somente telemetria ambiental (temperatura, umidade, bateria, canal). Rajadas OOK não reconhecidas aparecem apenas como métricas agregadas.</p>
+          <div class="ism-sensor-list" id="ismSensorList">
+            <p class="empty-msg">Sintonize 433.920 MHz (AM) para receber sensores meteorológicos.</p>
+          </div>
+          <div class="ism-other" id="ismOtherStats">Outras rajadas OOK: 0</div>
+          <div class="btn-row-tight ism-actions">
+            <button type="button" class="btn btn-ghost btn-xs" id="btnIsmClear">Limpar</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="btnIsmExportJson">JSON</button>
+            <button type="button" class="btn btn-ghost btn-xs" id="btnIsmExportCsv">CSV</button>
+          </div>
+        </div>
           </section>
 
           <!-- TAB 6: VISUAL & AJUDA -->

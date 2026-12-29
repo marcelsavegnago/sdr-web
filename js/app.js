@@ -81,6 +81,11 @@ const state = {
   amp: false,
   acarsMessages: [],
   viewMode: "spectrum",
+  ism433Mode: "auto",
+  ismSensors: new Map(),
+  ismStats: null,
+  subtone: null,
+  subtoneHistory: [],
   tuneSeq: 0,
 };
 
@@ -268,6 +273,7 @@ function syncDspConfig() {
     centerFreqHz: state.centerFreqHz,
     adsbEnabled: state.adsbEnabled,
     acarsEnabled: state.acarsEnabled,
+    ism433Mode: state.ism433Mode,
     tuneSeq: state.tuneSeq,
     resetSquelch: pendingSquelchReset,
   };
@@ -344,6 +350,7 @@ function handleDspResult(res) {
   if (scanner.running) {
     scanner.tick(metrics);
   }
+  updateSubtoneUi(metrics.subtone || null);
   if (decoded) {
     handleDecodedOutput(decoded);
   }
@@ -1654,6 +1661,15 @@ renderAcarsFeed();
     state.acarsMessages = [];
     renderAcarsFeed();
   }
+  if (which === "all" || which === "ism433") {
+    state.ismSensors.clear();
+    if (state.ismStats) state.ismStats = { ...state.ismStats, otherBursts: 0, sensors: 0 };
+    renderIsmUi();
+  }
+  if (which === "all" || which === "subtone") {
+    state.subtoneHistory = [];
+    updateSubtoneUi(null, true);
+  }
   if (which === "all") {
     radarMap.clearAprsStations();
   }
@@ -1667,6 +1683,7 @@ function updateDecoderBadgeCount() {
     adsbTracker.size +
     state.acarsMessages.length +
     state.aprsPackets.length +
+    state.ismSensors.size +
     (state.rds && state.rds.synced ? 1 : 0);
   decCount.textContent = String(count);
 }
@@ -1753,6 +1770,19 @@ function handleDecodedOutput(decoded) {
     renderAcarsFeed();
     updateDecoderBadgeCount();
   }
+  if (decoded.ismPackets && decoded.ismPackets.length > 0) {
+    for (const p of decoded.ismPackets) {
+      state.ismSensors.set(p.key, p);
+    }
+    renderIsmUi();
+  }
+  if (decoded.ismStats) {
+    const prev = state.ismStats;
+    state.ismStats = decoded.ismStats;
+    if (!prev || prev.active !== decoded.ismStats.active || prev.otherBursts !== decoded.ismStats.otherBursts || prev.mode !== decoded.ismStats.mode) {
+      renderIsmUi();
+    }
+  }
   if (decoded.rds) {
     state.rds = decoded.rds;
     renderRdsUi();
@@ -1835,6 +1865,158 @@ syncBwUi();
 populateSampleRates("demo");
 initDsp();
 spectrumView.resize();
+
+
+// ---------------------------------------------------------------------------
+// Phase 4: CTCSS/DCS subtone + ISM 433 MHz weather sensors UI
+// ---------------------------------------------------------------------------
+const DEMO_ISM_NAMES = { "Nexus:42:1": "Varanda", "Nexus:59:2": "Sala", "Prologue:76:3": "Jardim" };
+
+function formatAge(ms) {
+  if (!Number.isFinite(ms)) return "—";
+  const sec = Math.max(0, Math.round((Date.now() - ms) / 1000));
+  if (sec < 60) return `${sec}s atrás`;
+  const min = Math.floor(sec / 60);
+  return `${min}min atrás`;
+}
+
+function updateSubtoneUi(sub, force = false) {
+  const prev = state.subtone;
+  const same =
+    !force &&
+    ((prev && sub && prev.label === sub.label) || (!prev && !sub));
+  state.subtone = sub;
+  if (sub && sub.type) {
+    const freqHz = getTunedFreqHz();
+    const last = state.subtoneHistory[0];
+    if (!last || last.label !== sub.label || last.freqHz !== freqHz) {
+      state.subtoneHistory.unshift({ label: sub.label, freqHz, snrDb: sub.snrDb, at: Date.now() });
+      if (state.subtoneHistory.length > 12) state.subtoneHistory.length = 12;
+      renderSubtoneHistory();
+    }
+  }
+  if (same) return;
+  const badge = $("subtoneBadge");
+  const value = $("subtoneValue");
+  const snr = $("subtoneSnr");
+  const top = $("subtoneTopBadge");
+  const topVal = $("subtoneTopValue");
+  const locked = !!(sub && sub.type && sub.stable !== false);
+  if (badge) {
+    badge.textContent = locked ? "TRAVADO" : "SEM SUBTOM";
+    badge.dataset.sync = locked ? "true" : "false";
+  }
+  if (value) value.textContent = locked ? sub.label : "—";
+  if (snr) snr.textContent = locked && sub.type === "CTCSS" ? `SNR ${Number(sub.snrDb || 0).toFixed(1)} dB` : locked ? "Golay OK" : "SNR —";
+  if (top && topVal) {
+    const show = locked && (state.mode === "NFM" || state.mode === "WFM");
+    top.classList.toggle("hidden", !show);
+    topVal.textContent = show ? sub.label.replace("CTCSS ", "").replace("DCS ", "") : "—";
+  }
+}
+
+function renderSubtoneHistory() {
+  const el = $("subtoneHistory");
+  if (!el) return;
+  if (state.subtoneHistory.length === 0) {
+    el.innerHTML = '<p class="empty-msg">Nenhum subtom detectado ainda.</p>';
+    return;
+  }
+  el.innerHTML = state.subtoneHistory
+    .map(
+      (h) =>
+        `<div class="subtone-hist-item"><strong>${escapeHtml(h.label)}</strong><span>${(h.freqHz / 1e6).toFixed(4)} MHz · ${new Date(h.at).toLocaleTimeString("pt-BR")}</span></div>`
+    )
+    .join("");
+}
+
+function renderIsmUi() {
+  const list = $("ismSensorList");
+  const badge = $("ismStateBadge");
+  const toggle = $("btnIsmToggle");
+  const other = $("ismOtherStats");
+  const stats = state.ismStats || { active: false, otherBursts: 0 };
+  const modeLabel = state.ism433Mode === "on" ? "LIGADO" : state.ism433Mode === "off" ? "DESLIGADO" : "AUTO";
+  if (toggle) {
+    toggle.textContent = modeLabel === "AUTO" ? "Auto" : modeLabel === "LIGADO" ? "Ligado" : "Desligado";
+    toggle.setAttribute("aria-pressed", stats.active ? "true" : "false");
+  }
+  if (badge) {
+    badge.textContent = stats.active ? `${modeLabel} · ATIVO` : modeLabel;
+    badge.dataset.sync = stats.active ? "true" : "false";
+  }
+  if (other) {
+    const n = stats.otherBursts || 0;
+    other.textContent =
+      n > 0
+        ? `Outras rajadas OOK: ${n} · pulso médio ${stats.otherPulseWidthUs || 0} µs · SNR ${Number(stats.otherSnrDb || 0).toFixed(1)} dB`
+        : "Outras rajadas OOK: 0";
+  }
+  if (!list) return;
+  const sensors = Array.from(state.ismSensors.values()).sort((a, b) => b.lastSeenMs - a.lastSeenMs);
+  if (sensors.length === 0) {
+    list.innerHTML = '<p class="empty-msg">Sintonize 433.920 MHz (AM) para receber sensores meteorológicos.</p>';
+    return;
+  }
+  list.innerHTML = sensors
+    .map((p) => {
+      const name = DEMO_ISM_NAMES[p.key];
+      const hum = p.humidity == null ? "—" : `${p.humidity} %`;
+      const batt = p.batteryOk ? "OK" : "BAIXA";
+      return `<div class="ism-sensor-item" data-sensor-key="${escapeHtml(p.key)}">
+        <div class="ism-sensor-head"><span>${escapeHtml(p.protocol)} ID ${p.id}${name ? " · " + escapeHtml(name) : ""}</span><span>Canal ${p.channel}</span></div>
+        <div class="ism-sensor-grid">
+          <div><span>TEMPERATURA</span><strong>${Number(p.tempC).toFixed(1)} °C</strong></div>
+          <div><span>UMIDADE</span><strong>${hum}</strong></div>
+          <div><span>BATERIA</span><strong class="${p.batteryOk ? "" : "ism-batt-low"}">${batt}</strong></div>
+          <div><span>PACOTES</span><strong>${p.packets}</strong></div>
+          <div><span>SNR</span><strong>${Number(p.snrDb || 0).toFixed(1)} dB</strong></div>
+          <div><span>ÚLTIMA LEITURA</span><strong>${formatAge(p.lastSeenMs)}</strong></div>
+        </div>
+      </div>`;
+    })
+    .join("");
+  updateDecoderBadgeCount();
+}
+
+function ismExportRows() {
+  return Array.from(state.ismSensors.values()).map((p) => ({
+    protocol: p.protocol,
+    id: p.id,
+    channel: p.channel,
+    tempC: p.tempC,
+    humidity: p.humidity,
+    batteryOk: p.batteryOk,
+    snrDb: p.snrDb,
+    packets: p.packets,
+    lastSeen: new Date(p.lastSeenMs).toISOString(),
+  }));
+}
+
+$("btnIsmToggle")?.addEventListener("click", () => {
+  state.ism433Mode = state.ism433Mode === "auto" ? "on" : state.ism433Mode === "on" ? "off" : "auto";
+  syncDspConfig();
+  renderIsmUi();
+});
+$("btnIsmClear")?.addEventListener("click", () => resetDecoders("ism433"));
+$("btnIsmExportJson")?.addEventListener("click", () => {
+  const payload = {
+    exportedAt: new Date().toISOString(),
+    sensors: ismExportRows(),
+    otherOokBursts: state.ismStats ? state.ismStats.otherBursts || 0 : 0,
+  };
+  triggerDownload("sdr-web-ism433-sensores.json", JSON.stringify(payload, null, 2), "application/json");
+});
+$("btnIsmExportCsv")?.addEventListener("click", () => {
+  const header = "protocol,id,channel,tempC,humidity,batteryOk,snrDb,packets,lastSeen";
+  const rows = ismExportRows().map((r) =>
+    [r.protocol, r.id, r.channel, r.tempC, r.humidity ?? "", r.batteryOk, r.snrDb, r.packets, r.lastSeen].join(",")
+  );
+  triggerDownload("sdr-web-ism433-sensores.csv", [header, ...rows].join("\n"), "text/csv;charset=utf-8");
+});
+setInterval(() => {
+  if (state.ismSensors.size > 0) renderIsmUi();
+}, 5000);
 
 // Register PWA Service Worker
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {

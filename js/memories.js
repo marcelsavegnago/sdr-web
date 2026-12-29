@@ -97,6 +97,16 @@ export const DEFAULT_MEMORIES = Object.freeze([
     notes: "Faixa 70cm FM",
   },
   {
+    id: "mem-ism-43392",
+    name: "ISM 433.92 MHz (Sensores)",
+    freqHz: 433_920_000,
+    mode: "AM",
+    bandwidthHz: 20_000,
+    group: "ISM",
+    scan: false,
+    notes: "Sensores meteorológicos OOK/PPM (temperatura/umidade)",
+  },
+  {
     id: "mem-cw-demo",
     name: "Beacon CW Demo",
     freqHz: 144_100_000,

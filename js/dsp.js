@@ -1,6 +1,8 @@
 import { CwDecoder, AprsDecoder, RdsDecoder } from "./decoders.js";
 import { AdsbDecoder } from "./adsb.js";
 import { AcarsDecoder } from "./acars.js";
+import { Ism433Decoder, EnvelopeDecimator, ISM_433_FREQ_HZ } from "./ism433.js";
+import { SubtoneDetector } from "./ctcss.js";
 // Pure-JS Professional SDR DSP Engine
 // Radix-2 FFT (1024/2048/4096) with Peak Hold & S-meter,
 // 6 Demodulators (WFM, NFM, AM, USB, LSB, CW) with adjustable bandwidth, AGC, and Squelch.
@@ -504,6 +506,7 @@ export class SdrDemodulator {
           // Scale FM deviation (~75 kHz full scale)
           const fmNorm = (dPhase * ifRate) / (twoPi * 75_000);
           if (mpxOut && mpxIdx < maxMpx) mpxOut[mpxIdx++] = fmNorm;
+          if (this._subBuf && this._subIdx < this._subBuf.length) this._subBuf[this._subIdx++] = fmNorm;
           acc2 += fmNorm;
           c2++;
 
@@ -559,6 +562,7 @@ export class SdrDemodulator {
     const maxOut = Math.ceil(numPairs / dec) + 4;
     const out = new Float32Array(maxOut);
     let outIdx = 0;
+    const captureSub = mode === "NFM" && this._subBuf;
 
     let accI = this._stage1AccI;
     let accQ = this._stage1AccQ;
@@ -617,6 +621,8 @@ export class SdrDemodulator {
           prevQ = lp2Q;
           const dPhase = Math.atan2(im, re);
           const fmNorm = (dPhase * effAudioRate) / (twoPi * 5_000);
+          // Pre-de-emphasis / pre-DC-block tap keeps sub-audible CTCSS/DCS (<300 Hz)
+          if (captureSub && this._subIdx < this._subBuf.length) this._subBuf[this._subIdx++] = fmNorm;
           deemph += deemphAlpha * (fmNorm - deemph);
           sample = Math.max(-0.98, Math.min(0.98, this._applyDcBlock(deemph) * 0.75));
         } else if (mode === "AM") {
@@ -685,6 +691,11 @@ export class DspEngine {
     this.rdsDecoder = new RdsDecoder();
     this.adsbDecoder = new AdsbDecoder();
     this.acarsDecoder = new AcarsDecoder();
+    this.ism433Decoder = new Ism433Decoder();
+    this.ismEnvelope = new EnvelopeDecimator();
+    this.subtoneDetector = new SubtoneDetector();
+    this.ism433Mode = "auto"; // "auto" | "on" | "off"
+    this.subtoneEnabled = true;
     this._syncCaptureMpx();
   }
 
@@ -748,6 +759,15 @@ export class DspEngine {
     if (typeof cfg.centerFreqHz === "number") {
       this.centerFreqHz = cfg.centerFreqHz;
     }
+    if (cfg.ism433Mode === "auto" || cfg.ism433Mode === "on" || cfg.ism433Mode === "off") {
+      this.ism433Mode = cfg.ism433Mode;
+    }
+    if (typeof cfg.ism433Enabled === "boolean") {
+      this.ism433Mode = cfg.ism433Enabled ? "on" : "auto";
+    }
+    if (typeof cfg.subtoneEnabled === "boolean") {
+      this.subtoneEnabled = cfg.subtoneEnabled;
+    }
     this._syncCaptureMpx();
   }
 
@@ -761,12 +781,24 @@ export class DspEngine {
     if (which === "all" || which === "rds") this.rdsDecoder.reset();
     if (which === "all" || which === "adsb") this.adsbDecoder.reset();
     if (which === "all" || which === "acars") this.acarsDecoder.reset();
+    if (which === "all" || which === "ism433") this.ism433Decoder.clear();
+    if (which === "all" || which === "subtone") this.subtoneDetector.reset();
+  }
+
+  isIsm433Active() {
+    if (this.ism433Mode === "on") return true;
+    if (this.ism433Mode === "off") return false;
+    const tuned = this.centerFreqHz + this.demod.offsetHz;
+    return Math.abs(tuned - ISM_433_FREQ_HZ) <= 500_000;
   }
 
   /** Clear squelch hysteresis/hold so a previous channel cannot leak into the next. */
   resetSquelch() {
     this.demod._squelchOpen = false;
     this.demod._squelchHoldRemaining = 0;
+    this.subtoneDetector.reset();
+    this.ism433Decoder.reset();
+    this.ismEnvelope.reset();
   }
 
   reset() {
@@ -781,10 +813,20 @@ export class DspEngine {
     const t0 = typeof performance !== "undefined" ? performance.now() : Date.now();
     this._syncCaptureMpx();
     const spec = this.fft.computeSpectrumDb(iqInterleaved, this.averaging, this.peakHold);
+    const runSubtone = this.subtoneEnabled && (this.demod.mode === "NFM" || this.demod.mode === "WFM");
+    if (runSubtone) {
+      const pairs = iqInterleaved.length >>> 1;
+      this.demod._subBuf = new Float32Array(pairs + 16);
+      this.demod._subIdx = 0;
+    } else {
+      this.demod._subBuf = null;
+    }
     const { audio, signalDb, squelchOpen, mpx, mpxRate, audioRate } = this.demod.process(
       iqInterleaved,
       sampleRate
     );
+    const subBuf = this.demod._subBuf ? this.demod._subBuf.subarray(0, this.demod._subIdx) : null;
+    this.demod._subBuf = null;
 
     const effAudioRate = audioRate || this.demod.audioSampleRate;
     const mode = this.demod.mode;
@@ -796,6 +838,9 @@ export class DspEngine {
     let rds = null;
     let adsbFrames = [];
     let acarsMessages = [];
+    let ismPackets = [];
+    let ismStats = null;
+    let subtone = null;
 
     const tunedFreqHz = this.centerFreqHz + this.demod.offsetHz;
     const nearAdsb = Math.abs(this.centerFreqHz - 1_090_000_000) <= 1_500_000;
@@ -827,6 +872,20 @@ export class DspEngine {
       }
     }
 
+    if (runSubtone && subBuf && subBuf.length) {
+      // WFM tap is at the ~240 kHz IF rate; NFM tap is at the audio rate.
+      const subRate = this.demod.mode === "WFM" ? mpxRate || effAudioRate : effAudioRate;
+      subtone = this.subtoneDetector.processAudio(subBuf, subRate);
+      if (!subtone || !subtone.type) subtone = null;
+    }
+
+    const ismActive = this.isIsm433Active();
+    if (ismActive) {
+      const env = this.ismEnvelope.process(iqInterleaved, sampleRate, this.demod.offsetHz);
+      ismPackets = this.ism433Decoder.processEnvelope(env.envelope, env.rate, Date.now());
+    }
+    ismStats = { active: ismActive, mode: this.ism433Mode, ...this.ism433Decoder.getStats() };
+
     const t1 = typeof performance !== "undefined" ? performance.now() : Date.now();
     const snrDb = Math.max(0, signalDb - spec.noiseFloorDb);
     // Channel power integrates noise over the demod bandwidth, while the noise
@@ -848,6 +907,8 @@ export class DspEngine {
         rds,
         adsbFrames,
         acarsMessages,
+        ismPackets,
+        ismStats,
       },
       metrics: {
         signalDb,
@@ -860,6 +921,7 @@ export class DspEngine {
         tuneSeq: this.tuneSeq || 0,
         clipPct: clipRatio * 100,
         dspMs: t1 - t0,
+        subtone,
       },
     };
   }

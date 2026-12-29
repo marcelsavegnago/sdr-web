@@ -6,6 +6,7 @@ import {
 } from "./decoders.js";
 import { encodeAdsbDf17, generateAdsbIqBurst, DEFAULT_RADAR_REF } from "./adsb.js";
 import { encodeAcarsFrame, generateAcarsAudio } from "./acars.js";
+import { encodeNexusFrame, encodePrologueFrame } from "./ism433.js";
 
 const MORSE_TABLE = {
   C: "-.-.",
@@ -207,8 +208,10 @@ const DEMO_SIGNALS = [
     burstPeriod: 4.0,
     burstDuty: 0.65,
     baseTone: 480,
+    ctcssHz: 88.5,
+    ctcssLevel: 0.13,
   },
-  // HAM UHF 438.950 MHz (NFM)
+  // HAM UHF 438.950 MHz (NFM repeater with CTCSS 123.0 Hz)
   {
     id: "ham-uhf",
     freqHz: 438_950_000,
@@ -218,8 +221,77 @@ const DEMO_SIGNALS = [
     burstPeriod: 3.8,
     burstDuty: 0.6,
     baseTone: 590,
+    ctcssHz: 123.0,
+    ctcssLevel: 0.13,
+  },
+  // ISM 433.920 MHz OOK weather sensors (Nexus / Prologue PPM)
+  {
+    id: "ism-433",
+    freqHz: 433_920_000,
+    kind: "ook-ism",
+    amp: 0.42,
   },
 ];
+
+// Demo weather sensors (environmental telemetry only)
+export const DEMO_ISM_SENSORS = [
+  { name: "Varanda", protocol: "Nexus", id: 0x2a, channel: 1, tempC: 24.8, humidity: 62, batteryOk: true },
+  { name: "Sala", protocol: "Nexus", id: 0x3b, channel: 2, tempC: 22.5, humidity: 55, batteryOk: true },
+  { name: "Jardim", protocol: "Prologue", id: 0x4c, channel: 3, tempC: 27.3, humidity: 49, batteryOk: false },
+];
+
+/**
+ * Build an OOK envelope timeline (segments of {level, seconds}) for one sensor transmission:
+ * the frame repeated several times with PPM pulse-distance coding.
+ */
+function buildIsmTransmission(sensor) {
+  const bits =
+    sensor.protocol === "Prologue"
+      ? encodePrologueFrame(sensor)
+      : encodeNexusFrame(sensor);
+  const t =
+    sensor.protocol === "Prologue"
+      ? { pulse: 500e-6, zero: 2000e-6, one: 4000e-6, sync: 9000e-6 }
+      : { pulse: 500e-6, zero: 1000e-6, one: 2000e-6, sync: 4000e-6 };
+  const segs = [];
+  for (let r = 0; r < 6; r++) {
+    for (const bit of bits) {
+      segs.push([1, t.pulse]);
+      segs.push([0, bit ? t.one : t.zero]);
+    }
+    segs.push([1, t.pulse]);
+    segs.push([0, t.sync]);
+  }
+  // Convert to cumulative end times for fast lookup
+  let acc = 0;
+  const ends = new Float64Array(segs.length);
+  const levels = new Uint8Array(segs.length);
+  for (let i = 0; i < segs.length; i++) {
+    acc += segs[i][1];
+    ends[i] = acc;
+    levels[i] = segs[i][0];
+  }
+  return { ends, levels, duration: acc };
+}
+
+const DEMO_ISM_TX = DEMO_ISM_SENSORS.map(buildIsmTransmission);
+const ISM_SLOT_SEC = 0.75; // one sensor transmission slot; cycle through all sensors
+
+function ismEnvelopeAt(t) {
+  const slot = Math.floor(t / ISM_SLOT_SEC);
+  const tx = DEMO_ISM_TX[slot % DEMO_ISM_TX.length];
+  const inSlot = t - slot * ISM_SLOT_SEC;
+  if (inSlot >= tx.duration) return 0;
+  // binary search segment
+  let lo = 0;
+  let hi = tx.ends.length - 1;
+  while (lo < hi) {
+    const mid = (lo + hi) >> 1;
+    if (inSlot < tx.ends[mid]) hi = mid;
+    else lo = mid + 1;
+  }
+  return tx.levels[lo];
+}
 
 export class DemoSDRDevice {
   constructor() {
@@ -407,14 +479,19 @@ export class DemoSDRDevice {
           const n = startIdx + i;
           const t = n / fs;
           const cycle = (t % sig.burstPeriod) / sig.burstPeriod;
-          if (cycle > sig.burstDuty) continue;
+          const ctcss = sig.ctcssHz ? (sig.ctcssLevel || 0.13) * Math.sin(twoPi * sig.ctcssHz * t) : 0;
+          // Without a subtone the carrier drops between voice bursts; with CTCSS the
+          // carrier (and sub-audible tone) stays on continuously, as on a repeater.
+          if (cycle > sig.burstDuty && !sig.ctcssHz) continue;
 
           const syllable = 0.55 + 0.45 * Math.sin(twoPi * 3.6 * t);
-          const audio =
-            (0.6 * Math.sin(twoPi * sig.baseTone * t) +
-              0.3 * Math.sin(twoPi * (sig.baseTone * 1.5) * t)) *
-            syllable;
-          fmPhase += devRad * audio;
+          const voice =
+            cycle > sig.burstDuty
+              ? 0
+              : (0.6 * Math.sin(twoPi * sig.baseTone * t) +
+                  0.3 * Math.sin(twoPi * (sig.baseTone * 1.5) * t)) *
+                syllable;
+          fmPhase += devRad * (voice + ctcss);
           if (fmPhase > twoPi) fmPhase -= twoPi;
           else if (fmPhase < -twoPi) fmPhase += twoPi;
           const ph = omega * n + fmPhase;
@@ -422,6 +499,15 @@ export class DemoSDRDevice {
           iq[i * 2 + 1] += amp * Math.sin(ph);
         }
         this._fmPhases.set(sig.id, fmPhase);
+      } else if (sig.kind === "ook-ism") {
+        for (let i = 0; i < numSamples; i++) {
+          const n = startIdx + i;
+          const t = n / fs;
+          if (!ismEnvelopeAt(t)) continue;
+          const ph = omega * n;
+          iq[i * 2] += amp * Math.cos(ph);
+          iq[i * 2 + 1] += amp * Math.sin(ph);
+        }
       }
     }
 
