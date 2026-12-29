@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { HackRFDevice } from "../js/hackrf.js";
 import { RTLSDRDevice, r820tRfBand } from "../js/rtlsdr.js";
+import { blocksFor, streamBulkIn } from "../js/usb-stream.js";
 
 const flush = () => new Promise((r) => setImmediate(r));
 
@@ -129,4 +130,35 @@ test("HackRF antenna power is off by default, needs reception and goes off befor
   await stopping;
   assert.deepEqual(sent, [[1, 1], [23, 1], [23, 0], [1, 0]]);
   assert.equal(radio.antennaPower, false);
+});
+
+test("The USB queue holds the same time of signal at any rate, and follows a change", async () => {
+  assert.equal(blocksFor(0.25, 2_000_000, 32768, 16), 16);
+  assert.equal(blocksFor(0.25, 8_000_000, 32768, 16), 62);
+  assert.equal(blocksFor(0.25, undefined, 32768, 16), 16);
+
+  let depth = 4;
+  let active = true;
+  const waiting = [];
+  const seen = [];
+  const device = { transferIn: () => new Promise((resolve) => waiting.push(resolve)) };
+  const deliver = async (n) => {
+    waiting.shift()({ status: "ok", data: new DataView(new Uint8Array([n]).buffer) });
+    await new Promise((r) => setTimeout(r));
+  };
+  const loop = streamBulkIn({
+    device, transferBytes: 512, queueDepth: () => depth, isActive: () => active, onData: (b) => seen.push(b[0]),
+  });
+  assert.equal(waiting.length, 4);
+  depth = 7;
+  await deliver(1);
+  assert.equal(waiting.length, 7);
+  depth = 2;
+  for (let n = 2; n <= 7; n++) await deliver(n);
+  assert.equal(waiting.length, 2, "shrinks as transfers complete");
+  active = false;
+  await deliver(8);
+  await deliver(9);
+  await loop;
+  assert.deepEqual(seen, [1, 2, 3, 4, 5, 6, 7]);
 });

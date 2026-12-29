@@ -2,9 +2,10 @@
 // Receive-only module: only OFF (0) and RECEIVE (1) transceiver modes are implemented.
 
 import { correctedHz } from "./ppm.js";
-import { streamBulkIn } from "./usb-stream.js";
+import { blocksFor, streamBulkIn } from "./usb-stream.js";
 
-const RX_QUEUE_DEPTH = 16; // 16 x 64 KiB = 1 MiB in flight, the same total as libhackrf
+const RX_QUEUE_MIN = 16; // 16 x 64 KiB = 1 MiB in flight, the same total as libhackrf
+const RX_QUEUE_SEC = 0.25; // of signal: 4 MiB at 8 MSPS, within the 16 MiB that Linux allows
 
 export const HACKRF_USB_FILTERS = Object.freeze([
   Object.freeze({ vendorId: 0x1d50, productId: 0x6089 }),
@@ -294,7 +295,7 @@ export class HackRFDevice {
       device: this.device,
       endpoint: 1,
       transferBytes,
-      queueDepth: RX_QUEUE_DEPTH,
+      queueDepth: () => blocksFor(RX_QUEUE_SEC, this.sampleRate, transferBytes / 2, RX_QUEUE_MIN),
       isActive: () => this._running && this._rxSession === session,
       onData: (bytes) => {
         const { iq, clipRatio } = int8ToFloat32IQ(bytes);

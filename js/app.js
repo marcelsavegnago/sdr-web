@@ -1,4 +1,5 @@
 // SDR Web — Professional Console Application Controller
+import { blocksFor } from "./usb-stream.js";
 import { HackRFDevice } from "./hackrf.js";
 import { RTLSDRDevice, R820T_GAINS_DB } from "./rtlsdr.js";
 import { DemoSDRDevice } from "./demo.js";
@@ -31,7 +32,9 @@ import { createSignalsPanel } from "./ui-signals.js";
 const AUDIO_RATE = 48_000;
 // A main-thread hiccup delivers every queued USB transfer at once. The worker is
 // far faster than real time, so absorb that burst instead of dropping samples.
-const MAX_WORKER_IN_FLIGHT = 16;
+const WORKER_QUEUE_MIN = 16; // blocks
+const WORKER_QUEUE_SEC = 0.3; // of signal waiting for the DSP: more than the USB queue delivers at once
+const METERS_MS = 60; // the eye does not follow the 244 blocks per second of 8 MSPS
 const VFO_PLACES = [
   1_000_000_000,
   100_000_000, 10_000_000, 1_000_000,
@@ -385,10 +388,11 @@ function applySavedSettings(s) {
 function handleIqBlock(samples, sampleRate, clipRatio) {
   if (sampleRate && sampleRate !== state.sampleRate) {
     state.sampleRate = sampleRate;
+    sampleRateSelect.value = String(sampleRate); // e.g. a block captured before the change
     spectrumView.setState({ sampleRate });
   }
   const pairs = samples.length >>> 1;
-  const busy = Boolean(dspWorker) && state.workerInFlight >= MAX_WORKER_IN_FLIGHT;
+  const busy = Boolean(dspWorker) && state.workerInFlight >= blocksFor(WORKER_QUEUE_SEC, state.sampleRate, pairs, WORKER_QUEUE_MIN);
   if (busy && state.deviceType === "replay") return false; // a file can wait
   if (monitor.sampleRate !== state.sampleRate) monitor.restartClock(state.sampleRate);
   monitor.addBlock(pairs);
@@ -417,6 +421,18 @@ function handleIqBlock(samples, sampleRate, clipRatio) {
   return true;
 }
 
+let metersAt = 0;
+
+function showMeters(metrics) {
+  smeterLabel.textContent = metrics.sUnits.label;
+  smeterFill.style.width = `${Math.round(metrics.sUnits.normalized * 100)}%`;
+  metricSignal.textContent = `${metrics.signalDb.toFixed(1)} dBFS`;
+  metricSnr.textContent = `${metrics.snrDb.toFixed(1)} dB`;
+  metricSquelch.textContent = metrics.squelchOpen ? "ABERTO" : "FECHADO";
+  metricSquelch.dataset.open = metrics.squelchOpen ? "true" : "false";
+  metricClip.textContent = `${metrics.clipPct.toFixed(1)}%`;
+}
+
 function handleDspResult(res) {
   if (!state.device) return; // block still in flight when the radio was stopped
   const { spectrumDb, peakDb, audio, audioRight, metrics, decoded } = res;
@@ -440,13 +456,12 @@ function handleDspResult(res) {
 
   // Telemetry & S-Meter
   state.dspMs = metrics.dspMs;
-  smeterLabel.textContent = metrics.sUnits.label;
-  smeterFill.style.width = `${Math.round(metrics.sUnits.normalized * 100)}%`;
-  metricSignal.textContent = `${metrics.signalDb.toFixed(1)} dBFS`;
-  metricSnr.textContent = `${metrics.snrDb.toFixed(1)} dB`;
-  metricSquelch.textContent = metrics.squelchOpen ? "ABERTO" : "FECHADO";
-  metricSquelch.dataset.open = metrics.squelchOpen ? "true" : "false";
-  metricClip.textContent = `${metrics.clipPct.toFixed(1)}%`;
+  const now = performance.now();
+  if (now - metersAt >= METERS_MS || metrics.squelchOpen !== state.lastMetrics?.squelchOpen) {
+    metersAt = now;
+    showMeters(metrics);
+    updateStatusPill();
+  }
   state.lastMetrics = metrics;
   // Every block of a radio has the same length, audio included
   noise.onMetrics(metrics);
@@ -462,7 +477,6 @@ function handleDspResult(res) {
   if (scanner.running) {
     scanner.tick(metrics);
   }
-  updateStatusPill();
 }
 
 /** Without a radio, the meters and the live trace must not keep showing the last signal. */
@@ -996,8 +1010,12 @@ function loadCaptureTuning(capture) {
 }
 
 // Recordings UI
+let recordingShown = false;
+
 function updateRecordButtons() {
   const active = recorder.recording;
+  if (active === recordingShown) return; // called for every block
+  recordingShown = active;
   btnRecordTop.classList.toggle("recording", active);
   btnRecordTop.setAttribute("aria-pressed", active ? "true" : "false");
   btnRecordTop.textContent = active ? "■ REC" : "● REC";
