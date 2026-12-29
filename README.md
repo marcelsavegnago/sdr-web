@@ -178,6 +178,8 @@ Then unplug and reconnect the device. Most Linux distributions also install thes
 | <kbd>R</kbd> | Start / stop WAV recording |
 | <kbd>Space</kbd> | Pause / resume audio |
 
+With a frequency digit focused (reach it with <kbd>Tab</kbd>), <kbd>↑</kbd> / <kbd>↓</kbd> change the digit and <kbd>←</kbd> / <kbd>→</kbd> move to its neighbour.
+
 Shortcuts are ignored while you are typing in an input or using a dropdown, and browser shortcuts (with <kbd>Ctrl</kbd>, <kbd>Alt</kbd>, or <kbd>Cmd</kbd>) keep working.
 
 | Mouse or touch | Action |

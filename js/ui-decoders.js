@@ -1,5 +1,5 @@
 // Decoders tab: CW, APRS and RDS panels, routing of decoded data and export
-import { $, escapeHtml, triggerDownload } from "./dom.js";
+import { $, setActive, escapeHtml, triggerDownload } from "./dom.js";
 import { state } from "./state.js";
 
 export function createDecodersPanel({
@@ -206,7 +206,7 @@ export function createDecodersPanel({
 
   function setDecoderMode(mode) {
     state.decoderMode = mode;
-    decoderModeBtns.forEach((b) => b.classList.toggle("active", b.dataset.decoderMode === mode));
+    decoderModeBtns.forEach((b) => setActive(b, b.dataset.decoderMode === mode));
   }
 
   decoderModeBtns.forEach((btn) => {

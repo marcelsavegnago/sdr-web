@@ -1,6 +1,6 @@
 // ADS-B list, ACARS feed and radar map
 import { AdsbTracker } from "./adsb.js";
-import { $, escapeHtml } from "./dom.js";
+import { $, escapeHtml, setActive } from "./dom.js";
 import { RadarMapView } from "./map.js";
 import { loadRadarReference, parseRadarReference, saveRadarReference } from "./radar-ref.js";
 import { state } from "./state.js";
@@ -44,7 +44,7 @@ export function createRadarPanel({
     state.viewMode = mode;
     stageContent.dataset.view = mode;
     radarPanel.classList.toggle("hidden", mode === "spectrum");
-    viewModeBtns.forEach((b) => b.classList.toggle("active", b.dataset.viewMode === mode));
+    viewModeBtns.forEach((b) => setActive(b, b.dataset.viewMode === mode));
     requestAnimationFrame(() => {
       spectrumView.resize();
       radarMap.resize();

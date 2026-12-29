@@ -536,6 +536,47 @@ test("Listening filters are applied, shown and remembered", async () => {
   assert.equal(await page.locator("#notchSlider").isVisible(), true);
 });
 
+test("Keyboard: the digits tune, and the toggles tell their state", async () => {
+  const tuned = () => page.evaluate(() => window.__sdrApp.state.centerFreqHz + window.__sdrApp.state.offsetHz);
+  await page.evaluate(() => window.__sdrApp.tuneToFrequency(100_000_000));
+  const stop = page.locator('#vfoDigits [tabindex="0"]');
+  assert.equal(await stop.count(), 1);
+  await stop.focus();
+  await page.keyboard.press("ArrowUp");
+  assert.equal(await tuned(), 100_001_000);
+  await page.keyboard.press("ArrowLeft");
+  await page.keyboard.press("ArrowDown");
+  assert.equal(await tuned(), 99_991_000);
+  assert.match(await stop.getAttribute("aria-valuetext"), /99,991 MHz/);
+  assert.equal(await stop.count(), 1);
+
+  await page.click('.mode-btn[data-mode="AM"]');
+  assert.equal(await page.locator('.mode-btn[data-mode][aria-pressed="true"]').getAttribute("data-mode"), "AM");
+  await openTab("memories");
+  await page.locator("#memList .mem-main").first().focus();
+  await page.keyboard.press("Enter");
+  assert.notEqual(await tuned(), 99_991_000);
+});
+
+test("Phone: the closed panel is out of reach, and Escape or its button closes it", async () => {
+  const phone = await browser.newPage({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true });
+  try {
+    await phone.goto(page.url());
+    const inert = () => phone.evaluate(() => document.getElementById("sidebar").inert);
+    assert.equal(await inert(), true);
+    for (const close of [() => phone.keyboard.press("Escape"), () => phone.click("#btnCloseSidebar")]) {
+      await phone.click("#btnToggleSidebar");
+      assert.equal(await inert(), false);
+      await phone.click('.tab-btn[data-tab="help"]');
+      await close();
+      assert.equal(await inert(), true);
+      assert.equal(await phone.evaluate(() => document.activeElement.id), "btnToggleSidebar");
+    }
+  } finally {
+    await phone.close();
+  }
+});
+
 test("Phone: canvases follow their panels, and everything fits in both orientations", async () => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.click("#btnDemo");
