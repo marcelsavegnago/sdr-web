@@ -65,6 +65,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 - **Spectrum and waterfall:** HiDPI rendering, selectable **1024 / 2048 / 4096**-point FFT, peak hold, averaging, **1×–16×** zoom and pan, and four palettes (Classic, Viridis, Turbo, Magma).
 - **Six demodulators:** `WFM`, `NFM`, `AM`, `USB`, `LSB`, and `CW`, with adjustable bandwidth, a **4th-order Butterworth** channel filter for the narrow modes, and a FIR filter that rejects neighboring stations.
 - **Signal conditioning:** I/Q DC offset removal and continuous resampling to an exact **48,000 Hz**, plus fast, medium, slow, or disabled AGC and adjustable squelch.
+- **FM stereo:** separates the left and right channels of broadcast stations, blending gradually to mono as the signal weakens. Recordings are saved in stereo.
 - **Noise handling:** three-level noise reduction, whistle notch (automatic or manual), and impulse blanker. They only affect the audio you hear and record, except the blanker, which acts before demodulation. ADS-B and 433 MHz always receive the original signal.
 - **Metering and tuning:** S-meter (S1–S9+40 dB), SNR and clipping indicators, a digital VFO with clickable and scrollable digits, and direct frequency entry. Drag the filter edges or the squelch line directly on the spectrum.
 - **Audio recording:** manual or squelch-triggered 16-bit PCM WAV recording. Clips stay in memory until you delete them or close the page; past 200 MB, the oldest automatic clips are removed.
@@ -222,6 +223,8 @@ sdr-web/
 | [`js/dsp.js`](js/dsp.js) | FFT, filtering, DC removal, demodulation, resampling, and decoder routing |
 | [`js/spectrum.js`](js/spectrum.js) | HiDPI spectrum and waterfall renderer, zoom, pan, and palettes |
 | [`js/audio.js`](js/audio.js) | Web Audio playback with a ring buffer (AudioWorklet, with ScriptProcessor fallback) |
+| [`js/noise.js`](js/noise.js) | Listening noise filters: reduction, whistles, and pulses |
+| [`js/stereo.js`](js/stereo.js) | FM stereo decoding |
 | [`js/wav.js`](js/wav.js) | 16-bit PCM WAV encoding and recording with `LIST/INFO` metadata |
 | [`js/memories.js`](js/memories.js) | Persistent memory bank, default presets, and JSON/CSV import and export |
 | [`js/scanner.js`](js/scanner.js) | Memory and range scanner, SNR confirmation, cooldowns, and hit history |

@@ -65,6 +65,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 - **Espectro e waterfall:** renderização HiDPI, FFT selecionável de **1024 / 2048 / 4096** pontos, retenção de pico (Peak Hold), suavização, zoom de **1×–16×** com deslocamento lateral e quatro paletas (Classic, Viridis, Turbo, Magma).
 - **Seis demoduladores:** `WFM`, `NFM`, `AM`, `USB`, `LSB` e `CW`, com largura de banda ajustável, filtro de canal **Butterworth de 4ª ordem** nos modos estreitos e um filtro FIR que rejeita estações vizinhas.
 - **Condicionamento de sinal:** remoção de DC no IQ e resampling contínuo para exatamente **48.000 Hz**, além de AGC rápido, médio, lento ou desligado e squelch ajustável.
+- **FM estéreo:** separa os canais esquerdo e direito das emissoras, passando aos poucos para mono quando o sinal enfraquece. As gravações saem em estéreo.
 - **Tratamento de ruído:** redução de ruído em três níveis, filtro de apitos (automático ou manual) e filtro de estalos. Afetam só o que se ouve e se grava em áudio, exceto o filtro de estalos, que age antes da demodulação. ADS-B e 433 MHz recebem sempre o sinal original.
 - **Medidores e sintonia:** S-meter (S1–S9+40 dB), indicadores de SNR e de saturação, VFO digital com dígitos clicáveis e ajustáveis pela rolagem, e entrada direta de frequência. Arraste as bordas do filtro ou a linha de squelch diretamente no espectro.
 - **Gravação de áudio:** gravação WAV PCM de 16 bits, manual ou acionada pelo squelch. As gravações ficam na memória até você excluí-las ou fechar a página; acima de 200 MB, as automáticas mais antigas são removidas.
@@ -222,6 +223,8 @@ sdr-web/
 | [`js/dsp.js`](js/dsp.js) | FFT, filtragem, remoção de DC, demodulação, resampling e encaminhamento aos decodificadores |
 | [`js/spectrum.js`](js/spectrum.js) | Renderizador HiDPI de espectro e waterfall, zoom, deslocamento e paletas |
 | [`js/audio.js`](js/audio.js) | Reprodução via Web Audio com buffer circular (AudioWorklet, com ScriptProcessor como alternativa) |
+| [`js/noise.js`](js/noise.js) | Tratamento de ruído para escuta: redução, apitos e estalos |
+| [`js/stereo.js`](js/stereo.js) | Decodificação de FM estéreo |
 | [`js/wav.js`](js/wav.js) | Codificação e gravação WAV PCM de 16 bits com metadados `LIST/INFO` |
 | [`js/memories.js`](js/memories.js) | Banco persistente de memórias, predefinições e importação e exportação JSON/CSV |
 | [`js/scanner.js`](js/scanner.js) | Scanner de memórias e de faixa, confirmação por SNR, pausas temporárias e histórico de sinais |

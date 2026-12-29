@@ -423,8 +423,10 @@ export class DemoSDRDevice {
             0.35 * Math.sin(twoPi * noteFreq * t) +
             0.14 * Math.sin(twoPi * (noteFreq * 1.5) * t);
           if (rds) {
-            // 19 kHz stereo pilot + 57 kHz RDS BPSK subcarrier
-            mpx += 0.08 * Math.sin(twoPi * 19_000 * t) + rds.nextSample(fs);
+            // 19 kHz stereo pilot, harmony more to the left (L-R) + 57 kHz RDS BPSK subcarrier
+            const pilot = twoPi * 19_000 * t;
+            const side = 0.1 * Math.sin(twoPi * (noteFreq * 1.5) * t);
+            mpx += 0.08 * Math.sin(pilot) + side * Math.sin(2 * pilot) + rds.nextSample(fs);
           }
           fmPhase += devRad * mpx;
           if (fmPhase > twoPi) fmPhase -= twoPi;

@@ -1,4 +1,4 @@
-// WAV PCM 16-bit mono encoder & session recorder (manual + squelch-triggered)
+// WAV PCM 16-bit encoder (mono or stereo) & session recorder (manual + squelch-triggered)
 
 function buildInfoChunk(meta) {
   if (!meta || typeof meta !== "object") return null;
@@ -42,9 +42,12 @@ function buildInfoChunk(meta) {
   return chunk;
 }
 
-export function encodeWavPcm16Mono(samples, sampleRate = 48_000, metadata = null) {
+/** right is only needed for stereo. */
+export function encodeWavPcm16(samples, sampleRate = 48_000, metadata = null, right = null) {
+  const channels = right ? [samples, right] : [samples];
   const numSamples = samples.length;
-  const dataBytes = numSamples * 2;
+  const frameBytes = channels.length * 2;
+  const dataBytes = numSamples * frameBytes;
   const info = buildInfoChunk(metadata);
   const buffer = new ArrayBuffer(44 + dataBytes + (info ? info.length : 0));
   const view = new DataView(buffer);
@@ -61,22 +64,24 @@ export function encodeWavPcm16Mono(samples, sampleRate = 48_000, metadata = null
   writeAscii(12, "fmt ");
   view.setUint32(16, 16, true); // PCM fmt chunk size
   view.setUint16(20, 1, true);  // AudioFormat = 1 (PCM)
-  view.setUint16(22, 1, true);  // NumChannels = 1 (mono)
+  view.setUint16(22, channels.length, true); // NumChannels
   view.setUint32(24, sampleRate >>> 0, true);
-  view.setUint32(28, (sampleRate * 2) >>> 0, true); // ByteRate
-  view.setUint16(32, 2, true);  // BlockAlign
+  view.setUint32(28, (sampleRate * frameBytes) >>> 0, true); // ByteRate
+  view.setUint16(32, frameBytes, true);  // BlockAlign
   view.setUint16(34, 16, true); // BitsPerSample
   writeAscii(36, "data");
   view.setUint32(40, dataBytes, true);
 
   let offset = 44;
   for (let i = 0; i < numSamples; i++) {
-    let s = samples[i];
-    if (s > 1) s = 1;
-    else if (s < -1) s = -1;
-    const int16 = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
-    view.setInt16(offset, int16, true);
-    offset += 2;
+    for (const channel of channels) {
+      let s = channel[i];
+      if (s > 1) s = 1;
+      else if (s < -1) s = -1;
+      const int16 = s < 0 ? Math.round(s * 32768) : Math.round(s * 32767);
+      view.setInt16(offset, int16, true);
+      offset += 2;
+    }
   }
 
   const result = new Uint8Array(buffer);
@@ -126,7 +131,8 @@ export class WavRecorder {
     }
   }
 
-  push(samples, squelchOpen, meta) {
+  /** right is only given while the audio is stereo. */
+  push(samples, squelchOpen, meta, right = null) {
     if (this.autoSquelch) {
       if (squelchOpen && !this.recording) {
         this.start(meta, "squelch");
@@ -138,9 +144,8 @@ export class WavRecorder {
 
     if (!this.recording || !samples || samples.length === 0) return;
 
-    const copy = new Float32Array(samples);
-    this._chunks.push(copy);
-    this._totalSamples += copy.length;
+    this._chunks.push({ left: new Float32Array(samples), right: right && new Float32Array(right) });
+    this._totalSamples += samples.length;
     if (meta && Number.isFinite(meta.peakSnrDb)) {
       this.updateMetadata({ peakSnrDb: meta.peakSnrDb });
     }
@@ -171,14 +176,17 @@ export class WavRecorder {
       return null; // ignore tiny squelch pops
     }
 
+    // A clip with any stereo is saved in stereo, with its mono parts equal on both sides
     const merged = new Float32Array(total);
+    const mergedRight = chunks.some((c) => c.right) ? new Float32Array(total) : null;
     let pos = 0;
     for (const c of chunks) {
-      merged.set(c, pos);
-      pos += c.length;
+      merged.set(c.left, pos);
+      mergedRight?.set(c.right || c.left, pos);
+      pos += c.left.length;
     }
 
-    const wavBytes = encodeWavPcm16Mono(merged, this.sampleRate, meta);
+    const wavBytes = encodeWavPcm16(merged, this.sampleRate, meta, mergedRight);
     const blob = new Blob([wavBytes], { type: "audio/wav" });
     const url = URL.createObjectURL(blob);
     const dt = meta.startedAt;
