@@ -41,6 +41,7 @@ self.onmessage = (event) => {
     for (const ch of res.channels) if (ch.audio) transfer.push(ch.audio.buffer);
     if (res.peakDb) transfer.push(res.peakDb.buffer);
     if (res.decoded) {
+      for (const strip of res.decoded.lrptStrips) transfer.push(strip.pixels.buffer);
       if (res.decoded.sstvRows && res.decoded.sstvRows.length) {
         for (const r of res.decoded.sstvRows) {
           if (r && r.rgba && r.rgba.buffer) transfer.push(r.rgba.buffer);

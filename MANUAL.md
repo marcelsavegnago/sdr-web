@@ -174,6 +174,7 @@ Os ajustes de som, o visual e o último canal ficam salvos no navegador. Os ganh
 | Balões meteorológicos (radiossondas RS41) | 400 a 406 MHz, varia | NFM | Mapa e Decodif. |
 | Radioamadores do mundo todo (FT8) | 14,074 MHz de dia, 7,074 MHz à noite e outras | USB | Mapa e Decodif. |
 | Imagens da Estação Espacial (SSTV) | 437,550 MHz | NFM | Decodif., cartão **Satélites** |
+| Fotos da Terra (Meteor-M N2-4) | 137,900 MHz | NFM | Decodif., cartões **Satélites** e **Meteor-M** |
 | Voz por satélite (radioamadores) | 435 a 438 MHz | NFM | Decodif., cartão **Satélites** |
 | Radioamador VHF e UHF | 144 a 148 e 430 a 440 MHz | NFM | Som |
 | Sensores de temperatura Nexus/Rubicson e Prologue | 433,920 MHz | AM | Decodif. |
@@ -213,7 +214,15 @@ As distâncias contam a partir da **Referência** do mapa (veja a [seção 8](#8
 3. Durante a passagem, clique em **Acompanhar**. O aplicativo sintoniza e corrige a frequência, que muda com o movimento. Para deixar por conta dele, marque **Sintonizar sozinho em cada passagem**: no fim, ele volta ao canal ou ao scanner de antes. Se você mexer na sintonia, ele para de acompanhar. O computador precisa ficar ligado, com a página aberta e o rádio conectado.
 4. As imagens recebidas ficam no cartão **SSTV**. Clique em uma para baixar.
 
-Em **Satélites e canais**, escolha o que acompanhar. A antena precisa ver o céu: use a janela voltada para o caminho do satélite, ou um lugar aberto. Para 437 MHz, uma antena telescópica rende mais com cerca de 17 cm, e para 145 MHz, com 49 cm. Se a frequência do seu rádio for deslocada, corrija antes com **Medir com uma FM** ([seção 6](#6-sintonize-e-ajuste-o-som)).
+Em **Satélites e canais**, escolha o que acompanhar. A antena precisa ver o céu: use a janela voltada para o caminho do satélite, ou um lugar aberto. Uma antena telescópica rende mais com cerca de 17 cm para 437 MHz, 49 cm para 145 MHz e 52 cm para 137,9 MHz. Se a frequência do seu rádio for deslocada, corrija antes com **Medir com uma FM** ([seção 6](#6-sintonize-e-ajuste-o-som)).
+
+**Fotos da Terra (Meteor-M N2-4):** este satélite russo fotografa o que está embaixo dele e transmite na hora, linha por linha. A imagem de uma passagem boa cobre alguns milhares de quilômetros.
+
+1. No cartão **Satélites**, veja quando ele passa. Quanto mais alta a passagem, melhor.
+2. Na hora, clique em **Acompanhar**, ou deixe marcada a sintonia automática.
+3. Veja a imagem crescer no cartão **Meteor-M (fotos da Terra)**. Ao fim, ela fica guardada ali embaixo, neste navegador. Para baixar, clique nela.
+
+O sinal soa como chiado, mesmo quando está bom: guie-se pelo cartão. **SINAL FRACO** quer dizer que o satélite foi ouvido, mas sem força para formar a imagem, e faixas pretas são trechos perdidos. Em **Imagem**, escolha as cores ou um canal; os canais mudam conforme a época e a hora, e à noite só os térmicos mostram alguma coisa. Se a foto sair de cabeça para baixo, marque **Girar 180°**. As bordas aparecem espremidas, porque o satélite as vê de lado. O decodificador já leu uma gravação real curta, mas ainda falta confirmar uma passagem ao vivo: conte se funcionou com o seu rádio.
 
 O FT8 foi testado com gravações reais de outros receptores e já recebeu uma estação real com um HackRF, em 7,074 MHz. Os decodificadores de navios, de pagers e de radiossondas foram testados só com sinais simulados, e a recepção de satélites ainda não foi confirmada com um de verdade. Conte se funcionou com o seu rádio.
 

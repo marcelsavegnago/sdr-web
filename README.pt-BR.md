@@ -110,6 +110,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 | **ISM 433,92 MHz** | Decodifica telemetria meteorológica OOK/PPM de sensores **Nexus/Rubicson** e **Prologue**: ID, canal, temperatura, umidade e estado da bateria. Exporta em JSON ou CSV. | 433,920 MHz AM |
 | **CTCSS / DCS** | Detecta **50 tons CTCSS** (67,0–254,1 Hz) e **104 códigos DCS** (normais e invertidos) em FM de banda estreita, antes do filtro de voz. | 146,520 MHz (88,5 Hz), 438,950 MHz (123,0 Hz) |
 | **SSTV** | Detecta automaticamente os códigos VIS e desenha linha a linha imagens **Martin M1/M2**, **Scottie S1/S2**, **Robot 36** e **PD120**. Inclui seleção manual de modo, correção de inclinação e download em PNG. As imagens recebidas ficam guardadas no navegador. | 437,550 MHz NFM (ISS) |
+| **Meteor-M LRPT** | Recebe as fotos da Terra enviadas pelo Meteor-M N2-4 (QPSK deslocado, 72 mil símbolos/s), com correção de erros Viterbi e Reed-Solomon. Mostra em cores ou um canal de cada vez, com realce de contraste, giro e download em PNG, e guarda uma imagem por passagem no navegador. Conferido com uma gravação curta do satélite real; ainda não confirmado ao vivo. | 137,900 MHz NFM |
 | **NOAA APT** | Demodula a subportadora AM de 2400 Hz e sincroniza com Sync A/B. Alterne entre as paletas preto e branco, falsa cor MSA e infravermelho térmico e baixe a imagem em PNG. A NOAA desligou os satélites APT (15, 18 e 19) em 2025, então ele funciona com o sinal simulado do Modo Demo. | 137,100 MHz NFM alargado (Demo) |
 
 - **Mapa Radar interativo:** alterne entre as visões **Espectro**, **Mapa Radar** e **Dividido**. Os marcadores de aeronaves giram conforme a proa e deixam trilhas de voo; a tabela ao lado mostra altitude, velocidade, proa e distância, e navios e estações APRS aparecem no mesmo mapa.
@@ -256,7 +257,7 @@ sdr-web/
 | [`js/ais.js`](js/ais.js) | Receptor AIS, interpretador de mensagens e acompanhamento de navios |
 | [`js/pocsag.js`](js/pocsag.js) | Decodificador de pagers POCSAG |
 | [`js/rs41.js`](js/rs41.js) | Decodificador e acompanhamento de radiossondas RS41 |
-| [`js/reed-solomon.js`](js/reed-solomon.js) | Correção de erros Reed-Solomon, usada por RS41 e VDL2 |
+| [`js/reed-solomon.js`](js/reed-solomon.js) | Correção de erros Reed-Solomon, usada por RS41, VDL2 e Meteor-M |
 | [`js/ft8.js`](js/ft8.js) | Receptor FT8 e acompanhamento das estações |
 | [`js/ft8-message.js`](js/ft8-message.js) | Mensagens, CRC e código corretor de erros do FT8 |
 | [`js/fsk.js`](js/fsk.js) | Procura do início das transmissões, usada por AIS e POCSAG |
@@ -282,6 +283,7 @@ sdr-web/
 | [`js/ism433.js`](js/ism433.js) | Decodificador de sensores meteorológicos Nexus/Rubicson e Prologue |
 | [`js/ctcss.js`](js/ctcss.js) | Detector de sinalização subaudível CTCSS e DCS |
 | [`js/sstv.js`](js/sstv.js) | Decodificador SSTV e gerador de imagem simulada |
+| [`js/lrpt.js`](js/lrpt.js) | Decodificador LRPT do Meteor-M e sinal de satélite simulado |
 | [`js/noaa.js`](js/noaa.js) | Decodificador NOAA APT, paletas de cores e sinal de satélite simulado |
 | [`js/satellites.js`](js/satellites.js) | Lista de satélites, órbitas, passagens, efeito Doppler e sintonia automática |
 | [`vendor/satellite.js/`](vendor/satellite.js/) | As partes usadas do satellite.js 7.2.0, com a própria [licença MIT](vendor/satellite.js/LICENSE.md) |

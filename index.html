@@ -579,6 +579,7 @@
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="aprs">APRS</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="rds">RDS</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="sstv">SSTV</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="lrpt">Meteor</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="noaa">NOAA</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="off">Off</button>
               </div>
@@ -862,6 +863,38 @@
             </div>
           </div>
           <div class="sstv-gallery" id="sstvGallery"></div>
+        </div>
+
+        <!-- Meteor-M LRPT Live Image Card -->
+        <div class="dec-card" id="lrptCard">
+          <div class="dec-card-head">
+            <strong>Meteor-M (fotos da Terra)</strong>
+            <div class="btn-row-tight">
+              <span class="dec-badge" id="lrptBadge" data-sync="false">SEM SINAL</span>
+              <button type="button" class="btn btn-ghost btn-xs" id="btnQuickLrpt" title="Sintonizar o Meteor-M N2-4 em 137.900 MHz">137.900 MHz</button>
+            </div>
+          </div>
+          <p class="ism-note">O satélite russo Meteor-M N2-4 envia a imagem do que está vendo, linha por linha, enquanto passa sobre você. Veja os horários no cartão Satélites.</p>
+          <div class="img-dec-controls">
+            <label class="img-dec-field img-dec-field-full">
+              <span>Imagem</span>
+              <select id="lrptView"></select>
+            </label>
+            <label class="toggle-row"><input type="checkbox" id="lrptContrast" checked /><span>Realçar contraste</span></label>
+            <label class="toggle-row"><input type="checkbox" id="lrptInvert" /><span>Inverter tons</span></label>
+            <label class="toggle-row"><input type="checkbox" id="lrptRotate" /><span>Girar 180°</span></label>
+          </div>
+          <div class="img-canvas-wrap img-canvas-noaa" id="lrptWrap">
+            <canvas id="lrptCanvas" width="1568" height="160"></canvas>
+          </div>
+          <div class="img-dec-meta">
+            <span id="lrptInfo"></span>
+            <div class="btn-row-tight">
+              <button type="button" class="btn btn-ghost btn-xs" id="btnLrptClear">Limpar</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btnLrptDownload">Baixar PNG</button>
+            </div>
+          </div>
+          <div class="sstv-gallery" id="lrptGallery"></div>
         </div>
 
         <!-- NOAA APT (Satélites 137 MHz) Live Image Card -->

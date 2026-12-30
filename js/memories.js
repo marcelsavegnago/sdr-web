@@ -178,6 +178,16 @@ export const DEFAULT_MEMORIES = Object.freeze([
     notes: "Estação Espacial Internacional · SSTV (PD120 / Robot 36)",
   },
   {
+    id: "mem-meteor",
+    name: "Meteor-M N2-4 137.900 MHz",
+    freqHz: 137_900_000,
+    mode: "NFM",
+    bandwidthHz: 38_000,
+    group: "Satélites",
+    scan: false,
+    notes: "Fotos da Terra (LRPT), só enquanto o satélite passa",
+  },
+  {
     id: "mem-noaa-19",
     name: "NOAA APT 137.100 MHz (só Demo)",
     freqHz: 137_100_000,
