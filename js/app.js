@@ -1528,12 +1528,13 @@ const { scanner, renderScannerUi, releaseRecording } = createScannerPanel({
 const radar = createRadarPanel({ spectrumView, updateDecoderBadgeCount });
 const { adsbTracker, radarMap, setViewMode } = radar;
 const signals = createSignalsPanel({ getTunedFreqHz, syncDspConfig, resetDecoders, updateDecoderBadgeCount });
+const setBandwidth = (bwHz) => {
+  state.bandwidthHz = bwHz;
+  syncBwUi();
+};
 const images = createImagesPanel({
   setMode,
-  setBandwidth: (bwHz) => {
-    state.bandwidthHz = bwHz;
-    syncBwUi();
-  },
+  setBandwidth,
   resetDecoders,
   syncDspConfig,
   tuneToFrequency,
@@ -1543,6 +1544,9 @@ const decoders = createDecodersPanel({
   signals,
   images,
   syncDspConfig,
+  setMode,
+  setBandwidth,
+  tuneToFrequency,
   resetEngineDecoders: (which) => {
     if (dspWorker) dspWorker.postMessage({ type: "resetDecoders", which });
     else if (fallbackEngine) fallbackEngine.resetDecoders(which);

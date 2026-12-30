@@ -74,7 +74,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 - **Gravação de áudio:** gravação WAV PCM de 16 bits, manual ou acionada pelo squelch. Gravações de áudio e capturas I/Q ficam guardadas no navegador, no seu disco, até você excluí-las; acima de 1 GB, os áudios automáticos mais antigos são removidos.
 - **Gravação e reprodução de I/Q:** salve tudo o que o rádio recebe em uma captura [SigMF](https://sigmf.org) (até 1 GB) e reproduza depois como se fosse um rádio. Capturas de outros programas também abrem (`ci8`, `cu8`, `ci16_le` e `cf32_le`).
 - **Canais vigiados:** até 4 canais de voz (NFM ou AM) da mesma faixa são recebidos junto com o sintonizado. Cada transmissão é gravada e registrada, e dá para ouvi-los ao mesmo tempo.
-- **Registro de eventos:** aviões, mensagens ACARS e APRS, sensores, emissoras, subtons, acertos do scanner, gravações, quedas do rádio e um resumo por hora da recepção ficam guardados no navegador (até 50 mil), com busca, filtros e exportação em CSV.
+- **Registro de eventos:** aviões, navios, mensagens ACARS e APRS, chamadas de pager (sem o texto), sensores, emissoras, subtons, acertos do scanner, gravações, quedas do rádio e um resumo por hora da recepção ficam guardados no navegador (até 50 mil), com busca, filtros e exportação em CSV.
 - **Reconexão automática:** se o cabo USB soltar, a recepção volta sozinha quando o rádio reaparecer, com a mesma sintonia, taxa e scanner. A alimentação de antena volta desligada.
 - **Computador acordado:** enquanto o rádio recebe e a página está visível, o computador não dorme. Dá para desligar na aba Rádio.
 - **Diagnóstico da recepção:** o indicador **PERDAS** conta as falhas com perda de amostras: blocos descartados pelo computador, lacunas na entrega USB e estouros informados pelo firmware do HackRF (API USB 1.06 ou mais nova).
@@ -98,6 +98,8 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 | **ADS-B** | Detecta preâmbulos Mode-S e quadros PPM, verifica o CRC-24 e decodifica mensagens **DF17** com indicativo de chamada, altitude, posição CPR, velocidade, proa e razão vertical. As aeronaves expiram após 90 segundos sem atividade. | 1090 MHz, 2 MSPS |
 | **ACARS** | Demodula MSK de 2400 baud, verifica a paridade e o CRC-16 e extrai matrícula da aeronave, voo, rótulo e texto da mensagem. | 131,550 MHz AM |
 | **APRS** | Demodula AFSK de 1200 baud (Bell 202), valida HDLC e CRC-16, interpreta pacotes AX.25 e exibe as estações no mapa (posições sem compressão, comprimidas e Mic-E). | 144,390 MHz NFM (Demo), 145,570 MHz no Brasil |
+| **AIS** | Recebe os dois canais ao mesmo tempo (GMSK de 9600 baud), verifica o CRC-16 e mostra navios no mapa com nome, velocidade, rumo, tipo e destino, além de estações costeiras e boias. Exporta em NMEA 0183. Testado só com sinal simulado. | 161,975 e 162,025 MHz NFM |
+| **POCSAG** | Lê pagers a 512, 1200 e 2400 baud, com correção BCH de até dois bits por palavra: endereço, função e mensagem de texto ou de números. Testado só com sinal simulado. | 439,9875 MHz NFM (Demo e rede de radioamadores DAPNET) |
 | **RDS** | Extrai a subportadora de 57 kHz do WFM e decodifica os dados da emissora FM: PI, nome da estação (PS) e RadioText (RT). | 99,500 MHz WFM |
 | **CW Morse** | Usa um filtro Goertzel de 700 Hz e um limiar adaptativo, estimando automaticamente a velocidade entre 8 e 35 WPM. | 144,100 MHz CW |
 | **ISM 433,92 MHz** | Decodifica telemetria meteorológica OOK/PPM de sensores **Nexus/Rubicson** e **Prologue**: ID, canal, temperatura, umidade e estado da bateria. Exporta em JSON ou CSV. | 433,920 MHz AM |
@@ -105,7 +107,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 | **SSTV** | Detecta automaticamente os códigos VIS e desenha linha a linha imagens **Martin M1/M2**, **Scottie S1/S2**, **Robot 36** e **PD120**. Inclui seleção manual de modo, correção de inclinação e download em PNG. | 145,800 MHz NFM |
 | **NOAA APT** | Demodula a subportadora AM de 2400 Hz e sincroniza com Sync A/B. Alterne entre as paletas preto e branco, falsa cor MSA e infravermelho térmico e baixe a imagem em PNG. A NOAA desligou os satélites APT (15, 18 e 19) em 2025, então ele funciona com o sinal simulado do Modo Demo. | 137,100 MHz NFM alargado (Demo) |
 
-- **Mapa Radar interativo:** alterne entre as visões **Espectro**, **Mapa Radar** e **Dividido**. Os marcadores de aeronaves giram conforme a proa e deixam trilhas de voo; a tabela ao lado mostra altitude, velocidade, proa e distância, e as estações APRS aparecem no mesmo mapa.
+- **Mapa Radar interativo:** alterne entre as visões **Espectro**, **Mapa Radar** e **Dividido**. Os marcadores de aeronaves giram conforme a proa e deixam trilhas de voo; a tabela ao lado mostra altitude, velocidade, proa e distância, e navios e estações APRS aparecem no mesmo mapa.
 - **Dois mecanismos de mapa:** um mapa escuro online com **Leaflet** e CARTO Dark Matter, ou um **radar vetorial offline** integrado que não precisa de internet. Use o botão **Referência** para definir a posição do seu receptor, salva apenas no seu navegador; o padrão é a localização pública do Aeroporto de Ribeirão Preto (SBRP).
 - **ADS-B em um clique:** o botão **✈ Radar ADS-B** sintoniza 1090 MHz, configura 2 MSPS, aplica ganho alto de recepção, ativa o decodificador e abre o radar (visão dividida em telas maiores).
 - **Exportação dos decodificadores:** exporte as mensagens decodificadas em TXT ou JSON.
@@ -241,6 +243,9 @@ sdr-web/
 | [`js/aprs-position.js`](js/aprs-position.js) | Formatos de posição do APRS |
 | [`js/adsb.js`](js/adsb.js) | Decodificador ADS-B Mode-S, decodificação de posição e acompanhamento de aeronaves |
 | [`js/acars.js`](js/acars.js) | Demodulador ACARS MSK e interpretador de mensagens |
+| [`js/ais.js`](js/ais.js) | Receptor AIS, interpretador de mensagens e acompanhamento de navios |
+| [`js/pocsag.js`](js/pocsag.js) | Decodificador de pagers POCSAG |
+| [`js/fsk.js`](js/fsk.js) | Procura do início das transmissões, usada por AIS e POCSAG |
 | [`js/map.js`](js/map.js) | Radar vetorial offline e mapa escuro com Leaflet |
 | [`js/radar-ref.js`](js/radar-ref.js) | Posição de referência do radar |
 | [`js/settings.js`](js/settings.js) | Ajustes e último canal, guardados no navegador |

@@ -74,7 +74,7 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 - **Grabación de audio:** grabación WAV PCM de 16 bits, manual o activada por el silenciador. Las grabaciones de audio y las capturas I/Q quedan guardadas en el navegador, en tu disco, hasta que las borres; al superar 1 GB, se eliminan los audios automáticos más antiguos.
 - **Grabación y reproducción de I/Q:** guarda todo lo que recibe la radio en una captura [SigMF](https://sigmf.org) (hasta 1 GB) y reprodúcela después como si fuera una radio. También se abren capturas de otros programas (`ci8`, `cu8`, `ci16_le` y `cf32_le`).
 - **Canales vigilados:** hasta 4 canales de voz (NFM o AM) de la misma banda se reciben junto con el sintonizado. Cada transmisión se graba y se registra, y se pueden oír a la vez.
-- **Registro de eventos:** aviones, mensajes ACARS y APRS, sensores, emisoras, subtonos, aciertos del escáner, grabaciones, caídas de la radio y un resumen por hora de la recepción quedan guardados en el navegador (hasta 50 000), con búsqueda, filtros y exportación en CSV.
+- **Registro de eventos:** aviones, barcos, mensajes ACARS y APRS, avisos de buscapersonas (sin el texto), sensores, emisoras, subtonos, aciertos del escáner, grabaciones, caídas de la radio y un resumen por hora de la recepción quedan guardados en el navegador (hasta 50 000), con búsqueda, filtros y exportación en CSV.
 - **Reconexión automática:** si el cable USB se suelta, la recepción vuelve sola cuando la radio reaparece, con la misma sintonía, tasa y escáner. La alimentación de antena vuelve apagada.
 - **Equipo despierto:** mientras la radio recibe y la página está visible, el equipo no se suspende. Se puede desactivar en la pestaña Radio.
 - **Diagnóstico de la recepción:** el indicador **PERDAS** cuenta los fallos con pérdida de muestras: bloques descartados por el ordenador, huecos en la entrega USB y desbordamientos informados por el firmware del HackRF (API USB 1.06 o posterior).
@@ -98,6 +98,8 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 | **ADS-B** | Detecta preámbulos Mode-S y tramas PPM, verifica el CRC-24 y decodifica mensajes **DF17** con indicativo, altitud, posición CPR, velocidad, rumbo y velocidad vertical. Las aeronaves desaparecen tras 90 segundos de inactividad. | 1090 MHz, 2 MSPS |
 | **ACARS** | Demodula MSK de 2400 baudios, comprueba la paridad y el CRC-16, y extrae la matrícula de la aeronave, el vuelo, la etiqueta y el texto del mensaje. | 131,550 MHz AM |
 | **APRS** | Demodula AFSK de 1200 baudios (Bell 202), valida HDLC y CRC-16, interpreta paquetes AX.25 y muestra las estaciones en el mapa (posiciones sin comprimir, comprimidas y Mic-E). | 144,390 MHz NFM (Demo), 145,570 MHz en Brasil |
+| **AIS** | Recibe los dos canales a la vez (GMSK de 9600 baudios), comprueba el CRC-16 y muestra barcos en el mapa con nombre, velocidad, rumbo, tipo y destino, además de estaciones costeras y boyas. Exporta en NMEA 0183. Probado solo con señal simulada. | 161,975 y 162,025 MHz NFM |
+| **POCSAG** | Lee buscapersonas a 512, 1200 y 2400 baudios, con corrección BCH de hasta dos bits por palabra: dirección, función y mensaje de texto o numérico. Probado solo con señal simulada. | 439,9875 MHz NFM (Demo y red de radioaficionados DAPNET) |
 | **RDS** | Extrae la subportadora de 57 kHz de WFM y decodifica los datos de la emisora FM: PI, nombre de la estación (PS) y RadioText (RT). | 99,500 MHz WFM |
 | **CW Morse** | Usa un filtro Goertzel de 700 Hz y un umbral adaptativo, estimando automáticamente la velocidad entre 8 y 35 PPM. | 144,100 MHz CW |
 | **ISM 433,92 MHz** | Decodifica telemetría meteorológica OOK/PPM de sensores **Nexus/Rubicson** y **Prologue**: ID, canal, temperatura, humedad y estado de la batería. Exporta en JSON o CSV. | 433,920 MHz AM |
@@ -241,6 +243,9 @@ sdr-web/
 | [`js/aprs-position.js`](js/aprs-position.js) | Formatos de posición APRS |
 | [`js/adsb.js`](js/adsb.js) | Decodificador ADS-B Mode-S, decodificación de posiciones y seguimiento de aeronaves |
 | [`js/acars.js`](js/acars.js) | Demodulador ACARS MSK e intérprete de mensajes |
+| [`js/ais.js`](js/ais.js) | Receptor AIS, intérprete de mensajes y seguimiento de barcos |
+| [`js/pocsag.js`](js/pocsag.js) | Decodificador de buscapersonas POCSAG |
+| [`js/fsk.js`](js/fsk.js) | Búsqueda del inicio de las transmisiones, usada por AIS y POCSAG |
 | [`js/map.js`](js/map.js) | Radar vectorial sin conexión y mapa oscuro con Leaflet |
 | [`js/radar-ref.js`](js/radar-ref.js) | Posición de referencia del radar |
 | [`js/settings.js`](js/settings.js) | Ajustes y último canal, guardados en el navegador |

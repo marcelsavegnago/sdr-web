@@ -166,11 +166,19 @@ Os ajustes de som, o visual e o último canal ficam salvos no navegador. Os ganh
 | Mensagens de aviões (ACARS) | 131,550 MHz | AM | Decodif. |
 | Posição de aviões (ADS-B) | 1090 MHz | Botão **✈ Radar ADS-B** | Mapa |
 | Estações APRS no Brasil | 145,570 MHz | NFM | Mapa e Decodif. |
+| Navios (AIS) | 161,975 MHz (162,025 MHz vem junto) | NFM | Mapa e Decodif. |
+| Pagers (POCSAG) | Varia. No Brasil, foram reservados canais em 929 e 931 MHz | NFM | Decodif. |
 | Imagens da Estação Espacial (SSTV) | 145,800 MHz | NFM | Decodif. |
 | Radioamador VHF e UHF | 144 a 148 e 430 a 440 MHz | NFM | Som |
 | Sensores de temperatura Nexus/Rubicson e Prologue | 433,920 MHz | AM | Decodif. |
 
 Alguns sinais são raros. A Estação Espacial só envia imagens em eventos anunciados e enquanto passa sobre você. ACARS costuma exigir um aeroporto ou uma rota por perto. Os satélites NOAA APT foram desligados em 2025, então esse decodificador só funciona no Demo.
+
+**Navios (AIS):** na aba **Decodif.**, no cartão **AIS (navios)**, clique em **Sintonizar** e depois em **Mapa**. Só funciona perto do mar ou de rios com navegação comercial, em geral a algumas dezenas de quilômetros. Navios em movimento aparecem em segundos, mas o nome pode demorar até seis minutos. Não use para navegar.
+
+**Pagers (POCSAG):** poucos lugares ainda usam, principalmente hospitais e empresas. As mensagens podem ser particulares: leia a [seção 16](#16-privacidade-e-lei). O Registro guarda só o endereço, sem o texto. Radioamadores têm uma rede própria em 439,9875 MHz, a DAPNET, mais comum na Europa.
+
+Os decodificadores de navios e de pagers foram testados só com sinais simulados. Conte se funcionou com o seu rádio.
 
 O SDR Web não decodifica rádios digitais de voz, como DMR e P25, nem comunicações cifradas.
 

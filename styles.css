@@ -1500,6 +1500,14 @@ button.hit-item:focus-visible {
   text-shadow: 0 0 4px #06121c;
 }
 
+.leaflet-ship-icon {
+  display: inline-block;
+  color: #fb923c;
+  font-size: 13px;
+  line-height: 1;
+  text-shadow: 0 0 4px #06121c;
+}
+
 .leaflet-plane-lbl {
   font-size: 11px;
   font-weight: 700;

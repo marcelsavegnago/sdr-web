@@ -6,6 +6,8 @@ import {
 } from "./decoders.js";
 import { encodeAdsbDf17, generateAdsbIqBurst, DEFAULT_RADAR_REF } from "./adsb.js";
 import { encodeAcarsFrame, generateAcarsAudio } from "./acars.js";
+import { AIS_CHANNELS, encodeAisPosition, encodeAisStatic, generateAisSignal } from "./ais.js";
+import { encodePocsag, generatePocsagSignal } from "./pocsag.js";
 import { encodeNexusFrame, encodePrologueFrame } from "./ism433.js";
 import { encodeSstvImage, generateSstvTestPattern } from "./sstv.js";
 import { encodeNoaaAptLine, generateNoaaDemoPassLine } from "./noaa.js";
@@ -100,6 +102,43 @@ const ACARS_DEMO_BURSTS = [
     0.78
   ),
 ];
+
+// POCSAG, 1200 baud: one text and one numeric message
+const FSK_RATE = 48_000;
+const POCSAG_DEMO_SIGNAL = generatePocsagSignal(
+  encodePocsag([
+    { address: 1234567, type: "alpha", text: "SDR Web Demo: mensagem simulada de pager" },
+    { address: 200, type: "numeric", text: "16 3333-0000" },
+  ]),
+  1200,
+  FSK_RATE
+);
+
+// Simulated ships off Santos. They go back and forth, faster than real ones.
+const AIS_DEMO_SHIPS = [
+  { mmsi: "710000001", name: "SDRWEB CARGA", callsign: "PPAA", shipType: 70, dimensions: [150, 40, 15, 15], draughtM: 9.5, destination: "SANTOS", lat0: -24.12, lon0: -46.28, speedKt: 11.4, courseDeg: 320 },
+  { mmsi: "710000002", name: "SDRWEB PETROLEO", callsign: "PPBB", shipType: 80, dimensions: [200, 50, 20, 20], draughtM: 14, destination: "SAO SEBASTIAO", lat0: -24.16, lon0: -46.42, speedKt: 0, courseDeg: 45, status: 1 },
+  { mmsi: "710000003", name: "SDRWEB PESCA", callsign: "PPCC", shipType: 30, dimensions: [12, 10, 3, 3], draughtM: 3, destination: "GUARUJA", lat0: -24.1, lon0: -46.1, speedKt: 7.2, courseDeg: 70, status: 7 },
+];
+const AIS_DEMO_SPEEDUP = 20;
+const AIS_DEMO_LEG_KM = 8;
+
+function aisDemoMessage(slot, seconds) {
+  const ship = AIS_DEMO_SHIPS[slot % AIS_DEMO_SHIPS.length];
+  if (Math.floor(slot / AIS_DEMO_SHIPS.length) % 2) return encodeAisStatic(ship);
+  const gone = ((ship.speedKt * 1.852) / 3600) * seconds * AIS_DEMO_SPEEDUP;
+  const returning = Math.floor(gone / AIS_DEMO_LEG_KM) % 2 === 1;
+  const km = returning ? AIS_DEMO_LEG_KM - (gone % AIS_DEMO_LEG_KM) : gone % AIS_DEMO_LEG_KM;
+  const course = (ship.courseDeg * Math.PI) / 180;
+  const courseDeg = (ship.courseDeg + (returning ? 180 : 0)) % 360;
+  return encodeAisPosition({
+    ...ship,
+    lat: ship.lat0 + (km * Math.cos(course)) / 111.32,
+    lon: ship.lon0 + (km * Math.sin(course)) / (111.32 * Math.cos((ship.lat0 * Math.PI) / 180)),
+    courseDeg,
+    headingDeg: courseDeg,
+  });
+}
 
 // Simulated ADS-B aircraft flying around SBRP (-21.1364, -47.7767)
 const DEMO_ADSB_AIRCRAFT = [
@@ -211,6 +250,28 @@ const DEMO_SIGNALS = [
     amp: 0.38,
     devHz: 3_500,
     burstPeriod: 2.0,
+  },
+  // AIS: one burst every 0.6 s on each channel
+  ...AIS_CHANNELS.map((ch, i) => ({
+    id: `ais-${ch.name}`,
+    freqHz: ch.freqHz,
+    kind: "fsk",
+    amp: 0.34,
+    devHz: 2_400,
+    burstPeriod: 0.6,
+    burstDelay: 0.1 + 0.3 * i,
+    burst: (n, seconds) => generateAisSignal(aisDemoMessage(2 * n + i, seconds), FSK_RATE),
+  })),
+  // POCSAG 439.9875 MHz, the frequency of the amateur paging network
+  {
+    id: "pocsag",
+    freqHz: 439_987_500,
+    kind: "fsk",
+    amp: 0.32,
+    devHz: 4_500,
+    burstPeriod: 5,
+    burstDelay: 0.2,
+    burst: () => POCSAG_DEMO_SIGNAL,
   },
   // HAM VHF 146.520 MHz (NFM)
   {
@@ -333,6 +394,7 @@ export class DemoSDRDevice {
     this._timer = null;
     this._sampleIndex = 0;
     this._fmPhases = new Map();
+    this._bursts = new Map(); // "fsk" signals: the burst being sent
     this._rng = 0x12345678;
     this._adsbBlockCount = 0;
     this._adsbStartTimeMs = Date.now();
@@ -516,6 +578,27 @@ export class DemoSDRDevice {
           fmPhase += devRad * audio;
           if (fmPhase > twoPi) fmPhase -= twoPi;
           else if (fmPhase < -twoPi) fmPhase += twoPi;
+          const ph = omega * n + fmPhase;
+          iq[i * 2] += amp * Math.cos(ph);
+          iq[i * 2 + 1] += amp * Math.sin(ph);
+        }
+        this._fmPhases.set(sig.id, fmPhase);
+      } else if (sig.kind === "fsk") {
+        let fmPhase = this._fmPhases.get(sig.id) || 0;
+        const devRad = (twoPi * sig.devHz) / fs;
+        for (let i = 0; i < numSamples; i++) {
+          const n = startIdx + i;
+          const t = n / fs - sig.burstDelay;
+          if (t < 0) continue;
+          const number = Math.floor(t / sig.burstPeriod);
+          let burst = this._bursts.get(sig.id);
+          if (burst?.number !== number) {
+            burst = { number, signal: sig.burst(number, t) };
+            this._bursts.set(sig.id, burst);
+          }
+          const at = Math.floor((t - number * sig.burstPeriod) * FSK_RATE);
+          if (at >= burst.signal.length) continue;
+          fmPhase = (fmPhase + devRad * burst.signal[at]) % twoPi;
           const ph = omega * n + fmPhase;
           iq[i * 2] += amp * Math.cos(ph);
           iq[i * 2 + 1] += amp * Math.sin(ph);
