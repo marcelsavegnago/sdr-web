@@ -17,6 +17,8 @@ Conecte um HackRF One ou RTL-SDR via WebUSB, explore o espectro e decodifique si
 
 ### [▶ Abrir SDR Web ao vivo (GitHub Pages)](https://marcelsavegnago.github.io/sdr-web/)
 
+**[Manual](MANUAL.md)** · **[Notas de versão](CHANGELOG.md)**
+
 Ainda não tem um SDR? Clique em **Demo** para explorar o console com sinais simulados.
 
 </div>
@@ -95,7 +97,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 | --- | --- | --- |
 | **ADS-B** | Detecta preâmbulos Mode-S e quadros PPM, verifica o CRC-24 e decodifica mensagens **DF17** com indicativo de chamada, altitude, posição CPR, velocidade, proa e razão vertical. As aeronaves expiram após 90 segundos sem atividade. | 1090 MHz, 2 MSPS |
 | **ACARS** | Demodula MSK de 2400 baud, verifica a paridade e o CRC-16 e extrai matrícula da aeronave, voo, rótulo e texto da mensagem. | 131,550 MHz AM |
-| **APRS** | Demodula AFSK de 1200 baud (Bell 202), valida HDLC e CRC-16, interpreta pacotes AX.25 e exibe as estações no mapa (posições sem compressão, comprimidas e Mic-E). | 144,390 MHz NFM |
+| **APRS** | Demodula AFSK de 1200 baud (Bell 202), valida HDLC e CRC-16, interpreta pacotes AX.25 e exibe as estações no mapa (posições sem compressão, comprimidas e Mic-E). | 144,390 MHz NFM (Demo), 145,570 MHz no Brasil |
 | **RDS** | Extrai a subportadora de 57 kHz do WFM e decodifica os dados da emissora FM: PI, nome da estação (PS) e RadioText (RT). | 99,500 MHz WFM |
 | **CW Morse** | Usa um filtro Goertzel de 700 Hz e um limiar adaptativo, estimando automaticamente a velocidade entre 8 e 35 WPM. | 144,100 MHz CW |
 | **ISM 433,92 MHz** | Decodifica telemetria meteorológica OOK/PPM de sensores **Nexus/Rubicson** e **Prologue**: ID, canal, temperatura, umidade e estado da bateria. Exporta em JSON ou CSV. | 433,920 MHz AM |
@@ -242,6 +244,7 @@ sdr-web/
 | [`js/map.js`](js/map.js) | Radar vetorial offline e mapa escuro com Leaflet |
 | [`js/radar-ref.js`](js/radar-ref.js) | Posição de referência do radar |
 | [`js/settings.js`](js/settings.js) | Ajustes e último canal, guardados no navegador |
+| [`js/version.js`](js/version.js) | Número da versão do aplicativo |
 | [`js/recordings.js`](js/recordings.js) | Lista de gravações e limite de espaço |
 | [`js/event-log.js`](js/event-log.js) | Registro pesquisável de eventos e exportação em CSV |
 | [`js/channels.js`](js/channels.js) | Recepção de vários canais ao mesmo tempo |
@@ -286,7 +289,7 @@ node --test tests/e2e/app.e2e.mjs
 
 O GitHub Actions roda os dois em cada pull request e em cada push na `main`.
 
-Se alterar arquivos do aplicativo para publicação, atualize `CACHE_NAME` em [`sw.js`](sw.js) para que os PWAs instalados substituam os caches antigos.
+Se alterar arquivos do aplicativo para publicação, aumente em 1 a versão em [`js/version.js`](js/version.js) e em `CACHE_NAME`, no [`sw.js`](sw.js), para que os PWAs instalados substituam os caches antigos. Descreva a mudança no topo do [`CHANGELOG.md`](CHANGELOG.md): ao chegar à `main`, ela vira uma versão publicada no GitHub.
 
 ## Contribuindo
 

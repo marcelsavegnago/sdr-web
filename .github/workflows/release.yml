@@ -1,0 +1,28 @@
+name: Release
+
+# Publishes a GitHub release when js/version.js brings a version that has none yet.
+# The text comes from the matching section of CHANGELOG.md.
+on:
+  push:
+    branches: [main]
+    paths: [js/version.js]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          version=$(grep -oP 'APP_VERSION = \K\d+' js/version.js)
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "v$version is already published"
+            exit 0
+          fi
+          awk -v title="## Versão $version" '$0 == title {on = 1; next} /^## / {on = 0} on' CHANGELOG.md > notes.md
+          grep -q '[^[:space:]]' notes.md
+          gh release create "v$version" --target "$GITHUB_SHA" --title "Versão $version" --notes-file notes.md

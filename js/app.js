@@ -29,6 +29,7 @@ import { createRadarPanel } from "./ui-radar.js";
 import { createRecordingsPanel } from "./ui-recordings.js";
 import { createScannerPanel } from "./ui-scanner.js";
 import { createSignalsPanel } from "./ui-signals.js";
+import { APP_VERSION } from "./version.js";
 
 const AUDIO_RATE = 48_000;
 // A main-thread hiccup delivers every queued USB transfer at once. The worker is
@@ -1597,6 +1598,7 @@ initDsp();
 applySavedSettings(loadSettings(globalThis.localStorage));
 spectrumView.resize();
 
+$("appVersion").textContent = `Versão ${APP_VERSION}`;
 images.clearSstvCanvas();
 images.clearNoaaCanvas();
 

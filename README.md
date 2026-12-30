@@ -17,6 +17,8 @@ Connect a HackRF One or RTL-SDR over WebUSB, explore the spectrum, and decode ai
 
 ### [▶ Open SDR Web live on GitHub Pages](https://marcelsavegnago.github.io/sdr-web/)
 
+**[Manual (Portuguese)](MANUAL.md)** · **[Release notes (Portuguese)](CHANGELOG.md)**
+
 No hardware yet? Click **Demo** to explore the console with simulated signals.
 
 </div>
@@ -95,7 +97,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 | --- | --- | --- |
 | **ADS-B** | Detects Mode-S preambles and PPM frames, verifies CRC-24, and decodes **DF17** callsigns, altitudes, CPR positions, speeds, headings, and vertical rates. Aircraft expire after 90 seconds of inactivity. | 1090 MHz, 2 MSPS |
 | **ACARS** | Demodulates 2400-baud MSK, checks parity and CRC-16, and extracts aircraft registration, flight, label, and message text. | 131.550 MHz AM |
-| **APRS** | Demodulates 1200-baud AFSK (Bell 202), validates HDLC and CRC-16, parses AX.25 packets, and plots stations on the map (uncompressed, compressed, and Mic-E positions). | 144.390 MHz NFM |
+| **APRS** | Demodulates 1200-baud AFSK (Bell 202), validates HDLC and CRC-16, parses AX.25 packets, and plots stations on the map (uncompressed, compressed, and Mic-E positions). | 144.390 MHz NFM (Demo), 145.570 MHz in Brazil |
 | **RDS** | Extracts the 57 kHz subcarrier from WFM and decodes FM station data: PI, station name (PS), and RadioText (RT). | 99.500 MHz WFM |
 | **CW Morse** | Uses a 700 Hz Goertzel filter and an adaptive threshold, automatically estimating speed from 8 to 35 WPM. | 144.100 MHz CW |
 | **ISM 433.92 MHz** | Decodes OOK/PPM weather telemetry from **Nexus/Rubicson** and **Prologue** sensors: ID, channel, temperature, humidity, and battery status. Export as JSON or CSV. | 433.920 MHz AM |
@@ -242,6 +244,7 @@ sdr-web/
 | [`js/map.js`](js/map.js) | Offline vector radar and Leaflet dark map |
 | [`js/radar-ref.js`](js/radar-ref.js) | Radar reference position |
 | [`js/settings.js`](js/settings.js) | Settings and last channel, stored in the browser |
+| [`js/version.js`](js/version.js) | App version number |
 | [`js/recordings.js`](js/recordings.js) | Recordings list and space limit |
 | [`js/event-log.js`](js/event-log.js) | Searchable event log and CSV export |
 | [`js/channels.js`](js/channels.js) | Several channels received at the same time |
@@ -286,7 +289,7 @@ node --test tests/e2e/app.e2e.mjs
 
 GitHub Actions runs both on every pull request and on every push to `main`.
 
-If you change application files for deployment, update `CACHE_NAME` in [`sw.js`](sw.js) so installed PWAs replace their old caches.
+If you change application files for deployment, increase the version by 1 in [`js/version.js`](js/version.js) and in `CACHE_NAME`, in [`sw.js`](sw.js), so installed PWAs replace their old caches. Describe the change at the top of [`CHANGELOG.md`](CHANGELOG.md): once on `main`, it becomes a GitHub release.
 
 ## Contributing
 

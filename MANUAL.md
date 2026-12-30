@@ -1,0 +1,284 @@
+# Manual do SDR Web
+
+Este manual é para quem nunca usou o SDR Web. Ele vai da instalação até a primeira emissora, os aviões no mapa e as gravações. Não é preciso saber programar.
+
+O SDR Web é gratuito, de código aberto (licença MIT) e **só recebe**: ele não transmite nada. A versão que você está usando aparece na aba **Ajuda** do aplicativo, e o que mudou em cada uma está nas [notas de versão](CHANGELOG.md).
+
+- [1. O que você precisa](#1-o-que-você-precisa)
+- [2. Experimente sem rádio](#2-experimente-sem-rádio)
+- [3. Prepare o rádio](#3-prepare-o-rádio)
+- [4. Ouça a primeira emissora](#4-ouça-a-primeira-emissora)
+- [5. Conheça a tela](#5-conheça-a-tela)
+- [6. Sintonize e ajuste o som](#6-sintonize-e-ajuste-o-som)
+- [7. O que dá para receber](#7-o-que-dá-para-receber)
+- [8. Aviões no mapa (ADS-B)](#8-aviões-no-mapa-ads-b)
+- [9. Memórias e scanner](#9-memórias-e-scanner)
+- [10. Vigiar vários canais](#10-vigiar-vários-canais)
+- [11. Gravações](#11-gravações)
+- [12. Registro](#12-registro)
+- [13. Deixar recebendo por muito tempo](#13-deixar-recebendo-por-muito-tempo)
+- [14. Problemas comuns](#14-problemas-comuns)
+- [15. Instalar, atualizar e usar sem internet](#15-instalar-atualizar-e-usar-sem-internet)
+- [16. Privacidade e lei](#16-privacidade-e-lei)
+- [17. Pedir ajuda](#17-pedir-ajuda)
+
+## 1. O que você precisa
+
+**Um navegador compatível.** Para usar um rádio: Google Chrome, Microsoft Edge ou Brave, no computador ou no Android. Firefox e Safari, e qualquer navegador no iPhone e no iPad, não acessam rádios USB, mas abrem o modo Demo.
+
+**Um receptor SDR**, que é um rádio USB controlado pelo computador:
+
+| Receptor | Faixa | Situação |
+| --- | --- | --- |
+| HackRF One | 1 MHz a 6 GHz | Funciona, testado com o aparelho real |
+| RTL-SDR com sintonizador R820T ou R820T2 (como o RTL-SDR Blog V3) | 24 MHz a 1,766 GHz | Funciona nos testes simulados. Falta confirmar com aparelhos reais: conte como foi com o seu |
+| RTL-SDR Blog V4 e V4L | | **Ainda não funciona** |
+
+**Uma antena.** A que vem com o receptor serve para começar. Para uma antena vertical simples, o comprimento aproximado em centímetros é 7500 dividido pela frequência em MHz: 75 cm para emissoras de FM, 60 cm para a aviação, 17 cm para sensores de 433 MHz e 7 cm para ADS-B. Perto de uma janela ou ao ar livre, quase tudo melhora.
+
+## 2. Experimente sem rádio
+
+1. Abra **<https://marcelsavegnago.github.io/sdr-web/>**.
+2. Clique em **Demo**, no alto da tela.
+3. Você deve ouvir um som de teste e ver o espectro se mexer. O indicador no alto mostra **Demo**.
+4. Clique em **Parar** para sair.
+
+Os sinais do Demo são simulados pelo próprio aplicativo. Servem para conhecer a tela e conferir se o som do computador funciona.
+
+## 3. Prepare o rádio
+
+Feche antes qualquer programa que use o rádio (SDR#, SDR++, GQRX, dump1090, rtl_433). Só um programa pode usá-lo por vez.
+
+### Windows
+
+O navegador só enxerga o rádio com o driver **WinUSB**.
+
+- **HackRF One:** conecte e tente a [seção 4](#4-ouça-a-primeira-emissora). Se ele não aparecer na lista do navegador, ou der erro de acesso, siga os passos abaixo.
+- **RTL-SDR:** faça os passos abaixo uma vez.
+
+1. Conecte o rádio e espere o Windows terminar de reconhecê-lo.
+2. Baixe o [Zadig](https://zadig.akeo.ie/) e abra como administrador.
+3. No menu **Options**, marque **List All Devices**.
+4. Na lista, escolha o rádio: **Bulk-In, Interface (Interface 0)** no RTL-SDR, ou **HackRF One**.
+5. Confira o **USB ID**: `0BDA 2838` ou `0BDA 2832` no RTL-SDR, `1D50 6089` no HackRF One. **Se for outro, pare.** Trocar o driver errado pode desativar o teclado ou o mouse.
+6. À direita da seta, deixe **WinUSB** e clique em **Replace Driver** (ou **Install Driver**).
+7. Desconecte e conecte o rádio de novo.
+
+### Linux
+
+Dê ao seu usuário permissão para usar o rádio. Cole no terminal:
+
+```bash
+sudo tee /etc/udev/rules.d/70-sdr-web.rules >/dev/null <<'REGRAS'
+SUBSYSTEM=="usb", ATTR{idVendor}=="1d50", ATTR{idProduct}=="6089", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="2838", MODE="0660", TAG+="uaccess"
+SUBSYSTEM=="usb", ATTR{idVendor}=="0bda", ATTR{idProduct}=="2832", MODE="0660", TAG+="uaccess"
+REGRAS
+sudo udevadm control --reload-rules
+sudo udevadm trigger
+```
+
+Desconecte e conecte o rádio.
+
+Se um RTL-SDR continuar ocupado, o Linux pode tê-lo tomado como receptor de TV. Este comando o libera até o próximo reinício: `sudo modprobe -r dvb_usb_rtl28xxu`.
+
+### macOS
+
+Em geral, basta conectar o rádio.
+
+### Android
+
+Use o Chrome e um adaptador USB-OTG. Se o rádio desligar sozinho ou não aparecer, use um adaptador com alimentação própria: o celular pode não fornecer energia suficiente.
+
+## 4. Ouça a primeira emissora
+
+1. Conecte a antena e o rádio.
+2. Abra o SDR Web e clique em **HackRF** ou **RTL-SDR**.
+3. O navegador mostra uma lista. Escolha o rádio e clique em **Conectar**. O indicador no alto passa a mostrar o nome do rádio.
+4. Clique em **MHz**, digite a frequência de uma emissora FM forte da sua cidade, como `99.5`, e clique em **Ir**.
+5. Na aba **Rádio**, escolha o modo **WFM**.
+6. Se ouvir só chiado, ajuste o ganho, na mesma aba:
+   - **HackRF:** comece com LNA 24 dB, VGA 20 dB e pré-amplificador desligado.
+   - **RTL-SDR:** deixe o **Ganho automático** ligado.
+7. Olhe o indicador **CLIP**. Se ele passar de 0%, há sinal demais: diminua o ganho.
+
+Em emissoras que transmitem RDS, o nome aparece no alto da tela em alguns segundos. Nem todas transmitem.
+
+Para encerrar, clique em **Parar**. Para trocar de rádio, também pare primeiro.
+
+## 5. Conheça a tela
+
+![Tela do SDR Web no modo Demo, com sete partes numeradas](docs/manual/tela.png)
+
+1. **Conexão:** estado do rádio. Os botões HackRF, RTL-SDR e Demo ficam à direita; em janelas menores, eles somem durante a recepção, até você clicar em **Parar**.
+2. **Frequência:** clique na metade de cima ou de baixo de um dígito para mudá-lo, ou em **MHz** para digitar.
+3. **Medidores:** força do sinal, **SNR** (quanto o sinal está acima do ruído), **SQ** (squelch aberto ou fechado), **CLIP** (excesso de sinal) e **PERDAS** (falhas na recepção).
+4. **Visualização:** espectro, mapa ou os dois, e o atalho **✈ Radar ADS-B**.
+5. **Espectro:** cada pico é um sinal. A faixa destacada é o que você ouve. Clique em um pico para sintonizá-lo.
+6. **Waterfall:** o histórico do espectro. O mais recente fica em cima, e sinais contínuos viram linhas verticais.
+7. **Painel:** as abas com todos os controles. O botão **☰** abre e recolhe o painel.
+
+As abas:
+
+| Aba | Para quê |
+| --- | --- |
+| **Rádio** | Modo, ganho, squelch, filtros de som, volume e diagnóstico |
+| **Memórias** | Canais salvos |
+| **Scanner** | Procurar sinais automaticamente |
+| **Decodif.** | Textos, sensores e imagens decodificados |
+| **REC** | Gravações de áudio e de sinal bruto |
+| **Registro** | Histórico do que foi recebido |
+| **Visual** | Cores e níveis do espectro |
+| **Ajuda** | Atalhos, versão e links |
+
+## 6. Sintonize e ajuste o som
+
+**Escolha o modo certo.** No modo errado, um sinal bom soa como ruído.
+
+| Modo | Uso |
+| --- | --- |
+| **WFM** | Emissoras de FM |
+| **NFM** | Radioamador em VHF e UHF, APRS e a maioria dos rádios portáteis |
+| **AM** | Aviação, ondas médias e curtas |
+| **USB / LSB** | Voz de radioamador em SSB. Por costume, LSB abaixo de 10 MHz e USB acima |
+| **CW** | Código Morse |
+
+**Squelch** silencia o chiado quando não há sinal. No automático, abre quando o sinal fica acima do ruído. Se cortar um sinal fraco, desmarque **Automático** e baixe o nível. Em USB, LSB e CW, o automático fica sempre aberto.
+
+**Ganho** alto demais atrapalha tanto quanto baixo demais: sinais fortes se espalham e aparecem onde não existem. Aumente aos poucos e pare quando o ruído subir junto com o sinal.
+
+**Largura de banda** é quanto do espectro você ouve. Arraste as bordas da faixa destacada ou use o controle na aba Rádio.
+
+**Sinal fraco ou com interferência:** experimente, na aba Rádio, **Redução de ruído** (chiado), **Filtro de apitos** (tom fixo) e **Filtro de estalos** (pulsos de motores e fontes).
+
+**Frequência deslocada:** se as emissoras aparecem fora do lugar, sintonize em WFM a frequência exata de uma FM forte e clique em **Medir com uma FM**, em *Correção de frequência*. Repita em outra emissora para conferir, porque elas também têm erro próprio.
+
+**Alimentar a antena (só no HackRF):** ligue apenas se a sua antena ou o seu amplificador pedir 3,3 V pelo cabo e usar até 50 mA. Em outros equipamentos, isso pode causar danos.
+
+Os ajustes de som, o visual e o último canal ficam salvos no navegador. Os ganhos e a taxa de amostragem voltam ao padrão quando a página é recarregada.
+
+## 7. O que dá para receber
+
+| Sinal | Frequência | Modo | Onde ver |
+| --- | --- | --- | --- |
+| Emissoras FM (nome por RDS) | 87,7 a 108 MHz | WFM | Alto da tela e Decodif. |
+| Voz da aviação | 118 a 137 MHz | AM | Som |
+| Mensagens de aviões (ACARS) | 131,550 MHz | AM | Decodif. |
+| Posição de aviões (ADS-B) | 1090 MHz | Botão **✈ Radar ADS-B** | Mapa |
+| Estações APRS no Brasil | 145,570 MHz | NFM | Mapa e Decodif. |
+| Imagens da Estação Espacial (SSTV) | 145,800 MHz | NFM | Decodif. |
+| Radioamador VHF e UHF | 144 a 148 e 430 a 440 MHz | NFM | Som |
+| Sensores de temperatura Nexus/Rubicson e Prologue | 433,920 MHz | AM | Decodif. |
+
+Alguns sinais são raros. A Estação Espacial só envia imagens em eventos anunciados e enquanto passa sobre você. ACARS costuma exigir um aeroporto ou uma rota por perto. Os satélites NOAA APT foram desligados em 2025, então esse decodificador só funciona no Demo.
+
+O SDR Web não decodifica rádios digitais de voz, como DMR e P25, nem comunicações cifradas.
+
+## 8. Aviões no mapa (ADS-B)
+
+1. Conecte o rádio, com a antena perto de uma janela ou ao ar livre. O sinal vem em linha reta do avião.
+2. Clique em **✈ Radar ADS-B**. O aplicativo ajusta a frequência, a taxa e o ganho, e abre o mapa.
+3. Clique em **Referência** e digite a sua posição, ou use **Usar minha localização**. As distâncias são contadas a partir dela. Sem isso, o centro é o aeroporto de Ribeirão Preto.
+4. Espere alguns minutos. Um avião pode aparecer na tabela antes de aparecer no mapa, porque a posição vem em mensagens separadas.
+
+O botão **Mapa Dark** troca o radar simples, que funciona sem internet, por um mapa de ruas, que precisa dela.
+
+**Ao terminar, reduza o ganho.** O radar usa ganho alto, que atrapalha as outras faixas. No HackRF, volte a LNA 24 dB e VGA 20 dB e desligue o pré-amplificador. No RTL-SDR, ligue o ganho automático.
+
+## 9. Memórias e scanner
+
+**Salvar um canal:** sintonize, abra **Memórias** e clique em **+ Salvar atual**. Marque **Incluir no Scanner automático** se quiser que ele entre na varredura. Para levar os canais a outro computador, use **JSON ↓** ou **CSV ↓** e, no outro, **Importar ↑**.
+
+O aplicativo já vem com alguns canais. Os de aviação são de Ribeirão Preto: troque pelos do seu aeroporto.
+
+**Procurar sinais:** na aba **Scanner**, escolha:
+
+- **Memórias**, para percorrer os canais salvos; ou
+- **Faixa**, para varrer um trecho, como 118 a 137 MHz em AM com passo de 25 kHz.
+
+Clique em **▶ Iniciar Scanner**. Ele para em cada sinal, espera e segue. Clique em **Pular** para ignorar um canal até o fim da sessão. Sinais encontrados ficam na lista: clique em um para voltar a ele.
+
+- Para em ruído? Aumente o **Limiar SNR** para 18 a 20 dB.
+- Passa direto por sinais? Diminua o limiar ou aumente o **Tempo por canal**.
+- Para guardar o que ele achar, marque **Gravar os sinais encontrados**.
+
+## 10. Vigiar vários canais
+
+Dá para receber até 4 canais de voz, além do que você está ouvindo.
+
+1. Sintonize um canal em NFM ou AM.
+2. Na aba **Rádio**, clique em **＋ Vigiar a frequência atual**.
+3. Repita com os outros e sintonize o que quer ouvir.
+
+Todos precisam caber na faixa que o rádio recebe de uma vez: cerca de 1,7 MHz na taxa de 2 MSPS. A lista avisa quando um canal está *fora da faixa recebida*. No HackRF, uma **Taxa de amostragem** maior alarga a faixa, mas exige mais do computador.
+
+Cada transmissão é gravada e vai para o Registro. **OUVIR** soma aquele canal ao som.
+
+## 11. Gravações
+
+**Áudio:** clique em **● REC** ou tecle <kbd>R</kbd>, e de novo para parar. **Auto-gravar quando squelch abrir**, na aba REC, grava só quando há sinal. Os arquivos são WAV.
+
+**Sinal bruto (I/Q):** guarda tudo o que o rádio recebe, para reproduzir depois como se fosse ao vivo. É a melhor forma de mostrar um problema a quem vai investigá-lo. Ocupa cerca de 4 MB por segundo a 2 MSPS, até 1 GB. Para abrir uma captura SigMF, sua ou de outro programa, use **Abrir captura…**.
+
+As gravações ficam **dentro do navegador**, no seu computador. Limpar os dados do site apaga todas, então baixe as que quiser guardar. Acima de 1 GB, os áudios automáticos mais antigos são removidos. As gravações manuais só saem quando você exclui.
+
+## 12. Registro
+
+A aba **Registro** guarda aviões, mensagens, emissoras, sinais do scanner, gravações e quedas do rádio. Dá para buscar, filtrar por tipo e período e exportar em CSV, que abre em planilhas.
+
+Com um rádio conectado, ele também anota, a cada hora e no fim da recepção, um resumo com o tempo, a taxa medida e as perdas.
+
+Cabem até 50 mil eventos, e os mais antigos saem primeiro. O que vem do Demo ou de uma captura não é guardado.
+
+## 13. Deixar recebendo por muito tempo
+
+- Deixe a página **visível**. Com ela visível, o aplicativo pede ao computador para não dormir. Minimizada ou em outra aba, o navegador pode deixá-la mais lenta.
+- Se o cabo soltar, não feche a página: a recepção volta sozinha quando o rádio reaparece. Alguns RTL-SDR perdem a permissão ao serem desconectados e precisam ser conectados de novo à mão.
+- Olhe **PERDAS** de vez em quando. O detalhe está em **Rádio → Diagnóstico da recepção**.
+- Ao recarregar a página, a recepção para, e é preciso conectar o rádio de novo.
+
+O funcionamento por dias seguidos sem ninguém por perto ainda não foi comprovado. Não dependa do SDR Web para segurança ou emergências.
+
+## 14. Problemas comuns
+
+| O que acontece | O que fazer |
+| --- | --- |
+| "WebUSB indisponível neste navegador" | Use Chrome, Edge ou Brave, com o endereço começando em `https://`. No Brave, o WebUSB pode estar desligado: se for o caso, tente no Chrome |
+| O rádio não aparece na lista | Troque o cabo (alguns só carregam), use uma porta USB direta no computador e refaça a [seção 3](#3-prepare-o-rádio) |
+| "Access denied" ou "Não foi possível assumir a interface USB" | Feche outros programas e abas que usem o rádio, desconecte e conecte o cabo. Se continuar, refaça a [seção 3](#3-prepare-o-rádio) |
+| Conecta, mas não há som | Confira o volume, o botão 🔊 e se aparece "Áudio pausado". Se **SQ** mostra FECHADO, não há sinal acima do squelch |
+| Só chiado | Confira a frequência, o modo e a antena. Depois aumente o ganho aos poucos |
+| Som distorcido ou sinais repetidos por todo lado | Ganho demais: diminua até **CLIP** ficar em 0% |
+| Som cortando, **PERDAS** subindo | Diminua a **Taxa de amostragem**, tire canais vigiados e feche outras abas. Troque o cabo se o diagnóstico mostrar perdas no USB |
+| O rádio desconecta sozinho | Troque o cabo e evite hubs sem alimentação |
+| Nenhum avião | Antena perto de uma janela e alguns minutos de espera. Confira se está em 1090 MHz a 2 MSPS |
+| Um RTL-SDR conecta, mas não recebe nada | Pode ser um V4 ou ter outro sintonizador, que ainda não funcionam |
+| O aplicativo parece antigo ou estranho depois de uma atualização | Recarregue a página e confira a versão na aba Ajuda |
+
+## 15. Instalar, atualizar e usar sem internet
+
+**Instalar:** no Chrome ou no Edge, use o ícone de instalação na barra de endereços, ou a opção de instalar no menu. O SDR Web passa a abrir como um programa.
+
+**Atualizar:** basta abrir ou recarregar a página com internet. Suas memórias, gravações e ajustes continuam.
+
+**Sem internet:** depois da primeira visita, o aplicativo abre e recebe sem conexão. Só o mapa de ruas precisa de internet.
+
+**No seu próprio computador:** baixe o arquivo **Source code (zip)** de uma [versão publicada](https://github.com/marcelsavegnago/sdr-web/releases), extraia, abra um terminal na pasta e rode `python3 -m http.server 8000` (no Windows, `py -m http.server 8000`). Depois, abra `http://localhost:8000`. Abrir o `index.html` com dois cliques não funciona. Memórias e gravações não passam de um endereço para outro.
+
+## 16. Privacidade e lei
+
+O SDR Web não tem servidor nem conta. O sinal, as gravações, o registro e a sua posição ficam no seu navegador. A página é carregada do GitHub, e o mapa de ruas busca imagens em servidores externos, que assim ficam sabendo a região que você está vendo.
+
+Receber não é o mesmo que poder divulgar. No Brasil, a [Lei 4.117/1962](https://www.planalto.gov.br/ccivil_03/leis/L4117Compilada.htm), nos artigos 55 a 57, protege as comunicações dirigidas a terceiros. Conheça a regra do seu país antes de ouvir, gravar ou compartilhar. Este manual não é orientação jurídica.
+
+Antes de publicar uma gravação ou uma captura de tela, lembre que emissoras locais e aviões com posição revelam a sua região.
+
+## 17. Pedir ajuda
+
+Abra um relato no [GitHub](https://github.com/marcelsavegnago/sdr-web/issues), com:
+
+1. O que você fez, o que esperava e o que aconteceu.
+2. A versão, que está na aba **Ajuda**, o rádio e o sistema (Windows, Linux, macOS ou Android).
+3. Se você conectou um rádio, o texto de **Rádio → Diagnóstico da recepção → Copiar diagnóstico**.
+
+O relato é público: não inclua a sua localização. Relatos de RTL-SDR são especialmente úteis, também quando tudo funciona.
