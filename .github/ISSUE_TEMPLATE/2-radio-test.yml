@@ -4,8 +4,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        **O que mais falta testar:** qualquer RTL-SDR, navios (AIS), pagers (POCSAG), radiossondas (RS41) e mensagens de aviões (VDL2). Até agora, só foram testados com sinais ou aparelhos simulados.
-        **Most needed:** any RTL-SDR, ships (AIS), pagers (POCSAG), radiosondes (RS41), and aircraft messages (VDL2). So far, they have only been tested with simulated signals or devices.
+        **O que mais falta testar:** qualquer RTL-SDR, navios (AIS), pagers (POCSAG), radiossondas (RS41) e mensagens de aviões (VDL2). Até agora, nenhum foi confirmado com um rádio real.
+        **Most needed:** any RTL-SDR, ships (AIS), pagers (POCSAG), radiosondes (RS41), and aircraft messages (VDL2). So far, none has been confirmed with a real radio.
 
         Escreva em português, inglês ou espanhol. / Write in Portuguese, English, or Spanish.
 

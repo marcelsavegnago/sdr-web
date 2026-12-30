@@ -78,6 +78,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 - **Registro de eventos:** aviões, navios, mensagens ACARS e APRS, chamadas de pager (sem o texto), sensores, emissoras, subtons, acertos do scanner, gravações, quedas do rádio e um resumo por hora da recepção ficam guardados no navegador (até 50 mil), com busca, filtros e exportação em CSV.
 - **Reconexão automática:** se o cabo USB soltar, a recepção volta sozinha quando o rádio reaparecer, com a mesma sintonia, taxa e scanner. A alimentação de antena volta desligada.
 - **Computador acordado:** enquanto o rádio recebe e a página está visível, o computador não dorme. Dá para desligar na aba Rádio.
+- **Acesso remoto (desligado por padrão):** outro navegador na mesma rede pode ouvir o rádio e, se o dono permitir, sintonizá-lo. A conexão é direta e cifrada (WebRTC), aberta por um convite, para um visitante por vez. O pré-amplificador de RF e a alimentação de antena não podem ser ligados à distância, e a posição do receptor não é enviada. Até agora, testado só com o modo Demo.
 - **Diagnóstico da recepção:** o indicador **PERDAS** conta as falhas com perda de amostras: blocos descartados pelo computador, lacunas na entrega USB e estouros informados pelo firmware do HackRF (API USB 1.06 ou mais nova).
 - **Correção de frequência:** ajuste o erro do cristal em ppm ou meça-o com uma emissora FM forte. Cada tipo de rádio guarda o próprio valor.
 
@@ -121,7 +122,7 @@ O SDR Web é um receptor **100% passivo**.
 
 - Os drivers WebUSB do [HackRF One](js/hackrf.js) e do [RTL-SDR](js/rtlsdr.js) **não contêm comandos de transmissão**. O driver do HackRF implementa somente os modos **OFF (0)** e **RECEIVE (1)** e rejeita qualquer outro modo; testes automatizados verificam essa restrição.
 - O decodificador **ISM 433,92 MHz** é restrito à **telemetria meteorológica** (temperatura, umidade, bateria e canal). Rajadas OOK não reconhecidas aparecem apenas como estatísticas agregadas de RF, como largura de pulso e SNR.
-- O processamento de sinais acontece localmente no seu navegador. O projeto não tem backend; o mapa online busca os blocos do mapa em provedores externos, enquanto o radar vetorial funciona offline.
+- O processamento de sinais acontece localmente no seu navegador. O projeto não tem backend, e só o acesso remoto, opcional, envia a recepção a outro navegador, o de quem você convidar; o mapa online busca os blocos do mapa em provedores externos, enquanto o radar vetorial funciona offline.
 - Os codificadores de sinal existem apenas para gerar os sinais simulados do Modo Demo e para os testes. Eles não transmitem nada.
 
 Use o SDR Web de acordo com a legislação de radiocomunicações e de privacidade do seu país. Algumas frequências e comunicações são restritas ou protegidas; você é responsável por garantir que a recepção, a gravação e o compartilhamento dos sinais sejam legais.
@@ -262,6 +263,9 @@ sdr-web/
 | [`js/event-log.js`](js/event-log.js) | Registro pesquisável de eventos e exportação em CSV |
 | [`js/channels.js`](js/channels.js) | Recepção de vários canais ao mesmo tempo |
 | [`js/wake-lock.js`](js/wake-lock.js) | Mantém o computador acordado durante a recepção |
+| [`js/remote-protocol.js`](js/remote-protocol.js) | Acesso remoto: códigos de convite, mensagens e validação |
+| [`js/remote-link.js`](js/remote-link.js) | Acesso remoto: conexão WebRTC |
+| [`js/ui-remote.js`](js/ui-remote.js) | Acesso remoto: telas de quem compartilha e de quem ouve |
 | [`js/reconnect.js`](js/reconnect.js) | Reconexão automática do rádio |
 | [`js/recording-store.js`](js/recording-store.js) | Gravações guardadas no disco pelo navegador (IndexedDB) |
 | [`js/sigmf.js`](js/sigmf.js), [`js/iq-recorder.js`](js/iq-recorder.js), [`js/replay.js`](js/replay.js) | Capturas I/Q: formato do arquivo, gravação e reprodução |

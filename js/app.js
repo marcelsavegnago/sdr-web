@@ -4,7 +4,7 @@ import { blocksFor } from "./usb-stream.js";
 import { HackRFDevice } from "./hackrf.js";
 import { RTLSDRDevice, R820T_GAINS_DB } from "./rtlsdr.js";
 import { DemoSDRDevice } from "./demo.js";
-import { DspEngine, MODES, MODE_CONFIG, clampBandwidth } from "./dsp.js";
+import { DspEngine, MODES, MODE_CONFIG, clampBandwidth, dbfsToSUnits } from "./dsp.js";
 import { SpectrumView } from "./spectrum.js";
 import { RxMonitor } from "./diagnostics.js";
 import { AudioPlayer } from "./audio.js";
@@ -14,7 +14,7 @@ import { ScannerController, parseStrictDecimal } from "./scanner.js";
 import { loadSettings, saveSettings } from "./settings.js";
 import { $, formatBw, setActive } from "./dom.js";
 import { state } from "./state.js";
-import { ADSB_FREQ_HZ, isAdsbFrequency, planTuning } from "./tuning.js";
+import { ADSB_FREQ_HZ, MAX_TUNE_HZ, MIN_TUNE_HZ, isAdsbFrequency, planTuning } from "./tuning.js";
 import { Reconnector } from "./reconnect.js";
 import { WakeLock } from "./wake-lock.js";
 import { createChannelsPanel } from "./ui-channels.js";
@@ -28,6 +28,8 @@ import { NOISE_SETTINGS, createNoisePanel } from "./ui-noise.js";
 import { createPpmPanel } from "./ui-ppm.js";
 import { createRadarPanel } from "./ui-radar.js";
 import { createRecordingsPanel } from "./ui-recordings.js";
+import { createRemotePanel } from "./ui-remote.js";
+import { REMOTE_SETTINGS } from "./remote-protocol.js";
 import { createScannerPanel } from "./ui-scanner.js";
 import { createSignalsPanel } from "./ui-signals.js";
 import { APP_VERSION } from "./version.js";
@@ -317,6 +319,8 @@ function syncDspConfig() {
     peakHold: state.peakHold,
     memories: memoryStore.getAll(),
   });
+  remote.push();
+  remote.syncHost();
   scheduleSettingsSave();
 }
 
@@ -325,8 +329,8 @@ let settingsTimer = null;
 
 function scheduleSettingsSave() {
   // Keep the user's own channel, not the ones the scanner is hopping through.
-  // A capture's frequency is not the user's choice either.
-  if (scanner.running || state.deviceType === "replay") return;
+  // A capture's frequency is not the user's choice either, nor what someone else's radio is on.
+  if (scanner.running || state.deviceType === "replay" || state.deviceType === "remote") return;
   clearTimeout(settingsTimer);
   settingsTimer = setTimeout(persistSettings, 300);
 }
@@ -334,7 +338,7 @@ function scheduleSettingsSave() {
 function persistSettings() {
   clearTimeout(settingsTimer);
   settingsTimer = null;
-  if (state.deviceType === "replay") return;
+  if (state.deviceType === "replay" || state.deviceType === "remote") return;
   saveSettings(globalThis.localStorage, {
     freqHz: getTunedFreqHz(),
     mode: state.mode,
@@ -358,25 +362,30 @@ function persistSettings() {
   });
 }
 
-function applySavedSettings(s) {
-  ppm.load(s);
-  if (s.mode) setMode(s.mode);
-  if (s.bandwidthHz) state.bandwidthHz = s.bandwidthHz;
-  // Someone who had already chosen a threshold keeps it
-  if (s.squelchAuto === undefined && s.squelchDb !== undefined && s.squelchDb !== -70) state.squelchAuto = false;
-  for (const key of ["squelchDb", "squelchAuto", "agcMode", "stereo", "keepAwake", "watch", "watchRecord", ...NOISE_SETTINGS, "palette", "fftSize", "averaging", "minDb", "maxDb"]) {
-    if (s[key] !== undefined) state[key] = s[key];
-  }
-  if (s.volume !== undefined) {
-    volumeSlider.value = String(s.volume);
-    volumeValue.textContent = `${s.volume}%`;
-    audioPlayer.setVolume(s.volume / 100);
-  }
+/** Mode, squelch, filters: what can also come from the other side of the remote access. */
+function applyRadioSettings(s) {
+  if (s.mode && s.mode !== state.mode) setMode(s.mode);
+  for (const key of REMOTE_SETTINGS) if (s[key] !== undefined) state[key] = s[key];
   syncBwUi();
   syncSquelchUi();
   agcSelect.value = state.agcMode;
   noise.sync();
   stereoToggle.checked = state.stereo;
+}
+
+function applySavedSettings(s) {
+  ppm.load(s);
+  // Someone who had already chosen a threshold keeps it
+  if (s.squelchAuto === undefined && s.squelchDb !== undefined && s.squelchDb !== -70) state.squelchAuto = false;
+  for (const key of ["keepAwake", "watch", "watchRecord", "palette", "fftSize", "averaging", "minDb", "maxDb"]) {
+    if (s[key] !== undefined) state[key] = s[key];
+  }
+  applyRadioSettings(s);
+  if (s.volume !== undefined) {
+    volumeSlider.value = String(s.volume);
+    volumeValue.textContent = `${s.volume}%`;
+    audioPlayer.setVolume(s.volume / 100);
+  }
   keepAwakeToggle.checked = state.keepAwake;
   channels.sync();
   paletteSelect.value = state.palette;
@@ -446,10 +455,8 @@ function handleDspResult(res) {
   spectrumView.pushSpectrum(spectrumDb, peakDb);
 
   if (audio && audio.length) {
-    if (!state.audioPaused) {
-      const mixed = channels.mix(audio, audioRight);
-      audioPlayer.push(mixed.left, mixed.right);
-    }
+    const mixed = channels.mix(audio, audioRight);
+    audioPlayer.push(mixed.left, mixed.right);
     const snr = ScannerController.metricSnr(metrics);
     recorder.push(audio, metrics.squelchOpen, {
       freqHz: getTunedFreqHz(),
@@ -480,6 +487,7 @@ function handleDspResult(res) {
     events.decoded(decoded);
     decoders.handleDecodedOutput(decoded);
   }
+  remote.onBlock(spectrumDb, metrics);
   // Last: it may hop to another channel, and this block belongs to the current one
   if (scanner.running) {
     scanner.tick(metrics);
@@ -511,6 +519,7 @@ function getTunedFreqHz() {
 }
 
 function updateStatusPill() {
+  remote.syncHost(); // the visitor sees the radio connect and stop
   const radio = state.device ? state.deviceType === "hackrf" || state.deviceType === "rtlsdr" : Boolean(reconnector.lost);
   wakeLock.set(radio && state.keepAwake);
   if (!state.device && reconnector.lost) {
@@ -525,6 +534,11 @@ function updateStatusPill() {
   }
   const msps = (state.sampleRate / 1e6).toFixed(state.sampleRate % 1e6 === 0 ? 0 : 2);
   const dspStr = state.dspMs > 0 ? ` · ${state.dspMs.toFixed(1)} ms DSP` : "";
+  if (state.deviceType === "remote") {
+    statusPill.dataset.state = "connected";
+    statusText.textContent = remoteLabel();
+    return;
+  }
   statusPill.dataset.state = state.deviceType === "demo" || state.deviceType === "replay" ? "demo" : "connected";
   const label =
     state.deviceType === "hackrf"
@@ -613,6 +627,14 @@ async function tuneToFrequency(targetHz, keepOffset = false, options = {}) {
   if (!options.fromScanner && scanner.running) {
     scanner.stop();
   }
+  if (state.deviceType === "remote") {
+    // Shown at once; the owner's radio answers with where it really is
+    state.offsetHz = Math.max(MIN_TUNE_HZ, Math.min(MAX_TUNE_HZ, Math.round(targetHz))) - state.centerFreqHz;
+    remote.push(keepOffset);
+    syncDspConfig();
+    renderVfo();
+    return true;
+  }
   const plan = planTuning({
     targetHz,
     keepOffset,
@@ -683,7 +705,7 @@ async function tuneToFrequency(targetHz, keepOffset = false, options = {}) {
 }
 
 async function setSampleRateValue(sr) {
-  if (state.deviceType === "replay") return; // the capture has its own rate
+  if (state.deviceType === "replay" || state.deviceType === "remote") return; // the capture has its own rate
   state.sampleRate = sr;
   if (state.device && typeof state.device.setSampleRate === "function") {
     try {
@@ -801,14 +823,15 @@ const reconnector = new Reconnector({
 });
 
 async function disconnectCurrent() {
+  const wasRemote = state.deviceType === "remote";
   if (scanner.running) scanner.stop();
   if (recorder.recording) recorder.stop();
   channels.end();
   iq.stop(t("A gravação parou porque o receptor foi desconectado."));
   if (state.device) {
     const dev = state.device;
-    monitorPanel.end();
-    if (state.deviceType === "replay") {
+    if (!wasRemote) monitorPanel.end();
+    if (state.deviceType === "replay" || wasRemote) {
       state.sampleRate = SAMPLE_RATE_OPTIONS.demo[0].value;
       populateSampleRates("demo");
     }
@@ -827,6 +850,7 @@ async function disconnectCurrent() {
   showAntennaPower(false);
   gainRtlsdr.classList.add("hidden");
   ppm.sync();
+  if (wasRemote) restoreLocalScreen();
   updateStatusPill();
   updateRecordButtons();
 }
@@ -1042,10 +1066,12 @@ function recordingSource() {
   if (state.deviceType === "rtlsdr") return "RTL-SDR";
   if (state.deviceType === "demo") return "Demo";
   if (state.deviceType === "replay") return t("Captura I/Q");
+  if (state.deviceType === "remote") return remoteLabel();
   return "SDR";
 }
 
 function toggleRecording() {
+  if (state.deviceType === "remote") return; // the R key: only the owner records
   if (recorder.recording) {
     recorder.stop();
     releaseRecording();
@@ -1100,7 +1126,7 @@ btnDemo.addEventListener("click", () => connectDevice("demo"));
 btnDisconnect.addEventListener("click", () => {
   reconnector.cancel();
   hideError();
-  if (state.device) events.add({ type: "radio", text: t("Recepção encerrada"), detail: monitorPanel.summary() });
+  if (state.device && state.deviceType !== "remote") events.add({ type: "radio", text: t("Recepção encerrada"), detail: monitorPanel.summary() });
   return disconnectCurrent();
 });
 btnCloseError.addEventListener("click", hideError);
@@ -1355,6 +1381,7 @@ autoRecordToggle.addEventListener("change", () => {
 
 function setAudioPaused(paused) {
   state.audioPaused = paused;
+  audioPlayer.setPaused(paused);
   $("pausedBanner").classList.toggle("hidden", !paused);
 }
 $("btnResumeAudio").addEventListener("click", () => setAudioPaused(false));
@@ -1405,12 +1432,123 @@ window.addEventListener("resize", () => {
 });
 window.addEventListener("pagehide", () => settingsTimer !== null && persistSettings());
 window.addEventListener("pagehide", () => {
-  if (!state.device) return;
+  if (!state.device || state.deviceType === "remote") return;
   const detail = monitorPanel.summary();
   if (detail) events.add({ type: "radio", text: t("Página fechada durante a recepção"), detail });
   state.device.close();
 });
 
+
+// ============================================================================
+// Remote access: this radio used from afar, or this page showing someone else's radio
+// ============================================================================
+
+const GAIN_CONTROLS = { lnaGain: lnaSlider, vgaGain: vgaSlider, rtlAgc: rtlAgcToggle, rtlGain: rtlGainSlider };
+let remoteRadio = null; // visitor: last state of the owner's radio
+let localGains = null; // visitor: this page's own gains, to put back afterwards
+
+function getGains() {
+  return { lnaGain: Number(lnaSlider.value), vgaGain: Number(vgaSlider.value), rtlAgc: rtlAgcToggle.checked, rtlGain: Number(rtlGainSlider.value) };
+}
+
+/** Moves the controls as a hand would, so that their own listeners reach the radio. */
+function applyGains(gains) {
+  for (const [key, control] of Object.entries(GAIN_CONTROLS)) {
+    if (gains[key] === undefined || gains[key] === getGains()[key]) continue;
+    if (control.type === "checkbox") control.checked = gains[key];
+    else control.value = String(gains[key]);
+    control.dispatchEvent(new Event(control.type === "checkbox" ? "change" : "input"));
+  }
+}
+
+function remoteLabel() {
+  if (!remoteRadio?.radio) return t("Rádio remoto parado");
+  const params = { radio: remoteRadio.radio };
+  return remoteRadio.canControl ? t("Remoto · {radio}", params) : t("Remoto · {radio} · só ouvir", params);
+}
+
+const remote = createRemotePanel({
+  audioPlayer,
+  showError,
+  hideError,
+  logEvent: (text) => events.add({ type: "radio", text }),
+  getSettings: () => ({
+    freqHz: getTunedFreqHz(),
+    ...Object.fromEntries(REMOTE_SETTINGS.map((key) => [key, state[key]])),
+    ...getGains(),
+  }),
+  getRadio: () => ({
+    radio: state.device ? recordingSource() : "",
+    gains: state.device ? state.deviceType : null,
+    centerFreqHz: state.centerFreqHz,
+    offsetHz: state.offsetHz,
+    sampleRate: state.sampleRate,
+    station: (state.rds?.synced && state.rds.ps?.trim()) || "",
+  }),
+  applyCommand: async ({ set, keepOffset }) => {
+    if (scanner.running && (set.freqHz || set.mode)) scanner.stop();
+    applyRadioSettings(set);
+    applyGains(set);
+    syncDspConfig();
+    if (set.freqHz) await tuneToFrequency(set.freqHz, keepOffset);
+  },
+  visitor: {
+    enter: async (close) => {
+      reconnector.reset();
+      persistSettings();
+      await disconnectCurrent();
+      localGains = getGains();
+      remoteRadio = null;
+      state.device = { close };
+      state.deviceType = "remote";
+      setViewMode("spectrum");
+      if (document.querySelector(".tab-btn.active").hasAttribute("data-local-only")) $("tabbtn-radio").click();
+      if (isMobileLayout()) toggleSidebar(false);
+      btnDisconnect.classList.remove("hidden");
+      shell.classList.add("is-connected", "is-remote");
+      spectrumView.clearWaterfall();
+      updateStatusPill();
+    },
+    leave: () => state.deviceType === "remote" && disconnectCurrent(),
+    showState: (remoteState) => {
+      const moved = remoteState.centerFreqHz !== state.centerFreqHz || remoteState.sampleRate !== state.sampleRate;
+      remoteRadio = remoteState;
+      Object.assign(state, { centerFreqHz: remoteState.centerFreqHz, offsetHz: remoteState.offsetHz, sampleRate: remoteState.sampleRate });
+      applyRadioSettings(remoteState.set);
+      applyGains(remoteState.set);
+      gainHackrf.classList.toggle("hidden", remoteState.gains !== "hackrf");
+      gainRtlsdr.classList.toggle("hidden", remoteState.gains !== "rtlsdr");
+      if (!remoteState.radio) clearLiveReadings();
+      else if (moved) spectrumView.clearSpectrum();
+      $("rdsTopPs").textContent = remoteState.station;
+      $("rdsTopBadge").classList.toggle("hidden", !remoteState.station);
+      syncDspConfig();
+      renderVfo();
+      updateStatusPill();
+    },
+    showLive: ({ spectrumDb, metrics }) => {
+      state.lastMetrics = { ...metrics, sUnits: dbfsToSUnits(metrics.signalDb) };
+      spectrumView.pushSpectrum(spectrumDb);
+      showMeters(state.lastMetrics);
+      setStereoStatus(metrics.stereo ? t("Estéreo") : t("Mono"));
+    },
+  },
+});
+
+for (const control of Object.values(GAIN_CONTROLS)) {
+  control.addEventListener(control.type === "checkbox" ? "change" : "input", () => {
+    remote.push();
+    remote.syncHost();
+  });
+}
+
+function restoreLocalScreen() {
+  shell.classList.remove("is-remote");
+  remoteRadio = null;
+  applyGains(localGains);
+  applySavedSettings(loadSettings(globalThis.localStorage));
+  renderVfo();
+}
 
 // ============================================================================
 // Interface panels
@@ -1628,6 +1766,7 @@ applySavedSettings(loadSettings(globalThis.localStorage));
 spectrumView.resize();
 
 showVersion();
+remote.openFromAddress();
 images.clearSstvCanvas();
 images.clearNoaaCanvas();
 
