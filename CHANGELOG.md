@@ -4,6 +4,10 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 33
+
+- O Registro não perde mais os últimos eventos quando a página fecha com o computador ocupado. Antes, o resumo "Página fechada durante a recepção" podia sumir.
+
 ## Versão 32
 
 - **Navios no mapa (AIS):** nome, velocidade, rumo, tipo e destino, com os dois canais (161,975 e 162,025 MHz) recebidos ao mesmo tempo. A exportação em .txt e .json inclui as mensagens em NMEA, que programas de navegação leem.

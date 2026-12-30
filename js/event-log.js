@@ -18,6 +18,7 @@ export const EVENT_TYPES = Object.freeze({
 
 export const MAX_EVENTS = 50_000;
 const FLUSH_MS = 2000;
+const RESCUE_KEY = "sdr-web-events-pending-v1";
 const QUIET_MS = 10 * 60_000;
 
 export const createEventStore = () => new RecordingStore("events", { dbName: "sdr-web-events", kinds: ["events"] });
@@ -27,16 +28,18 @@ const fold = (text) => text.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase(
 export class EventLog {
   constructor({
     store = null,
+    rescue = null,
     max = MAX_EVENTS,
     onChange = () => {},
     now = () => Date.now(),
     setTimer = (fn, ms) => setTimeout(fn, ms),
   } = {}) {
-    Object.assign(this, { store, max, onChange, now, setTimer });
+    Object.assign(this, { store, rescue, max, onChange, now, setTimer });
     this.items = []; // oldest first
     this.saveFailed = false;
     this._ids = new Set();
     this._dirty = new Set();
+    this._writing = new Set();
     this._removed = [];
     this._timer = null;
     this._seq = 0;
@@ -52,6 +55,18 @@ export class EventLog {
       this._prune();
     } catch {
       this.saveFailed = true;
+    }
+    const rescued = this._rescued();
+    for (const ev of rescued) {
+      let item = this._ids.has(ev.id) && this.items.find((it) => it.id === ev.id);
+      if (item) Object.assign(item, ev); // the copy may be newer than the disk
+      else this.items.push((item = ev));
+      this._ids.add(ev.id);
+      this._save(item);
+    }
+    if (rescued.length) {
+      this.items.sort((x, y) => x.at - y.at);
+      this._prune();
     }
     this.onChange();
   }
@@ -92,7 +107,39 @@ export class EventLog {
     if (this.store) this._timer ??= this.setTimer(() => this.flush(), FLUSH_MS);
   }
 
-  /** Write what is pending now: also called when the page is being hidden or closed. */
+  /** What closing pages could not be sure to have written to the disk. */
+  _rescued() {
+    try {
+      const list = JSON.parse(this.rescue?.getItem(RESCUE_KEY));
+      return Array.isArray(list) ? list.filter((ev) => typeof ev?.id === "string" && Number.isFinite(ev.at) && typeof ev.text === "string") : [];
+    } catch {
+      return [];
+    }
+  }
+
+  _setRescued(list) {
+    try {
+      if (list.length) this.rescue?.setItem(RESCUE_KEY, JSON.stringify(list));
+      else this.rescue?.removeItem(RESCUE_KEY);
+    } catch {
+      // Storage blocked or full: only the copy on the disk is left
+    }
+  }
+
+  /**
+   * The page is closing: a busy browser may drop writes to the disk that are still pending,
+   * so they also go to a storage that writes at once. The next visit brings them back.
+   */
+  closing() {
+    const pending = [...this._writing, ...this._dirty];
+    if (pending.length) {
+      const ids = new Set(pending.map((ev) => ev.id));
+      this._setRescued([...this._rescued().filter((ev) => !ids.has(ev.id)), ...pending]);
+    }
+    return this.flush();
+  }
+
+  /** Write what is pending now: also called when the page is being hidden. */
   async flush() {
     clearTimeout(this._timer);
     this._timer = null;
@@ -101,10 +148,17 @@ export class EventLog {
     const removed = this._removed;
     this._dirty.clear();
     this._removed = [];
+    for (const ev of events) this._writing.add(ev);
     const failed = await Promise.all([this.store.putAll(events), this.store.removeAll(removed)]).then(
       () => false,
       () => true
     );
+    for (const ev of events) this._writing.delete(ev);
+    if (!failed) {
+      const rescued = this._rescued();
+      const written = new Set(events.map((ev) => ev.id));
+      if (rescued.some((ev) => written.has(ev.id))) this._setRescued(rescued.filter((ev) => !written.has(ev.id)));
+    }
     if (failed) for (const ev of events) if (this._ids.has(ev.id)) this._dirty.add(ev); // tried again with the next event
     if (failed !== this.saveFailed) {
       this.saveFailed = failed;
@@ -117,6 +171,7 @@ export class EventLog {
     this._ids.clear();
     this._dirty.clear();
     this._removed = [];
+    this._setRescued([]);
     this.onChange();
     try {
       await this.store?.clear();

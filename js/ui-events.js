@@ -6,6 +6,14 @@ const PAGE = 100;
 const RENDER_MS = 500;
 const count = (n) => n.toLocaleString("pt-BR");
 
+function safeLocalStorage() {
+  try {
+    return globalThis.localStorage;
+  } catch {
+    return null; // blocked by the browser
+  }
+}
+
 /** context() returns { freqHz, mode, source, keep } of the current reception. */
 export function createEventsPanel({ context, tuneTo }) {
   const panel = $("tab-log");
@@ -18,7 +26,7 @@ export function createEventsPanel({ context, tuneTo }) {
   let shown = PAGE;
   let timer = null;
 
-  const log = new EventLog({ store: createEventStore(), onChange: renderSoon });
+  const log = new EventLog({ store: createEventStore(), rescue: safeLocalStorage(), onChange: renderSoon });
   const events = new DecodeEvents(log);
 
   for (const [value, label] of Object.entries(EVENT_TYPES)) type.append(new Option(label, value));
@@ -101,7 +109,7 @@ export function createEventsPanel({ context, tuneTo }) {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") log.flush();
   });
-  window.addEventListener("pagehide", () => log.flush());
+  window.addEventListener("pagehide", () => log.closing());
   log.load();
 
   return {

@@ -40,6 +40,31 @@ test("EventLog keeps events between visits, except those not received by the sta
   assert.equal(store.disk.size, 0);
 });
 
+test("Events still being written when the page closes come back in the next visit", async () => {
+  const store = memoryStore();
+  const kept = new Map();
+  const rescue = { getItem: (k) => kept.get(k) ?? null, setItem: (k, v) => kept.set(k, v), removeItem: (k) => kept.delete(k) };
+  const { log } = makeLog({ store, rescue });
+  const plane = log.add({ type: "aircraft", text: "E48C1A" });
+  await log.flush();
+  const { putAll } = store;
+  store.putAll = () => new Promise(() => {}); // the browser never finishes these writes
+  log.update(plane, { detail: "Voo ABC123" });
+  log.flush();
+  log.add({ type: "radio", text: "Página fechada" });
+  log.add({ type: "aircraft", text: "DEMO" }, false);
+  log.closing();
+
+  store.putAll = putAll;
+  const next = makeLog({ store, rescue }).log;
+  await next.load();
+  const expected = [["E48C1A", "Voo ABC123"], ["Página fechada", undefined]];
+  assert.deepEqual(next.items.map((e) => [e.text, e.detail]), expected);
+  await next.flush();
+  assert.equal(kept.size, 0);
+  assert.deepEqual([...store.disk.values()].map((e) => [e.text, e.detail]), expected);
+});
+
 test("EventLog reports a full disk and saves later", async () => {
   const store = memoryStore();
   const { log } = makeLog({ store });
