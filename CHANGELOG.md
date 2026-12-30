@@ -4,6 +4,13 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 49
+
+- **O identificador de DMR foi confirmado com um HackRF e fala real**, em duas redes. O número da rede ainda só foi testado com sinal simulado: [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).
+- O cartão **DMR** mostra quantas falas houve em cada canal e quanto duraram ao todo, porque a lista guarda só as mais recentes.
+- As falas do Demo ou de uma captura não se misturam mais às do rádio.
+- Os canais vigiados não gravam mais as transmissões em DMR, que só soam como ruído. Elas continuam no **Registro**, marcadas como DMR.
+
 ## Versão 48
 
 - **Varredura de faixa:** na aba **Scanner**, o novo modo **Varredura** percorre uma faixa depressa e lista os sinais que encontra, com frequência, largura e força. No HackRF, de 30 a 300 MHz leva cerca de 1 minuto, e de 25 a 1800 MHz, cerca de 5 minutos.

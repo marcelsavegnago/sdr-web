@@ -52,6 +52,8 @@ export function createDecodersPanel({
   const dmrSource = $("dmrSource");
   const dmrSlots = $("dmrSlots");
   const dmrCalls = $("dmrCalls");
+  const dmrTotals = $("dmrTotals");
+  let dmrOrigin = "radio";
   const vdl2CountBadge = $("vdl2CountBadge");
   const vdl2Channels = $("vdl2Channels");
   const vdl2Feed = $("vdl2Feed");
@@ -90,6 +92,7 @@ export function createDecodersPanel({
     if (which === "all" || which === "dmr") {
       state.dmr = null;
       state.dmrCalls = [];
+      state.dmrTotals.clear();
       renderDmrUi();
     }
     if (which === "all" || which === "vdl2") {
@@ -241,6 +244,12 @@ export function createDecodersPanel({
     return { idle: t("livre"), data: t("dados"), control: t("controle da rede") }[slot.activity];
   }
 
+  const dmrTotalKey = (freqHz, slot) => `${freqHz}|${slot}`;
+  const dmrDuration = (seconds) => {
+    const s = Math.round(seconds);
+    return s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`;
+  };
+
   function renderDmrUi() {
     const d = state.dmr;
     dmrBadge.dataset.sync = String(Boolean(d?.receiving));
@@ -254,6 +263,13 @@ export function createDecodersPanel({
     else if (d.source === "mobile") lines.push(t("Agora: {state}", { state: dmrSlotText(d.slots[0]) }));
     else d.slots.forEach((slot, i) => lines.push(t("Canal {n}: {state}", { n: i + 1, state: dmrSlotText(slot) })));
     dmrSlots.replaceChildren(...lines.map((line) => Object.assign(document.createElement("div"), { textContent: line })));
+
+    const totals = d ? [1, 2, null].map((slot) => [slot, state.dmrTotals.get(dmrTotalKey(d.freqHz, slot))]).filter(([, total]) => total) : [];
+    dmrTotals.classList.toggle("hidden", totals.length === 0);
+    dmrTotals.textContent = t("Falas em {freq} MHz: {list}", {
+      freq: d ? (d.freqHz / 1e6).toFixed(4) : "",
+      list: totals.map(([slot, { count, seconds }]) => `${slot ? `${t("Canal {n}", { n: slot })}: ` : ""}${count} (${dmrDuration(seconds)})`).join(" · "),
+    });
 
     dmrCalls.classList.toggle("hidden", state.dmrCalls.length === 0);
     dmrCalls.replaceChildren(
@@ -274,13 +290,35 @@ export function createDecodersPanel({
 
   /** status: null while DMR is not being looked for. */
   function handleDmr(status, calls = []) {
+    // What the Demo or a capture showed must not be mixed with the real thing
+    const origin = state.deviceType === "demo" || state.deviceType === "replay" ? state.deviceType : "radio";
+    if (origin !== dmrOrigin) {
+      dmrOrigin = origin;
+      state.dmr = null;
+      state.dmrCalls = [];
+      state.dmrTotals.clear();
+      renderDmrUi();
+    }
     let next = state.dmr;
     if (status && status.colorCode !== null) next = status;
     else if (next?.receiving) next = { ...next, receiving: false };
     if (!calls.length && JSON.stringify(next) === JSON.stringify(state.dmr)) return;
     state.dmr = next;
+    for (const c of calls) {
+      const key = dmrTotalKey(c.freqHz, c.slot);
+      const total = state.dmrTotals.get(key) ?? { count: 0, seconds: 0 };
+      state.dmrTotals.set(key, { count: total.count + 1, seconds: total.seconds + c.seconds });
+    }
     state.dmrCalls.unshift(...calls.slice().reverse());
     if (state.dmrCalls.length > 100) state.dmrCalls.length = 100;
+    renderDmrUi();
+    updateDecoderBadgeCount();
+  }
+
+  /** Without a radio, nothing says that the signal ended. */
+  function dmrSignalLost() {
+    if (!state.dmr?.receiving) return;
+    state.dmr = { ...state.dmr, receiving: false };
     renderDmrUi();
     updateDecoderBadgeCount();
   }
@@ -557,5 +595,5 @@ export function createDecodersPanel({
     nameFt8Dials();
   });
 
-  return { resetDecoders, updateDecoderBadgeCount, renderRdsUi, renderAprsFeed, handleDecodedOutput, setDecoderMode };
+  return { dmrSignalLost, resetDecoders, updateDecoderBadgeCount, renderRdsUi, renderAprsFeed, handleDecodedOutput, setDecoderMode };
 }

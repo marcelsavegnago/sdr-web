@@ -2,6 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { ChannelMixer, MAX_CHANNELS, sanitizeChannels } from "../js/channels.js";
 import { DspEngine } from "../js/dsp.js";
+import { DemoSDRDevice } from "../js/demo.js";
 import { planTuning } from "../js/tuning.js";
 
 const RATE = 2_000_000;
@@ -126,4 +127,19 @@ test("Saved channels are validated", () => {
   assert.deepEqual(sanitizeChannels("x"), []);
   assert.deepEqual(sanitizeChannels([null, { ...ok, mode: "WFM" }, { ...ok, freqHz: "1" }, ok, ok]), [{ ...ok, name: "", listen: false }]);
   assert.equal(sanitizeChannels(Array.from({ length: 9 }, (_, i) => ({ ...ok, freqHz: 119e6 + i * 25_000 }))).length, MAX_CHANNELS);
+});
+
+test("A watched DMR channel is recognized, and an analog one is not", async () => {
+  const run = async (freqHz) => {
+    const demo = new DemoSDRDevice();
+    demo.sampleRate = 1_024_000;
+    await demo.setFrequency(438_700_000);
+    const engine = new DspEngine(48_000, 2048);
+    engine.configure({ centerFreqHz: 438_700_000, offsetHz: 0, mode: "NFM", bandwidthHz: 12_500, watch: [{ freqHz, mode: "NFM", bandwidthHz: 12_500 }] });
+    return Array.from({ length: 60 }, () => engine.processBlock(demo._generateBlock(32_768).iq, 1_024_000).channels[0]);
+  };
+  const dmr = await run(438_500_000);
+  assert.ok(dmr.slice(20).every((c) => c.open && c.dmr), "recognized within 0.64 s, and it stays so");
+  const analog = await run(438_950_000);
+  assert.ok(analog.some((c) => c.open) && analog.every((c) => !c.dmr));
 });
