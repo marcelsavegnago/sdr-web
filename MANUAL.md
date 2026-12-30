@@ -124,7 +124,7 @@ As abas:
 | --- | --- |
 | **Rádio** | Modo, ganho, squelch, filtros de som, volume e diagnóstico |
 | **Memórias** | Canais salvos |
-| **Scanner** | Procurar sinais automaticamente |
+| **Scanner** | Procurar sinais automaticamente e varrer uma faixa inteira |
 | **Decodif.** | Textos, sensores e imagens decodificados |
 | **REC** | Gravações de áudio e de sinal bruto |
 | **Registro** | Histórico do que foi recebido |
@@ -296,6 +296,25 @@ Clique em **▶ Iniciar Scanner**. Ele para em cada sinal, espera e segue. Cliqu
 - Para em ruído? Aumente o **Limiar SNR** para 18 a 20 dB.
 - Passa direto por sinais? Diminua o limiar ou aumente o **Tempo por canal**.
 - Para guardar o que ele achar, marque **Gravar os sinais encontrados**.
+
+**Descobrir o que há no ar:** o modo **Varredura**, na mesma aba, percorre uma faixa grande em pouco tempo e lista os sinais, sem parar para ouvir.
+
+1. Conecte o rádio, abra **Scanner** e clique em **Varredura**.
+2. Escolha uma faixa pronta ou digite o início e o fim em MHz.
+3. Clique em **▶ Iniciar varredura**. O tempo que falta aparece embaixo do botão. No HackRF, de 30 a 300 MHz leva cerca de 1 minuto. O RTL-SDR recebe um trecho menor de cada vez e demora umas três vezes mais.
+4. Clique em um sinal da lista para ouvi-lo.
+
+Como ler a lista:
+
+- **+20 dB** é quanto o sinal está acima do ruído.
+- **Contínuo** ficou no ar durante a escuta. **Passageiro** apareceu só por um instante.
+- **Sinal largo** ocupa mais de 1 MHz, como o das torres de celular. **Sinais curtos** próximos uns dos outros viram uma linha só.
+- **Faixa** diz para que aquela parte do espectro costuma ser usada no Brasil. Não identifica quem está transmitindo.
+- **Provável interferência** são linhas com espaçamento regular ou em múltiplos do relógio do rádio, que costumam vir de fontes, do computador ou do próprio receptor. É um palpite: marque a opção para vê-las.
+
+Uma varredura é uma amostra: quem não transmitiu naquele instante não aparece. Para sinais que vão e vêm, escolha a escuta **Demorada** ou repita em outro horário. Se aparecer o aviso de **sinal forte demais**, diminua o ganho na aba **Rádio** e repita.
+
+Durante a varredura não há som nem decodificação, e quem ouve pelo acesso remoto também fica sem som. No fim, ou se você sintonizar outra coisa, o rádio volta ao normal.
 
 ## 10. Vigiar vários canais
 

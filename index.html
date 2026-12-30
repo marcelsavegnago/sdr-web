@@ -471,11 +471,72 @@
                 <span>Modo do Scanner</span>
                 <span class="scan-badge" id="scanStatusBadge" data-state="idle">PARADO</span>
               </div>
-              <div class="mode-grid mode-grid-2">
+              <div class="mode-grid">
                 <button type="button" class="mode-btn active" aria-pressed="true" id="btnScanModeMem" data-scan-mode="memories">Memórias</button>
                 <button type="button" class="mode-btn" aria-pressed="false" id="btnScanModeRange" data-scan-mode="range">Faixa</button>
+                <button type="button" class="mode-btn" aria-pressed="false" id="btnScanModeSweep" data-scan-mode="sweep">Varredura</button>
               </div>
             </div>
+
+            <div class="hidden" id="scanSweepOpts">
+              <div class="ctrl-group">
+                <p class="ism-note">Percorre a faixa depressa, sem som, e lista os sinais que encontrar. Para parar e ouvir canal por canal, use Memórias ou Faixa.</p>
+                <div class="sub-ctrl">
+                  <div class="ctrl-header"><label for="sweepPreset">Faixa a varrer (MHz)</label></div>
+                  <select id="sweepPreset">
+                    <option value="30-300">VHF: 30 a 300</option>
+                    <option value="300-1000">UHF: 300 a 1000</option>
+                    <option value="25-1800">Quase tudo: 25 a 1800</option>
+                    <option value="88-108">Rádio FM: 88 a 108</option>
+                    <option value="118-137">Aviação: 118 a 137</option>
+                    <option value="">Outra faixa</option>
+                  </select>
+                </div>
+                <div class="form-grid-2">
+                  <input type="text" id="sweepStartMhz" inputmode="decimal" value="30" placeholder="Início MHz" aria-label="Início MHz" />
+                  <input type="text" id="sweepEndMhz" inputmode="decimal" value="300" placeholder="Fim MHz" aria-label="Fim MHz" />
+                </div>
+                <div class="sub-ctrl">
+                  <div class="ctrl-header"><label for="sweepDwell">Escuta em cada trecho</label></div>
+                  <select id="sweepDwell">
+                    <option value="200">Rápida: 0,2 s</option>
+                    <option value="700" selected>Normal: 0,7 s</option>
+                    <option value="3000">Demorada: 3 s, para sinais que vão e vêm</option>
+                  </select>
+                </div>
+                <div class="sub-ctrl">
+                  <div class="ctrl-header"><label for="sweepThreshold">Mínimo acima do ruído</label><strong id="sweepThresholdValue">8 dB</strong></div>
+                  <input type="range" id="sweepThreshold" min="5" max="25" step="1" value="8" />
+                </div>
+                <div class="btn-row">
+                  <button type="button" class="btn btn-primary" id="btnSweepToggle">▶ Iniciar varredura</button>
+                </div>
+                <progress class="sweep-progress hidden" id="sweepProgress" max="1" value="0" aria-label="Progresso da varredura"></progress>
+                <div class="scan-now" id="sweepStatus" role="status">Aguardando início...</div>
+                <p class="ism-note iq-loss hidden" id="sweepClip"></p>
+              </div>
+              <div class="ctrl-group hidden" id="sweepResults">
+                <canvas class="sweep-chart" id="sweepChart" role="img" aria-label="Sinais encontrados ao longo da faixa"></canvas>
+                <div class="sweep-axis"><span id="sweepAxisStart"></span><span id="sweepAxisEnd"></span></div>
+                <div class="ctrl-header">
+                  <span>Sinais encontrados (<span id="sweepCount">0</span>)</span>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnSweepCsv">Exportar .csv</button>
+                </div>
+                <div class="sub-ctrl">
+                  <select id="sweepSort" aria-label="Ordem da lista">
+                    <option value="freq">Por frequência</option>
+                    <option value="level">Mais fortes primeiro</option>
+                  </select>
+                </div>
+                <label class="toggle-row hidden" id="sweepNoiseRow">
+                  <input type="checkbox" id="sweepShowNoise" />
+                  <span id="sweepNoiseLabel"></span>
+                </label>
+                <div class="hits-list" id="sweepList"></div>
+              </div>
+            </div>
+
+            <div id="scanListenOpts">
 
             <div class="ctrl-group" id="scanMemoriesOpts">
               <div class="ctrl-header"><label for="scanGroupSelect">Grupo de memórias (scan = ✓)</label></div>
@@ -552,6 +613,7 @@
               <div class="hits-list" id="scanHitsList">
                 <p class="empty-msg">Nenhum sinal encontrado ainda.</p>
               </div>
+            </div>
             </div>
           </section>
 

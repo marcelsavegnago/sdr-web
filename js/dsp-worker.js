@@ -1,7 +1,9 @@
 // ES Module Web Worker for zero-copy SDR DSP & Live Decoders processing
 import { DspEngine } from "./dsp.js";
+import { SweepAnalyzer } from "./sweep.js";
 
 const engine = new DspEngine(48_000, 2048);
+const sweep = new SweepAnalyzer();
 
 self.onmessage = (event) => {
   const msg = event.data;
@@ -29,6 +31,13 @@ self.onmessage = (event) => {
 
   if (msg.type === "reset") {
     engine.reset();
+    return;
+  }
+
+  if (msg.type === "sweep") {
+    // Always answered: the page counts the blocks still waiting here
+    const result = sweep.push(msg.iq, msg.sampleRate, msg.clipRatio || 0, msg.step);
+    self.postMessage({ type: "sweep", result }, result ? [result.spectrumDb.buffer] : []);
     return;
   }
 

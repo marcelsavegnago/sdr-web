@@ -23,6 +23,7 @@ export function createScannerPanel({
   tuneToFrequency,
   connectDevice,
   isConnecting,
+  beforeStart,
   showError,
   hideError,
 }) {
@@ -31,6 +32,7 @@ export function createScannerPanel({
   const scanTopState = $("scanTopState");
   const btnScanModeMem = $("btnScanModeMem");
   const btnScanModeRange = $("btnScanModeRange");
+  const btnScanModeSweep = $("btnScanModeSweep"); // see ui-sweep.js
   const scanMemoriesOpts = $("scanMemoriesOpts");
   const scanRangeOpts = $("scanRangeOpts");
   const scanGroupSelect = $("scanGroupSelect");
@@ -55,6 +57,7 @@ export function createScannerPanel({
 
   let scannerOwnedRecording = false;
   let scanStartBusy = false;
+  let shownMode = "memories";
 
   const scanner = new ScannerController({
     onTune: (ch) => {
@@ -171,15 +174,20 @@ export function createScannerPanel({
   }
 
   function setScanModeUi(mode) {
-    scanner.configure({ mode });
+    shownMode = mode;
+    if (mode !== "sweep") scanner.configure({ mode });
     setActive(btnScanModeMem, mode === "memories");
     setActive(btnScanModeRange, mode === "range");
+    setActive(btnScanModeSweep, mode === "sweep");
+    $("scanListenOpts").classList.toggle("hidden", mode === "sweep");
+    $("scanSweepOpts").classList.toggle("hidden", mode !== "sweep");
     scanMemoriesOpts.classList.toggle("hidden", mode !== "memories");
     scanRangeOpts.classList.toggle("hidden", mode !== "range");
   }
 
   btnScanModeMem.addEventListener("click", () => setScanModeUi("memories"));
   btnScanModeRange.addEventListener("click", () => setScanModeUi("range"));
+  btnScanModeSweep.addEventListener("click", () => setScanModeUi("sweep"));
 
   scanDwellSlider.addEventListener("input", () => {
     const v = Number(scanDwellSlider.value);
@@ -242,6 +250,7 @@ export function createScannerPanel({
       if (range) {
         scanner.configure({ startHz: range.startHz, endHz: range.endHz, stepHz: range.stepHz });
       }
+      await beforeStart();
       const res = scanner.start(memoryStore.getAll());
       if (!res.ok) {
         showError(res.reason);
@@ -273,7 +282,7 @@ export function createScannerPanel({
   }
 
   function saveControls() {
-    const saved = { mode: scanner.config.mode };
+    const saved = { mode: shownMode };
     for (const id of SAVED_CONTROLS) saved[id] = $(id).type === "checkbox" ? $(id).checked : $(id).value;
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(saved));
@@ -301,7 +310,7 @@ export function createScannerPanel({
       } else continue;
       el.dispatchEvent(new Event(el.type === "checkbox" ? "change" : "input")); // updates the label
     }
-    if (saved.mode === "range") setScanModeUi("range");
+    if (saved.mode === "range" || saved.mode === "sweep") setScanModeUi(saved.mode);
   }
 
   onLanguageChange(() => {
@@ -311,7 +320,7 @@ export function createScannerPanel({
 
   restoreControls();
   for (const id of SAVED_CONTROLS) $(id).addEventListener("change", saveControls);
-  for (const btn of [btnScanModeMem, btnScanModeRange]) btn.addEventListener("click", saveControls);
+  for (const btn of [btnScanModeMem, btnScanModeRange, btnScanModeSweep]) btn.addEventListener("click", saveControls);
 
   btnScanSkip.addEventListener("click", () => scanner.skipCurrent());
   btnScanClearSkipped.addEventListener("click", () => scanner.clearSkipped());

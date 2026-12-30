@@ -1717,6 +1717,37 @@ button.hit-item:focus-visible {
   color: var(--muted);
 }
 
+.sweep-chart {
+  display: block;
+  width: 100%;
+  height: 90px;
+  border-radius: 6px;
+  background: var(--bg-1);
+}
+
+.sweep-axis {
+  display: flex;
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+#scanSweepOpts,
+#scanListenOpts {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+#sweepList .hit-top span:last-child {
+  white-space: nowrap;
+}
+
+#sweepList {
+  max-height: 480px;
+}
+
+.sweep-progress,
 .antenna-progress {
   width: 100%;
   height: 6px;

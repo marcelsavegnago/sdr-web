@@ -119,6 +119,72 @@ test("Scanner finds a Demo signal and stops on manual tuning", async () => {
   await waitText("scanStatusBadge", /PARADO/);
 });
 
+async function startSweep(from, to) {
+  await openTab("scanner");
+  await page.click("#btnScanModeSweep");
+  await page.fill("#sweepStartMhz", from);
+  await page.fill("#sweepEndMhz", to);
+  await page.click("#btnSweepToggle");
+}
+const radioNow = () =>
+  page.evaluate(() => {
+    const { state, spectrumView, sweep } = window.__sdrApp;
+    const { sampleRate, frequency } = state.device;
+    return { sampleRate, frequency, shownHz: spectrumView.centerFreqHz, shownRate: spectrumView.sampleRate, active: sweep.active };
+  });
+
+test("The sweep lists the Demo signals, gives the radio back and tunes what is clicked", async () => {
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  const before = await radioNow();
+  await startSweep("144", "147");
+  await waitText("scanTopState", /\d%/);
+  await waitText("sweepStatus", /Varredura concluída: 144\.0 a 147\.0 MHz/);
+  assert.deepEqual(await radioNow(), before);
+  assert.equal(await page.locator("#scanTopBadge").isVisible(), false);
+  const list = page.locator("#sweepList .hit-item");
+  const found = await list.evaluateAll((rows) => rows.map((r) => Number(r.dataset.freqHz)));
+  for (const hz of [144_100_000, 145_800_000]) assert.ok(found.some((f) => Math.abs(f - hz) < 3_000), `${hz}: ${found}`);
+  assert.deepEqual(found, [...found].sort((a, b) => a - b));
+  const row = list.filter({ hasText: "Beacon CW Demo" });
+  await row.click();
+  await page.waitForFunction(() => window.__sdrApp.state.centerFreqHz === 144_100_000 && window.__sdrApp.state.mode === "CW");
+  const [download] = await Promise.all([page.waitForEvent("download"), page.click("#btnSweepCsv")]);
+  assert.equal(download.suggestedFilename(), "sdr-web-varredura.csv");
+  await openTab("log");
+  await page.waitForFunction(() => /Varredura de 144\.0 a 147\.0 MHz/.test(document.getElementById("eventList").textContent));
+});
+
+test("Tuning by hand or changing the rate ends the sweep with the radio where the user asked", async () => {
+  await page.click("#btnDemo");
+  await startSweep("30", "300");
+  await page.waitForFunction(() => window.__sdrApp.sweep.results.length > 0);
+  await page.click("#btnRecordTop");
+  await waitText("errorText", /Pare a varredura/);
+  await page.evaluate(() => window.__sdrApp.tuneToFrequency(146_520_000));
+  assert.deepEqual(await radioNow(), { sampleRate: 1_024_000, frequency: 146_520_000, shownHz: 146_520_000, shownRate: 1_024_000, active: false });
+  await waitText("sweepStatus", /Varredura interrompida/);
+  await page.click("#btnSweepToggle");
+  await page.waitForFunction(() => window.__sdrApp.sweep.results.length > 0);
+  await openTab("radio");
+  await page.selectOption("#sampleRateSelect", "2048000");
+  await page.waitForFunction(() => !window.__sdrApp.sweep.active && window.__sdrApp.state.device.sampleRate === 2_048_000);
+  assert.equal((await radioNow()).frequency, 146_520_000);
+  // The scanner takes over, and disconnecting leaves nothing running
+  await openTab("scanner");
+  await page.click("#btnSweepToggle");
+  await page.waitForFunction(() => window.__sdrApp.sweep.results.length > 0);
+  await page.click("#btnScanModeMem");
+  await page.click("#btnScanToggle");
+  await page.waitForFunction(() => window.__sdrApp.scanner.running && !window.__sdrApp.sweep.active);
+  await page.click("#btnScanModeSweep");
+  await page.click("#btnSweepToggle");
+  await page.waitForFunction(() => window.__sdrApp.sweep.results.length > 0 && !window.__sdrApp.scanner.running);
+  await page.click("#btnDisconnect");
+  await waitText("statusText", /Desconectado/);
+  await page.waitForFunction(() => !window.__sdrApp.sweep.active);
+});
+
 test("One-click ADS-B shows the Demo aircraft on the radar", async () => {
   await page.click("#btnDemo");
   await page.click("#btnQuickAdsb");
