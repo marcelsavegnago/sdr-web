@@ -14,7 +14,7 @@ export function createDecodersPanel({
   tuneToFrequency,
   resetEngineDecoders,
 }) {
-  const { adsbTracker, vesselTracker, radarMap, refreshAdsbUi, refreshAisUi, handleAisMessages, renderAcarsFeed } = radar;
+  const { adsbTracker, vesselTracker, radarMap, refreshAdsbUi, refreshAisUi, handleAisMessages, sondeTracker, refreshSondeUi, handleSondeFrames, renderAcarsFeed } = radar;
   const { renderIsmUi, updateSubtoneUi } = signals;
   const {
     clearSstvCanvas,
@@ -75,6 +75,10 @@ export function createDecodersPanel({
       state.pocsagMessages = [];
       renderPocsagFeed();
     }
+    if (which === "all" || which === "rs41") {
+      sondeTracker.clear();
+      refreshSondeUi();
+    }
     if (which === "all" || which === "ism433") {
       state.ismSensors.clear();
       if (state.ismStats) state.ismStats = { ...state.ismStats, otherBursts: 0, sensors: 0 };
@@ -101,6 +105,7 @@ export function createDecodersPanel({
     const count =
       adsbTracker.size +
       vesselTracker.size +
+      sondeTracker.size +
       state.acarsMessages.length +
       state.pocsagMessages.length +
       state.aprsPackets.length +
@@ -225,6 +230,7 @@ export function createDecodersPanel({
       renderPocsagFeed();
       updateDecoderBadgeCount();
     }
+    if (decoded.sondeFrames && decoded.sondeFrames.length > 0) handleSondeFrames(decoded.sondeFrames);
     if (decoded.ismPackets && decoded.ismPackets.length > 0) {
       for (const p of decoded.ismPackets) {
         state.ismSensors.set(p.key, p);
@@ -277,6 +283,12 @@ export function createDecodersPanel({
     await tuneToFrequency(AIS_CHANNELS[0].freqHz);
   });
 
+  $("btnQuickSonde").addEventListener("click", async () => {
+    setMode("NFM");
+    setBandwidth(12_500);
+    await tuneToFrequency(403_000_000);
+  });
+
   btnDecExportJson.addEventListener("click", () => {
     const payload = {
       exportedAt: new Date().toISOString(),
@@ -287,6 +299,7 @@ export function createDecodersPanel({
       acars: state.acarsMessages,
       ais: { vessels: vesselTracker.getVessels(), nmea: nmeaLines },
       pocsag: state.pocsagMessages,
+      sondes: sondeTracker.getSondes(),
     };
     triggerDownload("sdr-web-decoders.json", JSON.stringify(payload, null, 2), "application/json");
   });
@@ -320,6 +333,9 @@ export function createDecodersPanel({
       "",
       `--- POCSAG (${t("{n} mensagens", { n: state.pocsagMessages.length })}) ---`,
       ...state.pocsagMessages.map((m) => `[${new Date(m.timestamp).toISOString()}] ${m.address} F${m.func} ${m.baud} ${m.text}`),
+      "",
+      `--- RS41 (${t("{n} sondas", { n: sondeTracker.size })}) ---`,
+      ...sondeTracker.getSondes().map((s) => `[${new Date(s.lastSeen).toISOString()}] ${s.serial} ${(s.freqHz / 1e6).toFixed(3)}MHz alt=${s.altitudeM?.toFixed(0) ?? "-"}m climb=${s.climbMs?.toFixed(1) ?? "-"}m/s spd=${s.speedMs?.toFixed(1) ?? "-"}m/s hdg=${s.courseDeg?.toFixed(0) ?? "-"} pos=${s.lat?.toFixed(5) ?? "-"},${s.lon?.toFixed(5) ?? "-"}`),
     ];
     triggerDownload("sdr-web-decoders.txt", lines.join("\n"), "text/plain;charset=utf-8");
   });

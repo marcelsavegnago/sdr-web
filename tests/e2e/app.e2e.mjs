@@ -149,6 +149,21 @@ test("Demo ships reach the map, and pager messages their panel", async () => {
   assert.match(await text("pocsagCountBadge"), /^0 msg/);
 });
 
+test("The Demo radiosonde reaches its panel and the map", async () => {
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  await openTab("decoders");
+  await page.click("#btnQuickSonde");
+  await waitText("sondeCountBadge", /^1 sonda/);
+  await waitText("sondeList", /X0000001[\s\S]*403\.000 MHz · subindo/);
+  await page.click("#btnOpenMapFromSonde");
+  await waitText("radarInfo", /X0000001 \(RS41\)/);
+  await waitText("radarCountBadge", /1 sonda/);
+  assert.equal(await page.locator("#radarAcTableBody tr").count(), 1);
+  await page.click("#btnDecClear");
+  assert.match(await text("sondeCountBadge"), /^0 sondas/);
+});
+
 test("A manual recording appears in the list", async () => {
   await page.click("#btnDemo");
   await waitText("statusText", /Demo/);

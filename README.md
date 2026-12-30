@@ -101,6 +101,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 | **APRS** | Demodulates 1200-baud AFSK (Bell 202), validates HDLC and CRC-16, parses AX.25 packets, and plots stations on the map (uncompressed, compressed, and Mic-E positions). | 144.390 MHz NFM (Demo), 145.570 MHz in Brazil |
 | **AIS** | Receives both channels at once (9600-baud GMSK), checks CRC-16, and shows ships on the map with name, speed, course, type, and destination, plus base stations and buoys. Exports NMEA 0183. Tested with simulated signals only. | 161.975 and 162.025 MHz NFM |
 | **POCSAG** | Reads pagers at 512, 1200, and 2400 baud, correcting up to two bits per codeword (BCH): address, function, and text or numeric message. Tested with simulated signals only. | 439.9875 MHz NFM (Demo and the DAPNET amateur network) |
+| **RS41** | Receives Vaisala RS41 weather balloon radiosondes (4800-baud GFSK), corrects errors with Reed-Solomon, checks the CRC-16 of each block, and shows serial number, position, altitude, climb rate, and track on the map. Tested with simulated signals only. | 400 to 406 MHz NFM (403.000 MHz in the Demo) |
 | **RDS** | Extracts the 57 kHz subcarrier from WFM and decodes FM station data: PI, station name (PS), and RadioText (RT). | 99.500 MHz WFM |
 | **CW Morse** | Uses a 700 Hz Goertzel filter and an adaptive threshold, automatically estimating speed from 8 to 35 WPM. | 144.100 MHz CW |
 | **ISM 433.92 MHz** | Decodes OOK/PPM weather telemetry from **Nexus/Rubicson** and **Prologue** sensors: ID, channel, temperature, humidity, and battery status. Export as JSON or CSV. | 433.920 MHz AM |
@@ -247,6 +248,7 @@ sdr-web/
 | [`js/acars.js`](js/acars.js) | ACARS MSK demodulator and message parser |
 | [`js/ais.js`](js/ais.js) | AIS receiver, message parser, and ship tracking |
 | [`js/pocsag.js`](js/pocsag.js) | POCSAG pager decoder |
+| [`js/rs41.js`](js/rs41.js) | RS41 radiosonde decoder and tracking |
 | [`js/fsk.js`](js/fsk.js) | Finds the start of transmissions for AIS and POCSAG |
 | [`js/map.js`](js/map.js) | Offline vector radar and Leaflet dark map |
 | [`js/radar-ref.js`](js/radar-ref.js) | Radar reference position |

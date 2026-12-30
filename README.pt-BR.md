@@ -101,6 +101,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 | **APRS** | Demodula AFSK de 1200 baud (Bell 202), valida HDLC e CRC-16, interpreta pacotes AX.25 e exibe as estações no mapa (posições sem compressão, comprimidas e Mic-E). | 144,390 MHz NFM (Demo), 145,570 MHz no Brasil |
 | **AIS** | Recebe os dois canais ao mesmo tempo (GMSK de 9600 baud), verifica o CRC-16 e mostra navios no mapa com nome, velocidade, rumo, tipo e destino, além de estações costeiras e boias. Exporta em NMEA 0183. Testado só com sinal simulado. | 161,975 e 162,025 MHz NFM |
 | **POCSAG** | Lê pagers a 512, 1200 e 2400 baud, com correção BCH de até dois bits por palavra: endereço, função e mensagem de texto ou de números. Testado só com sinal simulado. | 439,9875 MHz NFM (Demo e rede de radioamadores DAPNET) |
+| **RS41** | Recebe radiossondas Vaisala RS41, de balões meteorológicos (GFSK de 4800 baud), corrige erros com Reed-Solomon, verifica o CRC-16 de cada bloco e mostra número de série, posição, altitude, velocidade de subida e trajeto no mapa. Testado só com sinal simulado. | 400 a 406 MHz NFM (403,000 MHz no Demo) |
 | **RDS** | Extrai a subportadora de 57 kHz do WFM e decodifica os dados da emissora FM: PI, nome da estação (PS) e RadioText (RT). | 99,500 MHz WFM |
 | **CW Morse** | Usa um filtro Goertzel de 700 Hz e um limiar adaptativo, estimando automaticamente a velocidade entre 8 e 35 WPM. | 144,100 MHz CW |
 | **ISM 433,92 MHz** | Decodifica telemetria meteorológica OOK/PPM de sensores **Nexus/Rubicson** e **Prologue**: ID, canal, temperatura, umidade e estado da bateria. Exporta em JSON ou CSV. | 433,920 MHz AM |
@@ -247,6 +248,7 @@ sdr-web/
 | [`js/acars.js`](js/acars.js) | Demodulador ACARS MSK e interpretador de mensagens |
 | [`js/ais.js`](js/ais.js) | Receptor AIS, interpretador de mensagens e acompanhamento de navios |
 | [`js/pocsag.js`](js/pocsag.js) | Decodificador de pagers POCSAG |
+| [`js/rs41.js`](js/rs41.js) | Decodificador e acompanhamento de radiossondas RS41 |
 | [`js/fsk.js`](js/fsk.js) | Procura do início das transmissões, usada por AIS e POCSAG |
 | [`js/map.js`](js/map.js) | Radar vetorial offline e mapa escuro com Leaflet |
 | [`js/radar-ref.js`](js/radar-ref.js) | Posição de referência do radar |

@@ -170,6 +170,7 @@ Os ajustes de som, o visual e o último canal ficam salvos no navegador. Os ganh
 | Estações APRS no Brasil | 145,570 MHz | NFM | Mapa e Decodif. |
 | Navios (AIS) | 161,975 MHz (162,025 MHz vem junto) | NFM | Mapa e Decodif. |
 | Pagers (POCSAG) | Varia. No Brasil, foram reservados canais em 929 e 931 MHz | NFM | Decodif. |
+| Balões meteorológicos (radiossondas RS41) | 400 a 406 MHz, varia | NFM | Mapa e Decodif. |
 | Imagens da Estação Espacial (SSTV) | 145,800 MHz | NFM | Decodif. |
 | Radioamador VHF e UHF | 144 a 148 e 430 a 440 MHz | NFM | Som |
 | Sensores de temperatura Nexus/Rubicson e Prologue | 433,920 MHz | AM | Decodif. |
@@ -180,7 +181,15 @@ Alguns sinais são raros. A Estação Espacial só envia imagens em eventos anun
 
 **Pagers (POCSAG):** poucos lugares ainda usam, principalmente hospitais e empresas. As mensagens podem ser particulares: leia a [seção 16](#16-privacidade-e-lei). O Registro guarda só o endereço, sem o texto. Radioamadores têm uma rede própria em 439,9875 MHz, a DAPNET, mais comum na Europa.
 
-Os decodificadores de navios e de pagers foram testados só com sinais simulados. Conte se funcionou com o seu rádio.
+**Balões meteorológicos (RS41):** estações de meteorologia soltam balões com uma radiossonda, que transmite posição e altitude uma vez por segundo. No Brasil, as sondagens são feitas para 0 h e 12 h UTC (21 h e 9 h de Brasília), e o balão costuma subir um pouco antes. Nem toda estação lança nos dois horários, e só o modelo RS41 é decodificado.
+
+1. Na aba **Decodif.**, no cartão **RS41 (radiossondas)**, clique em **Sintonizar**.
+2. Procure no waterfall uma linha contínua e estreita entre 400 e 406 MHz e clique nela, em NFM.
+3. Clique em **Mapa** quando a sonda aparecer na lista.
+
+Quanto mais alto o balão, mais longe ele é ouvido. Uma antena para 400 MHz, em lugar aberto, ajuda muito. A altitude é a do GPS, que pode diferir alguns metros da altitude acima do mar.
+
+Os decodificadores de navios, de pagers e de radiossondas foram testados só com sinais simulados. Conte se funcionou com o seu rádio.
 
 O SDR Web não decodifica rádios digitais de voz, como DMR e P25, nem comunicações cifradas.
 
