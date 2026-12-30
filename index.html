@@ -144,6 +144,7 @@
                 <button type="button" class="btn btn-ghost btn-xs" id="btnRadarEngine" title="Alternar entre Radar Vetorial offline e Mapa Dark (Leaflet)">Mapa Dark</button>
                 <button type="button" class="btn btn-ghost btn-xs" id="btnRadarCenter" title="Centralizar na posição de referência">Centralizar</button>
                 <button type="button" class="btn btn-ghost btn-xs" id="btnRadarRef" title="Definir a posição do seu receptor">Referência</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="btnRadarRange" aria-pressed="true" title="Mostrar no mapa até onde os aviões foram recebidos em cada direção">Alcance</button>
                 <button type="button" class="btn btn-ghost btn-xs" id="btnRadarClearTrails" title="Limpar as trilhas de aviões e navios">Limpar trilhas</button>
               </div>
             </div>
@@ -595,6 +596,62 @@
               <div class="adsb-side-list" id="adsbSideList">
                 <p class="empty-msg">Sintonize 1090.000 MHz (2 MSPS) para rastrear aeronaves.</p>
               </div>
+            </div>
+
+            <!-- Range by direction Card -->
+            <div class="dec-card" id="coverageCard">
+              <div class="dec-card-head">
+                <strong>Alcance por direção</strong>
+                <span class="dec-badge" id="coverageBadge">—</span>
+              </div>
+              <div class="coverage-chart" id="coverageChart"></div>
+              <p class="coverage-text" id="coverageText"></p>
+              <p class="ism-note hidden" id="coverageSimulated">Gráfico do Demo ou de uma captura: some ao desconectar.</p>
+              <div class="range-warning hidden" id="coverageDefaultRef">
+                <span>As distâncias estão contadas a partir do aeroporto de Ribeirão Preto.</span>
+                <button type="button" class="btn btn-ghost btn-xs" id="btnCoverageRef">Definir minha posição</button>
+              </div>
+              <div class="form-grid-2">
+                <button type="button" class="btn btn-ghost btn-xs" id="btnCoverageExport">Exportar…</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="btnCoverageClear">Zerar</button>
+              </div>
+              <div class="range-warning hidden" id="coverageExportBox" role="status">
+                <span><strong>Pode revelar onde você mora.</strong> O arquivo não leva as suas coordenadas, mas o formato do alcance, comparado com rotas de aviões, ajuda a achar a posição da antena. Pense antes de publicar.</span>
+                <div class="btn-row-tight">
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnCoveragePng">Baixar imagem</button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnCoverageCsv">Baixar planilha</button>
+                </div>
+              </div>
+              <p class="ism-note">Fica só neste navegador. Direção vazia pode ser falta de avião, e não obstáculo: deixe recebendo por alguns dias.</p>
+            </div>
+
+            <!-- Antenna comparison Card -->
+            <div class="dec-card" id="antennaCard">
+              <div class="dec-card-head"><strong>Comparar antenas</strong></div>
+              <div class="form-grid-2">
+                <input type="text" id="antennaNameA" maxlength="20" placeholder="Antena A" aria-label="Nome da antena A" />
+                <input type="text" id="antennaNameB" maxlength="20" placeholder="Antena B" aria-label="Nome da antena B" />
+              </div>
+              <label class="antenna-duration">
+                <span>Tempo de cada medida</span>
+                <select id="antennaDuration">
+                  <option value="30">30 s</option>
+                  <option value="60" selected>1 min</option>
+                  <option value="120">2 min</option>
+                </select>
+              </label>
+              <p class="coverage-text" id="antennaStatus" role="status"></p>
+              <progress class="antenna-progress hidden" id="antennaProgress" max="1" value="0" aria-label="Andamento da medida"></progress>
+              <p class="range-warning hidden" id="antennaSwapNote">A alimentação de antena está ligada: desligue-a antes de trocar o cabo.</p>
+              <div class="form-grid-2">
+                <button type="button" class="btn btn-ghost btn-xs" id="btnMeasureA"></button>
+                <button type="button" class="btn btn-ghost btn-xs" id="btnMeasureB"></button>
+              </div>
+              <table class="antenna-table hidden" id="antennaTable"></table>
+              <p class="antenna-verdict hidden" id="antennaVerdict" role="status"></p>
+              <button type="button" class="btn btn-ghost btn-xs hidden" id="btnAntennaCancel">Cancelar medida</button>
+              <button type="button" class="btn btn-ghost btn-xs hidden" id="btnAntennaRestart">Recomeçar</button>
+              <p class="ism-note">Os aviões mudam entre as medidas. Meça A, depois B, depois A de novo, no mesmo lugar e com o mesmo ganho.</p>
             </div>
 
             <!-- ACARS 131.550 MHz Card -->
