@@ -2,7 +2,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { AdsbDecoder, encodeAdsbDf17, generateAdsbIqBurst } from "../js/adsb.js";
-import { RxMonitor } from "../js/diagnostics.js";
+import { RxMonitor, summaryText } from "../js/diagnostics.js";
 import { DspEngine } from "../js/dsp.js";
 import { HackRFDevice, int8ToFloat32IQ, parseM0State } from "../js/hackrf.js";
 import { RTLSDRDevice, uint8ToFloat32IQ } from "../js/rtlsdr.js";
@@ -271,4 +271,16 @@ test("ADS-B decodes pulses that fall anywhere between two samples", () => {
     const got = [...dec.processIq(iq.slice(0, 800)), ...dec.processIq(iq.slice(800))];
     assert.deepEqual(got.map((f) => f.callsign), ["TAM1234"], `late ${late.toFixed(1)}`);
   }
+});
+
+test("A stretch of reception is summed up in one line", () => {
+  let now = 0;
+  const m = new RxMonitor({ now: () => now });
+  m.reset(2_000_000, true);
+  assert.equal(summaryText(m.snapshot()), "0 s de recepção, sem perdas");
+  for (let i = 0; i <= 6 * 3600 + 33 * 60; i++, now += 1000) m.addBlock(2_000_000);
+  assert.equal(summaryText(m.snapshot()), "6 h 33 min de recepção, a 2,000 MSPS, sem perdas");
+  m.dropped(32_768);
+  m.firmware({ overruns: 2, longestBytes: 100 });
+  assert.match(summaryText(m.snapshot()), /, 16 ms descartados no computador em 1 falha\(s\), 2 estouro\(s\) no HackRF$/);
 });

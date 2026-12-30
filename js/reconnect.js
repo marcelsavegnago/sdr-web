@@ -26,12 +26,14 @@ export class Reconnector {
     Object.assign(this, { usb, connect, onChange, now, setTimer, clearTimer });
     this.lost = null; // { type, device, … } while waiting
     this.count = 0;
-    this.last = null; // { at, downMs } of the last reconnection
+    this.last = null; // { at, downMs, replugged } of the last reconnection
     this._timer = null;
     this._failures = 0;
     this._busy = false;
-    usb?.addEventListener?.("connect", () => {
+    usb?.addEventListener?.("connect", ({ device }) => {
       if (!this.lost) return;
+      // Tells a radio that left the USB (cable, power, reset) from a mere transfer error
+      if (device && sameRadio(device, this.lost.device)) this.lost.replugged = true;
       this._failures = 0;
       this._schedule(500); // the radio needs a moment after being plugged in
     });
@@ -91,7 +93,7 @@ export class Reconnector {
     if (ok && this.lost === lost) {
       this.lost = null;
       this.count++;
-      this.last = { at: this.now(), downMs: this.now() - lost.since };
+      this.last = { at: this.now(), downMs: this.now() - lost.since, replugged: Boolean(lost.replugged) };
     } else if (this.lost) {
       this._schedule();
     }

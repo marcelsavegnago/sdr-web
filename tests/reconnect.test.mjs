@@ -79,3 +79,18 @@ test("Without getDevices there is nothing to wait for", () => {
   assert.equal(r.start({ type: "hackrf", device: radio("A") }), false);
   assert.equal(r.lost, null);
 });
+
+test("Reconnector tells a radio that left the USB from a transfer error", async () => {
+  const usb = Object.assign(new EventTarget(), { devices: [radio("A")], getDevices: async () => usb.devices });
+  const timers = [];
+  const r = new Reconnector({ usb, connect: async () => true, setTimer: (fn) => timers.push(fn), clearTimer: () => {} });
+  const plug = (serial) => usb.dispatchEvent(Object.assign(new Event("connect"), { device: radio(serial) }));
+  r.start({ type: "hackrf", device: radio("A") });
+  plug("B");
+  await timers.at(-1)();
+  assert.equal(r.last.replugged, false);
+  r.start({ type: "hackrf", device: radio("A") });
+  plug("A");
+  await timers.at(-1)();
+  assert.equal(r.last.replugged, true);
+});

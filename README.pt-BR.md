@@ -72,7 +72,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 - **Gravação de áudio:** gravação WAV PCM de 16 bits, manual ou acionada pelo squelch. Gravações de áudio e capturas I/Q ficam guardadas no navegador, no seu disco, até você excluí-las; acima de 1 GB, os áudios automáticos mais antigos são removidos.
 - **Gravação e reprodução de I/Q:** salve tudo o que o rádio recebe em uma captura [SigMF](https://sigmf.org) (até 1 GB) e reproduza depois como se fosse um rádio. Capturas de outros programas também abrem (`ci8`, `cu8`, `ci16_le` e `cf32_le`).
 - **Canais vigiados:** até 4 canais de voz (NFM ou AM) da mesma faixa são recebidos junto com o sintonizado. Cada transmissão é gravada e registrada, e dá para ouvi-los ao mesmo tempo.
-- **Registro de eventos:** aviões, mensagens ACARS e APRS, sensores, emissoras, subtons, acertos do scanner, gravações e quedas do rádio ficam guardados no navegador (até 50 mil), com busca, filtros e exportação em CSV.
+- **Registro de eventos:** aviões, mensagens ACARS e APRS, sensores, emissoras, subtons, acertos do scanner, gravações, quedas do rádio e um resumo por hora da recepção ficam guardados no navegador (até 50 mil), com busca, filtros e exportação em CSV.
 - **Reconexão automática:** se o cabo USB soltar, a recepção volta sozinha quando o rádio reaparecer, com a mesma sintonia, taxa e scanner. A alimentação de antena volta desligada.
 - **Computador acordado:** enquanto o rádio recebe e a página está visível, o computador não dorme. Dá para desligar na aba Rádio.
 - **Diagnóstico da recepção:** o indicador **PERDAS** conta as falhas com perda de amostras: blocos descartados pelo computador, lacunas na entrega USB e estouros informados pelo firmware do HackRF (API USB 1.06 ou mais nova).
