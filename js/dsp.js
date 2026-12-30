@@ -6,6 +6,7 @@ import { AdsbDecoder } from "./adsb.js";
 import { AcarsDecoder } from "./acars.js";
 import { AisDecoder, AIS_CENTER_HZ } from "./ais.js";
 import { PocsagDecoder } from "./pocsag.js";
+import { LrptDecoder, LRPT_FREQ_HZ, LRPT_PASS_HZ } from "./lrpt.js";
 import { Rs41Decoder, RS41_BAND_HZ } from "./rs41.js";
 import { Vdl2Decoder, VDL2_CHANNELS_HZ, VDL2_SPACING_HZ } from "./vdl2.js";
 import { Ft8Decoder, isFt8Dial } from "./ft8.js";
@@ -1059,6 +1060,7 @@ export class DspEngine {
     this.rs41Decoder = new Rs41Decoder();
     this.vdl2Decoder = new Vdl2Decoder(() => new ChannelTuner());
     this.ft8Decoder = new Ft8Decoder(new ChannelTuner());
+    this.lrptDecoder = new LrptDecoder(new ChannelTuner());
     this.ism433Decoder = new Ism433Decoder();
     this.ismEnvelope = new EnvelopeDecimator();
     this.subtoneDetector = new SubtoneDetector();
@@ -1240,6 +1242,7 @@ export class DspEngine {
     if (which === "all" || which === "rs41") this.rs41Decoder.reset();
     if (which === "all" || which === "vdl2") this.vdl2Decoder.reset();
     if (which === "all" || which === "ft8") this.ft8Decoder.reset();
+    if (which === "all" || which === "lrpt") this.lrptDecoder.reset();
     if (which === "all" || which === "ism433") this.ism433Decoder.clear();
     if (which === "all" || which === "subtone") this.subtoneDetector.reset();
     if (which === "all" || which === "sstv") this.sstvDecoder.reset();
@@ -1282,6 +1285,16 @@ export class DspEngine {
     return this.decoderMode === "ft8" || (this.decoderMode === "auto" && isFt8Dial(this.centerFreqHz + this.demod.offsetHz));
   }
 
+  /** Meteor-M images: the whole channel inside the received band; in "auto", when it is tuned. */
+  isLrptActive(sampleRate) {
+    if (Math.abs(this.demod.offsetHz) + LRPT_PASS_HZ > sampleRate / 2) return false;
+    return this.decoderMode === "lrpt" || (this.decoderMode === "auto" && this._onLrptChannel());
+  }
+
+  _onLrptChannel() {
+    return this.demod.mode === "NFM" && Math.abs(this.centerFreqHz + this.demod.offsetHz - LRPT_FREQ_HZ) <= 20_000;
+  }
+
   isSstvActive() {
     if (this.sstvMode === "on") return true;
     if (this.sstvMode === "off") return false;
@@ -1305,7 +1318,7 @@ export class DspEngine {
     if (this.decoderMode === "off") return false;
     if (this.demod.mode !== "NFM") return false;
     const tuned = this.centerFreqHz + this.demod.offsetHz;
-    return tuned >= 136_950_000 && tuned <= 138_100_000;
+    return tuned >= 136_950_000 && tuned <= 138_100_000 && !this._onLrptChannel();
   }
 
   /** Clear squelch hysteresis/hold so a previous channel cannot leak into the next. */
@@ -1473,6 +1486,9 @@ export class DspEngine {
       ft8Messages = this.ft8Decoder.process(channelIq, sampleRate, this.demod.offsetHz, { dialHz: Math.round(tunedFreqHz) });
     }
 
+    const runLrpt = this.isLrptActive(sampleRate);
+    const lrptStrips = runLrpt ? this.lrptDecoder.processIq(iqInterleaved, sampleRate, this.centerFreqHz, this.demod.offsetHz) : [];
+
     if (runSubtone && subBuf && subBuf.length) {
       subtone = this.subtoneDetector.processAudio(subBuf, effAudioRate);
       if (!subtone || !subtone.type) subtone = null;
@@ -1526,6 +1542,8 @@ export class DspEngine {
         vdl2Frames,
         ft8Messages,
         ft8Status: { active: runFt8, ...this.ft8Decoder.getStatus() },
+        lrptStrips,
+        lrptStatus: { active: runLrpt, ...this.lrptDecoder.getStatus() },
         ismPackets,
         ismStats,
         sstvRows,

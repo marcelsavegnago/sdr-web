@@ -29,6 +29,7 @@ export const SATELLITES = Object.freeze([
       fm("crew", "Astronautas com escolas", 145_800_000),
     ],
   },
+  { id: 59051, name: "Meteor-M N2-4", on: true, channels: [fm("lrpt", "Imagens da Terra (LRPT)", 137_900_000, 38_000)] },
   { id: 57172, name: "UmKA-1", on: true, channels: [fm("sstv", "Imagens (SSTV)", 437_625_000)] },
   { id: 27607, name: "SO-50", on: false, channels: [fm("voice", "Repetidor de voz", 436_795_000)] },
   { id: 61781, name: "AO-123", on: false, channels: [fm("voice", "Repetidor de voz", 435_400_000)] },

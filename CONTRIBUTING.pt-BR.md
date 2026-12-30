@@ -15,7 +15,7 @@ Estas partes nunca foram confirmadas com um aparelho ou sinal real:
 | **Pagers (POCSAG)** | Uma rede de pagers ao alcance, como a DAPNET, de radioamadores, em 439,9875 MHz |
 | **Mensagens de aviões (VDL2)** | Um HackRF ou RTL-SDR com antena para a faixa aérea, perto de um aeroporto ou de uma rota movimentada, em 136,975 MHz |
 | **Balões meteorológicos (RS41)** | Um HackRF ou RTL-SDR com antena para 400 MHz, ao alcance de uma estação que lance radiossondas Vaisala RS41 |
-| **Satélites** | Um HackRF ou RTL-SDR com antena para 437 MHz e vista do céu, durante uma passagem mostrada no cartão Satélites |
+| **Satélites** | Um HackRF ou RTL-SDR com antena para 137 MHz (fotos do Meteor-M) ou 437 MHz e vista do céu, durante uma passagem mostrada no cartão Satélites |
 | **Radioamadores (FT8)** | Um HackRF com antena para ondas curtas, como 10 metros de fio. Até agora, uma estação real foi recebida, em 7,074 MHz: faltam outras faixas e distâncias maiores |
 
 Conte como foi no [formulário de teste com rádio](https://github.com/marcelsavegnago/sdr-web/issues/new?template=2-radio-test.yml), mesmo que tudo tenha funcionado ou que nada tenha aparecido.

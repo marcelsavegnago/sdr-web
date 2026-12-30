@@ -13,6 +13,7 @@ import { generateFt8Phase, PERIOD_SEC } from "./ft8.js";
 import { encodePocsag, generatePocsagSignal } from "./pocsag.js";
 import { encodeNexusFrame, encodePrologueFrame } from "./ism433.js";
 import { encodeSstvImage, generateSstvTestPattern } from "./sstv.js";
+import { LRPT_FREQ_HZ, LRPT_LINE_WIDTH, LRPT_SYMBOL_RATE, LrptEncoder, LrptModulator } from "./lrpt.js";
 import { encodeNoaaAptLine, generateNoaaDemoPassLine } from "./noaa.js";
 
 const SSTV_DEMO_RATE = 48_000;
@@ -410,7 +411,41 @@ const DEMO_SIGNALS = [
     amp: 0.42,
     devHz: 15_000,
   },
+  // Meteor-M N2-4 on 137.900 MHz: an invented landscape, sent like the satellite does
+  {
+    id: "meteor",
+    freqHz: LRPT_FREQ_HZ,
+    kind: "lrpt",
+    amp: 0.3,
+  },
 ];
+
+const LRPT_DEMO_RATE = 4 * LRPT_SYMBOL_RATE;
+
+/** Smooth irregular shapes, 0 to 1, with details of about `size` pixels. */
+function cloudiness(x, y, size) {
+  const dot = (i, j) => {
+    const h = Math.sin(i * 127.1 + j * 311.7) * 43758.5453;
+    return h - Math.floor(h);
+  };
+  const i = Math.floor(x / size);
+  const j = Math.floor(y / size);
+  const ease = (f) => f * f * (3 - 2 * f);
+  const u = ease(x / size - i);
+  const v = ease(y / size - j);
+  return (dot(i, j) * (1 - u) + dot(i + 1, j) * u) * (1 - v) + (dot(i, j + 1) * (1 - u) + dot(i + 1, j + 1) * u) * v;
+}
+
+/** Land, sea and clouds, by channel: the first ones see the light reflected, the last one the heat. */
+function lrptDemoPixel(apid, x, line) {
+  const land = x / LRPT_LINE_WIDTH + 0.3 * (cloudiness(line, 7, 130) - 0.5) + 0.08 * (cloudiness(x, line, 30) - 0.5) < 0.55 ? 1 : 0;
+  const cloud = 0.55 * cloudiness(x, line, 170) + 0.3 * cloudiness(x, line, 60) + 0.15 * cloudiness(x, line, 18);
+  const white = Math.max(0, Math.min(1, (cloud - 0.5) * 5));
+  const relief = 40 * land * (cloudiness(x + 900, line, 45) - 0.5);
+  const ground = apid === 64 ? 45 + 25 * land : apid === 65 ? 25 + 95 * land : 150 + 40 * land;
+  const top = apid < 67 ? 235 : 60;
+  return ground + relief + (top - ground - relief) * white;
+}
 
 // Demo weather sensors (environmental telemetry only)
 export const DEMO_ISM_SENSORS = [
@@ -710,6 +745,31 @@ export class DemoSDRDevice {
           const sin = Math.sin(omega * n);
           iq[i * 2] += x * cos - y * sin;
           iq[i * 2 + 1] += x * sin + y * cos;
+        }
+      } else if (sig.kind === "lrpt") {
+        const need = Math.ceil((numSamples * LRPT_DEMO_RATE) / fs) + 2;
+        const lrpt = (this._lrpt ??= { encoder: new LrptEncoder(), modulator: new LrptModulator(LRPT_DEMO_RATE), signal: new Float32Array(0), at: 0, line: 0 });
+        while (lrpt.signal.length / 2 - lrpt.at < need) {
+          const top = lrpt.line;
+          const more = lrpt.modulator.modulate(lrpt.encoder.row((apid, x, y) => lrptDemoPixel(apid, x, top + y)));
+          lrpt.line += 8;
+          const kept = lrpt.signal.subarray(2 * Math.floor(lrpt.at));
+          lrpt.at %= 1;
+          lrpt.signal = new Float32Array(kept.length + more.length);
+          lrpt.signal.set(kept);
+          lrpt.signal.set(more, kept.length);
+        }
+        const { signal } = lrpt;
+        for (let i = 0; i < numSamples; i++) {
+          const at = Math.floor(lrpt.at);
+          const f = lrpt.at - at;
+          const x = amp * (signal[2 * at] * (1 - f) + signal[2 * at + 2] * f);
+          const y = amp * (signal[2 * at + 1] * (1 - f) + signal[2 * at + 3] * f);
+          const cos = Math.cos(omega * (startIdx + i));
+          const sin = Math.sin(omega * (startIdx + i));
+          iq[i * 2] += x * cos - y * sin;
+          iq[i * 2 + 1] += x * sin + y * cos;
+          lrpt.at += LRPT_DEMO_RATE / fs;
         }
       } else if (sig.kind === "ft8") {
         for (let i = 0; i < numSamples; i++) {

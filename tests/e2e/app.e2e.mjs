@@ -249,6 +249,32 @@ test("Demo ACARS, APRS, ISM, SSTV and NOAA reach the decoder panels", async () =
   assert.match(await text("acarsCountBadge"), /^0 msg/);
 });
 
+test("Demo Meteor-M images are assembled, colored and kept", async () => {
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  await openTab("decoders");
+  await page.click("#btnQuickLrpt");
+  await waitText("lrptBadge", /RECEBENDO/);
+  await waitText("lrptInfo", /^(4[89]|[5-9]\d) linhas · canais 1, 2, 4 · \d+ quadros, 0 perdidos/);
+  const colors = () =>
+    page.evaluate(() => {
+      const { data } = document.getElementById("lrptCanvas").getContext("2d").getImageData(0, 8, 1568, 8);
+      let gray = 0;
+      let lit = 0;
+      for (let i = 0; i < data.length; i += 4) {
+        if (data[i] + data[i + 1] + data[i + 2] > 60) lit++;
+        if (data[i] === data[i + 2]) gray++;
+      }
+      return { gray: gray / (data.length / 4), lit: lit / (data.length / 4) };
+    });
+  const auto = await colors();
+  assert.ok(auto.lit > 0.5 && auto.gray < 0.5, JSON.stringify(auto));
+  await page.selectOption("#lrptView", "67");
+  assert.equal((await colors()).gray, 1);
+  await page.click("#btnLrptClear");
+  await page.waitForSelector("#lrptGallery .sstv-kept img");
+});
+
 test("Demo ships reach the map, and pager messages their panel", async () => {
   await page.click("#btnDemo");
   await waitText("statusText", /Demo/);
@@ -1091,8 +1117,8 @@ test("Satellites: nothing is asked before it is wanted; a pass is followed alone
   assert.equal(asked.length, 0);
   await page.click("#btnSatLoad");
   await waitText("satBadge", /ISS agora/);
-  await waitText("satStatus", /órbita de UmKA-1/);
-  assert.deepEqual(asked, ["?CATNR=25544&FORMAT=csv", "?CATNR=57172&FORMAT=csv"]);
+  await waitText("satStatus", /órbita de Meteor-M N2-4, UmKA-1/);
+  assert.deepEqual(asked, ["?CATNR=25544&FORMAT=csv", "?CATNR=59051&FORMAT=csv"]);
   const tuned = () => page.evaluate(() => (({ centerFreqHz, offsetHz, mode }) => [centerFreqHz + offsetHz, mode])(window.__sdrApp.state));
   await page.evaluate(() => window.__sdrApp.tuneToFrequency(99_500_000));
   await page.check("#satAutoToggle");

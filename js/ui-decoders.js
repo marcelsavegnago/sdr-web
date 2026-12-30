@@ -10,6 +10,7 @@ export function createDecodersPanel({
   radar,
   signals,
   images,
+  lrpt,
   syncDspConfig,
   setMode,
   setBandwidth,
@@ -94,6 +95,7 @@ export function createDecodersPanel({
       ft8Tracker.clear();
       refreshFt8Ui();
     }
+    if (which === "all" || which === "lrpt") lrpt.clear();
     if (which === "all" || which === "ism433") {
       state.ismSensors.clear();
       if (state.ismStats) state.ismStats = { ...state.ismStats, otherBursts: 0, sensors: 0 };
@@ -337,6 +339,8 @@ export function createDecodersPanel({
     if (decoded.noaaLines && decoded.noaaLines.length > 0) {
       drawNoaaLines(decoded.noaaLines);
     }
+    if (decoded.lrptStrips?.length) lrpt.draw(decoded.lrptStrips);
+    if (decoded.lrptStatus) lrpt.updateStatus(decoded.lrptStatus);
     if (decoded.noaaStatus) {
       updateNoaaStatusUi(decoded.noaaStatus);
     }

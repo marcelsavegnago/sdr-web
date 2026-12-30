@@ -2,8 +2,11 @@
 // codewords have the lowest power first, so a systematic codeword starts with its parity.
 
 export class ReedSolomon {
-  /** fieldPolynomial: with its x^8 term. The roots are a^firstRoot and the ones that follow. */
-  constructor({ fieldPolynomial, firstRoot = 0, parityBytes }) {
+  /**
+   * fieldPolynomial: with its x^8 term. The roots are a^firstRoot and the ones that follow,
+   * where a is the element x raised to rootStep.
+   */
+  constructor({ fieldPolynomial, firstRoot = 0, parityBytes, rootStep = 1 }) {
     this.parityBytes = parityBytes;
     this.firstRoot = firstRoot;
     this.exp = new Uint8Array(510);
@@ -11,7 +14,7 @@ export class ReedSolomon {
     for (let i = 0, x = 1; i < 255; i++) {
       this.exp[i] = this.exp[i + 255] = x;
       this.log[x] = i;
-      x = (x << 1) ^ (x & 0x80 ? fieldPolynomial : 0);
+      for (let k = 0; k < rootStep; k++) x = (x << 1) ^ (x & 0x80 ? fieldPolynomial : 0);
     }
     this.generator = Array.from({ length: parityBytes }, (_, i) => [this._power(firstRoot + i), 1]).reduce((g, root) => this._polyMul(g, root), [1]);
   }

@@ -2038,6 +2038,10 @@ button.hit-item:focus-visible {
   max-height: none;
 }
 
+.img-turned canvas {
+  transform: rotate(180deg);
+}
+
 .img-dec-meta {
   display: flex;
   align-items: center;

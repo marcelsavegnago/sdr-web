@@ -4,6 +4,13 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 45
+
+- **Fotos da Terra pelo Meteor-M N2-4:** decodifica as imagens que esse satélite russo envia em 137,900 MHz enquanto passa sobre você, em cores ou um canal de cada vez, com opção de realçar o contraste, girar e baixar em PNG.
+- O cartão **Satélites** mostra as passagens dele, e a sintonia automática também o acompanha. A imagem fica guardada no navegador ao fim de cada passagem. Para não acompanhar, desmarque em **Satélites e canais**.
+- Canal pronto "Meteor-M N2-4 137.900 MHz", que também funciona no Demo.
+- Conferido com uma gravação real de 2,4 segundos do N2-4, feita com outro receptor: todos os quadros foram lidos sem erro. Falta uma passagem inteira, ao vivo. Se funcionar com o seu rádio, [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).
+
 ## Versão 44
 
 - **O FT8 já recebeu uma estação real com um HackRF**, em 7,074 MHz, à noite. Falta confirmar outras faixas e distâncias maiores: [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).

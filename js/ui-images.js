@@ -1,10 +1,10 @@
 // Live SSTV and NOAA APT image panels
-import { formatDateTime, onLanguageChange, t } from "./i18n.js";
+import { onLanguageChange, t } from "./i18n.js";
 import { $, downloadCanvasPng } from "./dom.js";
 import { renderNoaaLineRgba, NOAA_LINE_WIDTH } from "./noaa.js";
-import { RecordingStore } from "./recording-store.js";
 import { SSTV_ISS_FREQ_HZ } from "./sstv.js";
 import { state } from "./state.js";
+import { createGallery } from "./ui-gallery.js";
 
 const MIN_KEPT_LINES = 40; // less than this is a false start
 const MAX_KEPT_IMAGES = 100;
@@ -19,10 +19,8 @@ export function createImagesPanel({
 }) {
   const NOAA_MAX_STORED_LINES = 480;
 
-  // Received SSTV images: several may arrive in one satellite pass, with nobody watching
-  const gallery = $("sstvGallery");
-  const store = new RecordingStore("images", { dbName: "sdr-web-images", kinds: ["images"] });
-  let kept = []; // newest first
+  // Several images may arrive in one satellite pass, with nobody watching
+  const gallery = createGallery({ container: $("sstvGallery"), dbName: "sdr-web-images", prefix: "sstv", max: MAX_KEPT_IMAGES, describe: (time) => t("Imagem SSTV de {time}", { time }) });
   let received = 0;
   let pending = false; // the canvas has lines that were not kept yet
 
@@ -37,65 +35,8 @@ export function createImagesPanel({
     if (!pending || state.sstvLinesDrawn < MIN_KEPT_LINES) return;
     pending = false;
     received++;
-    const { freqHz, keep } = context();
-    const at = Date.now();
-    const copy = document.createElement("canvas");
-    copy.width = $("sstvCanvas").width;
-    copy.height = $("sstvCanvas").height;
-    copy.getContext("2d").drawImage($("sstvCanvas"), 0, 0);
-    copy.toBlob((blob) => {
-      if (!blob) return;
-      const image = { id: `${at}-${Math.random().toString(36).slice(2, 8)}`, at, freqHz, blob };
-      kept.unshift({ ...image, url: URL.createObjectURL(blob) });
-      if (keep) store.put(image).catch(() => {}); // it stays in memory
-      for (const old of kept.splice(MAX_KEPT_IMAGES)) dropImage(old);
-      renderGallery();
-    });
+    gallery.add($("sstvCanvas"), context());
   }
-
-  function dropImage(image) {
-    URL.revokeObjectURL(image.url);
-    store.remove(image.id).catch(() => {});
-  }
-
-  function renderGallery() {
-    gallery.innerHTML = "";
-    for (const image of kept) {
-      const name = `${formatDateTime(image.at)} · ${(image.freqHz / 1e6).toFixed(3)} MHz`;
-      const item = document.createElement("div");
-      item.className = "sstv-kept";
-      const link = document.createElement("a");
-      link.href = image.url;
-      link.download = `sdr-web-sstv-${new Date(image.at).toISOString().slice(0, 19).replace(/\D/g, "")}.png`;
-      link.title = t("Baixar PNG");
-      const img = document.createElement("img");
-      img.src = image.url;
-      img.alt = t("Imagem SSTV de {time}", { time: formatDateTime(image.at) });
-      link.append(img);
-      const text = document.createElement("span");
-      text.textContent = name;
-      const del = document.createElement("button");
-      del.type = "button";
-      del.className = "btn btn-ghost btn-xs";
-      del.textContent = "×";
-      del.setAttribute("aria-label", t("Excluir {name}", { name: img.alt }));
-      del.addEventListener("click", () => {
-        kept = kept.filter((k) => k !== image);
-        dropImage(image);
-        renderGallery();
-      });
-      item.append(link, text, del);
-      gallery.append(item);
-    }
-  }
-
-  store
-    .all()
-    .then((saved) => {
-      kept = [...kept, ...saved.map((s) => ({ ...s, url: URL.createObjectURL(s.blob) }))].sort((a, b) => b.at - a.at);
-      renderGallery();
-    })
-    .catch(() => {}); // no storage: the images of this visit stay in memory
 
   function clearSstvCanvas() {
     keepSstvImage();
@@ -324,7 +265,6 @@ export function createImagesPanel({
   });
 
   onLanguageChange(() => {
-    renderGallery();
     updateSstvStatusUi(state.sstvStatus, true);
     updateNoaaStatusUi(state.noaaStatus, true);
   });

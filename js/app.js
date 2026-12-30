@@ -24,6 +24,7 @@ import { createDecodersPanel } from "./ui-decoders.js";
 import { createDiagnosticsPanel } from "./ui-diagnostics.js";
 import { createEventsPanel } from "./ui-events.js";
 import { createImagesPanel } from "./ui-images.js";
+import { createLrptPanel } from "./ui-lrpt.js";
 import { createIqPanel } from "./ui-iq.js";
 import { createMemoriesPanel } from "./ui-memories.js";
 import { NOISE_SETTINGS, createNoisePanel } from "./ui-noise.js";
@@ -1705,8 +1706,11 @@ const setBandwidth = (bwHz) => {
   state.bandwidthHz = bwHz;
   syncBwUi();
 };
+// Images of the Demo and of captures are not stored
+const imageContext = () => ({ freqHz: getTunedFreqHz(), keep: state.deviceType === "hackrf" || state.deviceType === "rtlsdr" });
+const lrpt = createLrptPanel({ context: imageContext, setMode, setBandwidth, resetDecoders, tuneToFrequency });
 const images = createImagesPanel({
-  context: () => ({ freqHz: getTunedFreqHz(), keep: state.deviceType === "hackrf" || state.deviceType === "rtlsdr" }),
+  context: imageContext,
   setMode,
   setBandwidth,
   resetDecoders,
@@ -1717,6 +1721,7 @@ const decoders = createDecodersPanel({
   radar,
   signals,
   images,
+  lrpt,
   syncDspConfig,
   setMode,
   setBandwidth,
@@ -1776,14 +1781,18 @@ const satellites = createSatellitesPanel({
   },
   onPassStart: () => {
     images.keepSstvImage();
+    lrpt.keep();
     images.countImages(); // from zero
+    lrpt.countImages();
     resetDecoders("sstv");
+    resetDecoders("lrpt");
   },
   onPassEnd: ({ sat, channel, pass }) => {
     followingSatellite = false;
     scheduleSettingsSave();
     images.keepSstvImage();
-    const n = images.countImages();
+    lrpt.keep();
+    const n = images.countImages() + lrpt.countImages();
     events.add({
       type: "satellite",
       freqHz: channel.freqHz,
@@ -1870,6 +1879,7 @@ showVersion();
 remote.openFromAddress();
 images.clearSstvCanvas();
 images.clearNoaaCanvas();
+lrpt.clear();
 
 // Register PWA Service Worker
 if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost" || location.hostname === "127.0.0.1")) {
