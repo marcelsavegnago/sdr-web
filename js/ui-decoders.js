@@ -1,4 +1,5 @@
-// Decoders tab: CW, APRS and RDS panels, routing of decoded data and export
+// Decoders tab: CW, APRS, POCSAG and RDS panels, routing of decoded data and export
+import { AIS_CHANNELS } from "./ais.js";
 import { $, setActive, escapeHtml, triggerDownload } from "./dom.js";
 import { state } from "./state.js";
 
@@ -7,9 +8,12 @@ export function createDecodersPanel({
   signals,
   images,
   syncDspConfig,
+  setMode,
+  setBandwidth,
+  tuneToFrequency,
   resetEngineDecoders,
 }) {
-  const { adsbTracker, radarMap, refreshAdsbUi, renderAcarsFeed } = radar;
+  const { adsbTracker, vesselTracker, radarMap, refreshAdsbUi, refreshAisUi, handleAisMessages, renderAcarsFeed } = radar;
   const { renderIsmUi, updateSubtoneUi } = signals;
   const {
     clearSstvCanvas,
@@ -36,6 +40,9 @@ export function createDecodersPanel({
   const cwConsole = $("cwConsole");
   const aprsCountBadge = $("aprsCountBadge");
   const aprsFeed = $("aprsFeed");
+  const pocsagCountBadge = $("pocsagCountBadge");
+  const pocsagFeed = $("pocsagFeed");
+  const nmeaLines = []; // AIS messages as received, for the export
 
   function resetDecoders(which = "all") {
     if (which === "all" || which === "cw") {
@@ -57,6 +64,15 @@ export function createDecodersPanel({
     if (which === "all" || which === "acars") {
       state.acarsMessages = [];
       renderAcarsFeed();
+    }
+    if (which === "all" || which === "ais") {
+      vesselTracker.clear();
+      nmeaLines.length = 0;
+      refreshAisUi();
+    }
+    if (which === "all" || which === "pocsag") {
+      state.pocsagMessages = [];
+      renderPocsagFeed();
     }
     if (which === "all" || which === "ism433") {
       state.ismSensors.clear();
@@ -83,7 +99,9 @@ export function createDecodersPanel({
   function updateDecoderBadgeCount() {
     const count =
       adsbTracker.size +
+      vesselTracker.size +
       state.acarsMessages.length +
+      state.pocsagMessages.length +
       state.aprsPackets.length +
       state.ismSensors.size +
       (state.rds && state.rds.synced ? 1 : 0);
@@ -138,6 +156,29 @@ export function createDecodersPanel({
     }
   }
 
+  function renderPocsagFeed() {
+    pocsagCountBadge.textContent = `${state.pocsagMessages.length} msg`;
+    if (state.pocsagMessages.length === 0) {
+      pocsagFeed.innerHTML = '<p class="empty-msg">Nenhuma mensagem de pager (no Demo, tente 439.9875 MHz NFM).</p>';
+      return;
+    }
+    pocsagFeed.innerHTML = "";
+    for (const m of state.pocsagMessages.slice(0, 40)) {
+      const el = document.createElement("div");
+      el.className = "aprs-item";
+      const lost = m.lost ? ` · ${m.lost} ${m.lost === 1 ? "trecho perdido" : "trechos perdidos"} (□)` : "";
+      el.innerHTML = `
+        <div class="aprs-top">
+          <span>Endereço ${m.address}</span>
+          <span>${new Date(m.timestamp).toLocaleTimeString("pt-BR")}</span>
+        </div>
+        <div class="aprs-path">${m.baud} baud · função ${m.func}${lost}</div>
+        <div class="aprs-info">${escapeHtml(m.text || "(aviso sem texto)")}</div>
+      `;
+      pocsagFeed.appendChild(el);
+    }
+  }
+
   function handleDecodedOutput(decoded) {
     if (decoded.cwWpm) {
       state.cwWpm = decoded.cwWpm;
@@ -170,6 +211,17 @@ export function createDecodersPanel({
       }
       if (state.acarsMessages.length > 100) state.acarsMessages.length = 100;
       renderAcarsFeed();
+      updateDecoderBadgeCount();
+    }
+    if (decoded.aisMessages && decoded.aisMessages.length > 0) {
+      for (const m of decoded.aisMessages) nmeaLines.push(...m.nmea);
+      if (nmeaLines.length > 5000) nmeaLines.splice(0, nmeaLines.length - 5000);
+      handleAisMessages(decoded.aisMessages);
+    }
+    if (decoded.pocsagMessages && decoded.pocsagMessages.length > 0) {
+      state.pocsagMessages.unshift(...decoded.pocsagMessages.slice().reverse());
+      if (state.pocsagMessages.length > 100) state.pocsagMessages.length = 100;
+      renderPocsagFeed();
       updateDecoderBadgeCount();
     }
     if (decoded.ismPackets && decoded.ismPackets.length > 0) {
@@ -218,6 +270,12 @@ export function createDecodersPanel({
 
   btnDecClear.addEventListener("click", () => resetDecoders("all"));
 
+  $("btnQuickAis").addEventListener("click", async () => {
+    setMode("NFM");
+    setBandwidth(25_000);
+    await tuneToFrequency(AIS_CHANNELS[0].freqHz);
+  });
+
   btnDecExportJson.addEventListener("click", () => {
     const payload = {
       exportedAt: new Date().toISOString(),
@@ -226,6 +284,8 @@ export function createDecodersPanel({
       aprs: state.aprsPackets,
       adsb: adsbTracker.getAircraft(),
       acars: state.acarsMessages,
+      ais: { vessels: vesselTracker.getVessels(), nmea: nmeaLines },
+      pocsag: state.pocsagMessages,
     };
     triggerDownload("sdr-web-decoders.json", JSON.stringify(payload, null, 2), "application/json");
   });
@@ -250,6 +310,15 @@ export function createDecodersPanel({
       "",
       `--- ACARS (${state.acarsMessages.length} mensagens) ---`,
       ...state.acarsMessages.map((m) => `[${new Date(m.timestamp).toISOString()}] ${m.registration} ${m.flight} [${m.label}] ${m.text}`),
+      "",
+      `--- AIS (${vesselTracker.size} navios) ---`,
+      ...vesselTracker.getVessels().map((v) => `${v.mmsi} ${v.name || "-"} spd=${v.speedKt ?? "-"}kt cog=${v.courseDeg ?? "-"} pos=${v.lat?.toFixed(4) ?? "-"},${v.lon?.toFixed(4) ?? "-"}`),
+      "",
+      "--- AIS (NMEA 0183) ---",
+      ...nmeaLines,
+      "",
+      `--- POCSAG (${state.pocsagMessages.length} mensagens) ---`,
+      ...state.pocsagMessages.map((m) => `[${new Date(m.timestamp).toISOString()}] ${m.address} F${m.func} ${m.baud} ${m.text}`),
     ];
     triggerDownload("sdr-web-decoders.txt", lines.join("\n"), "text/plain;charset=utf-8");
   });

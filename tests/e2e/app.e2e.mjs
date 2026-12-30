@@ -131,6 +131,24 @@ test("Demo ACARS, APRS, ISM, SSTV and NOAA reach the decoder panels", async () =
   assert.match(await text("acarsCountBadge"), /^0 msg/);
 });
 
+test("Demo ships reach the map, and pager messages their panel", async () => {
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  await openTab("decoders");
+  await page.click("#btnQuickAis");
+  await waitText("aisCountBadge", /^3 navios/);
+  await waitText("aisList", /SDRWEB CARGA/);
+  await page.click("#btnOpenMapFromAis");
+  await waitText("radarCountBadge", /3 navios/);
+  await waitText("radarInfo", /MMSI 71000000\d/);
+  assert.equal(await page.locator("#radarAcTableBody tr").count(), 3);
+  await page.evaluate(() => window.__sdrApp.tuneToMemory(window.__sdrApp.memoryStore.getById("mem-pocsag-dapnet")));
+  await waitText("pocsagFeed", /mensagem simulada de pager/);
+  await page.click("#btnDecClear");
+  assert.match(await text("aisCountBadge"), /^0 navios/);
+  assert.match(await text("pocsagCountBadge"), /^0 msg/);
+});
+
 test("A manual recording appears in the list", async () => {
   await page.click("#btnDemo");
   await waitText("statusText", /Demo/);

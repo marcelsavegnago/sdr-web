@@ -4,6 +4,14 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 32
+
+- **Navios no mapa (AIS):** nome, velocidade, rumo, tipo e destino, com os dois canais (161,975 e 162,025 MHz) recebidos ao mesmo tempo. A exportação em .txt e .json inclui as mensagens em NMEA, que programas de navegação leem.
+- **Pagers (POCSAG):** mensagens de texto e de números a 512, 1200 e 2400 baud. O Registro guarda só o endereço, sem o texto, porque as mensagens podem ser particulares.
+- Canais prontos "AIS (navios)" e "POCSAG DAPNET", que também funcionam no Demo.
+- Em janelas baixas, os níveis em dB do espectro não ficam mais um sobre o outro.
+- Os dois decodificadores foram testados só com sinais simulados. Se você receber um sinal real, [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).
+
 ## Versão 31
 
 - Em janelas baixas, o waterfall não cobre mais os botões do mapa no modo Dividido, como Referência e Mapa Dark.

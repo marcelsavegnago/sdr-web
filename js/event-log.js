@@ -5,6 +5,8 @@ export const EVENT_TYPES = Object.freeze({
   aircraft: "Avião",
   acars: "ACARS",
   aprs: "APRS",
+  ship: "Navio (AIS)",
+  pager: "Pager",
   sensor: "Sensor 433 MHz",
   rds: "Emissora FM",
   subtone: "Subtom",
@@ -184,6 +186,15 @@ export class DecodeEvents {
     }
     for (const p of d.aprsPackets || []) {
       this._add({ type: "aprs", text: `${p.src} → ${p.dst}`, detail: p.info }, ctx);
+    }
+    for (const m of d.aisMessages || []) {
+      const ev = this._sighting(`v${m.mmsi}`, { type: "ship", text: m.name || `MMSI ${m.mmsi}`, detail: m.name ? `MMSI ${m.mmsi}` : "" }, ctx);
+      if (m.name && !ev.detail) this.log.update(ev, { text: m.name, detail: `MMSI ${m.mmsi}` }, ctx.keep);
+    }
+    for (const m of d.pocsagMessages || []) {
+      // What pagers receive may be private: the text stays out of the log, which is kept on disk
+      const kind = { alpha: "texto", numeric: "números", tone: "aviso sem texto" }[m.type];
+      this._add({ type: "pager", text: `Endereço ${m.address}`, detail: `${kind} · ${m.baud} baud` }, ctx);
     }
     for (const p of d.ismPackets || []) {
       const hum = p.humidity == null ? "" : ` · ${p.humidity} %`;

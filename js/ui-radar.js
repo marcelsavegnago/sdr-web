@@ -1,5 +1,6 @@
-// ADS-B list, ACARS feed and radar map
+// ADS-B and AIS lists, ACARS feed and radar map
 import { AdsbTracker } from "./adsb.js";
+import { NAV_STATUS, VesselTracker, shipTypeName } from "./ais.js";
 import { $, escapeHtml, setActive } from "./dom.js";
 import { RadarMapView } from "./map.js";
 import { loadRadarReference, parseRadarReference, saveRadarReference } from "./radar-ref.js";
@@ -17,6 +18,8 @@ export function createRadarPanel({
   const adsbCountBadge = $("adsbCountBadge");
   const adsbSideList = $("adsbSideList");
   const btnOpenRadarFromDec = $("btnOpenRadarFromDec");
+  const aisCountBadge = $("aisCountBadge");
+  const aisList = $("aisList");
   const acarsCountBadge = $("acarsCountBadge");
   const acarsFeed = $("acarsFeed");
   const btnRadarEngine = $("btnRadarEngine");
@@ -26,6 +29,7 @@ export function createRadarPanel({
   let reference = loadRadarReference(globalThis.localStorage);
 
   const adsbTracker = new AdsbTracker({ ttlMs: 90_000 });
+  const vesselTracker = new VesselTracker();
 
   const radarMap = new RadarMapView({
     canvasEl: $("radarCanvas"),
@@ -61,8 +65,10 @@ export function createRadarPanel({
   btnRadarCenter.addEventListener("click", () => radarMap.centerOn());
   btnRadarClearTrails.addEventListener("click", () => {
     adsbTracker.clearTrails();
+    vesselTracker.clearTrails();
     radarMap.clearTrails();
     refreshAdsbUi();
+    refreshAisUi();
   });
 
   // Reference position: receiver location typed by the user or read from the device
@@ -179,6 +185,57 @@ export function createRadarPanel({
     updateDecoderBadgeCount();
   }
 
+  function showVessel(v) {
+    setViewMode("map");
+    if (v.lat === null) return;
+    radarMap.selected = { kind: "ship", id: v.mmsi };
+    radarMap.centerOn(v.lat, v.lon, 40);
+    radarMap.setVessels(vesselTracker.getVessels());
+  }
+
+  $("btnOpenMapFromAis").addEventListener("click", () => {
+    const located = vesselTracker.getVessels().find((v) => v.lat !== null);
+    if (located) showVessel(located);
+    else setViewMode("map");
+  });
+
+  function refreshAisUi() {
+    const list = vesselTracker.getVessels();
+    radarMap.setVessels(list);
+    aisCountBadge.textContent = `${list.length} ${list.length === 1 ? "navio" : "navios"}`;
+    if (list.length === 0) {
+      aisList.innerHTML = '<p class="empty-msg">Nenhum navio (perto do mar ou de rios navegáveis, tente 161.975 MHz NFM).</p>';
+    } else {
+      aisList.innerHTML = "";
+      for (const v of list.slice(0, 200)) {
+        const el = document.createElement("div");
+        el.className = "adsb-mini-item";
+        const what = v.kind === "base" ? "Estação costeira" : v.kind === "aid" ? "Boia ou farol" : v.kind === "aircraft" ? "Aeronave de busca" : shipTypeName(v.shipType);
+        const details = [`MMSI ${v.mmsi}`, what, NAV_STATUS[v.status], v.destination && `para ${v.destination}`, v.lengthM && `${v.lengthM} m`];
+        el.innerHTML = `
+          <div class="aprs-top">
+            <span>${escapeHtml(v.name || v.mmsi)}</span>
+            <span>${v.speedKt === null ? "—" : `${v.speedKt} kt`}</span>
+          </div>
+          <div class="aprs-path">${escapeHtml(details.filter(Boolean).join(" · "))}</div>
+        `;
+        el.addEventListener("click", () => showVessel(v));
+        aisList.appendChild(el);
+      }
+    }
+    updateDecoderBadgeCount();
+  }
+
+  // A busy port sends dozens of messages per second
+  let aisTimer = null;
+  function handleAisMessages(messages) {
+    for (const m of messages) if (m.kind) vesselTracker.update(m);
+    aisTimer ??= setTimeout(() => {
+      aisTimer = null;
+      refreshAisUi();
+    }, 500);
+  }
+
   function renderAcarsFeed() {
     acarsCountBadge.textContent = `${state.acarsMessages.length} msg`;
     if (state.acarsMessages.length === 0) {
@@ -206,6 +263,9 @@ export function createRadarPanel({
   setInterval(() => {
     if (adsbTracker.size > 0) refreshAdsbUi();
   }, 2500);
+  setInterval(() => {
+    if (vesselTracker.size > 0) refreshAisUi(); // drops the ones not heard for long
+  }, 30_000);
 
-  return { adsbTracker, radarMap, setViewMode, refreshAdsbUi, renderAcarsFeed };
+  return { adsbTracker, vesselTracker, radarMap, setViewMode, refreshAdsbUi, refreshAisUi, handleAisMessages, renderAcarsFeed };
 }

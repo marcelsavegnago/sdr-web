@@ -41,6 +41,7 @@ export const state = {
   vgaGain: 20,
   amp: false,
   acarsMessages: [],
+  pocsagMessages: [],
   viewMode: "spectrum",
   ism433Mode: "auto",
   ismSensors: new Map(),

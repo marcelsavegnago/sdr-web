@@ -1,4 +1,4 @@
-// Interactive Radar & Map View (ADS-B Aircraft + APRS Stations)
+// Interactive Radar & Map View (ADS-B Aircraft + AIS Ships + APRS Stations)
 // Dual Engine:
 //   1) Built-in HiDPI Vector Radar Canvas (works 100% offline / PWA, zero CDN dependency)
 //   2) Leaflet + CartoDB Dark Matter (when online & window.L loaded gracefully)
@@ -32,6 +32,8 @@ function haversineKm(lat1, lon1, lat2, lon2) {
     Math.cos(lat1 * DEG_TO_RAD) * Math.cos(lat2 * DEG_TO_RAD) * Math.sin(dLon / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
+
+const vesselHeading = (v) => v.headingDeg ?? v.courseDeg ?? 0;
 
 export class RadarMapView {
   constructor({
@@ -69,11 +71,13 @@ export class RadarMapView {
     this._leafletAcMarkers = new Map();
     this._leafletAcTrails = new Map();
     this._leafletAprsMarkers = new Map();
+    this._leafletShips = new Map(); // mmsi -> { marker, trail }
     this._leafletRefMarker = null;
 
     this.aircraft = [];
+    this.vessels = []; // from VesselTracker
     this.aprsStations = new Map(); // src -> { src, lat, lon, info, path, symbol, timestamp }
-    this.selected = null; // { kind: "ac"|"aprs", id }
+    this.selected = null; // { kind: "ac"|"ship"|"aprs", id }
 
     this._dragging = false;
     this._dragMoved = false;
@@ -301,6 +305,39 @@ export class RadarMapView {
       }
     }
 
+    const shown = new Set();
+    for (const v of this.vessels) {
+      if (v.lat === null) continue;
+      shown.add(v.mmsi);
+      const icon = L.divIcon({
+        className: "leaflet-plane-div",
+        html: `<div class="leaflet-plane-wrap"><span class="leaflet-ship-icon" style="transform:rotate(${vesselHeading(v)}deg)">▲</span><span class="leaflet-plane-lbl">${escapeHtml(v.name || v.mmsi)}</span></div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+      });
+      const popup = `<strong>${escapeHtml(v.name || v.mmsi)}</strong> (MMSI ${escapeHtml(v.mmsi)})<br/>Vel: ${v.speedKt ?? "—"} kt · Rumo: ${v.courseDeg ?? "—"}°<br/>Pos: ${v.lat.toFixed(4)}, ${v.lon.toFixed(4)}`;
+      const points = v.trail.map((p) => [p.lat, p.lon]);
+      let ship = this._leafletShips.get(v.mmsi);
+      if (!ship) {
+        ship = {
+          marker: L.marker([v.lat, v.lon], { icon }).bindPopup(popup).addTo(this._leafletMap),
+          trail: L.polyline(points, { color: "#fb923c", weight: 2, opacity: 0.7 }).addTo(this._leafletMap),
+        };
+        this._leafletShips.set(v.mmsi, ship);
+      } else {
+        ship.marker.setLatLng([v.lat, v.lon]);
+        ship.marker.setIcon(icon);
+        ship.marker.setPopupContent(popup);
+        ship.trail.setLatLngs(points);
+      }
+    }
+    for (const [mmsi, { marker, trail }] of this._leafletShips) {
+      if (shown.has(mmsi)) continue;
+      marker.remove();
+      trail.remove();
+      this._leafletShips.delete(mmsi);
+    }
+
     // APRS markers
     for (const st of this.aprsStations.values()) {
       const popup = `<strong>APRS: ${escapeHtml(st.src)}</strong><br/>${escapeHtml(st.comment || st.info)}<br/>${st.lat.toFixed(4)}, ${st.lon.toFixed(4)}`;
@@ -354,6 +391,14 @@ export class RadarMapView {
     else this.render();
   }
 
+  setVessels(list) {
+    this.vessels = list;
+    this._renderTable();
+    this._renderInfoPanel();
+    if (this.engine === "leaflet") this._syncLeaflet();
+    else this.render();
+  }
+
   addAprsStation(pkt) {
     if (!pkt || !pkt.position) return;
     this.aprsStations.set(pkt.src, {
@@ -388,14 +433,19 @@ export class RadarMapView {
 
   _updateCounts() {
     if (this.countBadgeEl) {
-      this.countBadgeEl.textContent = `${this.aircraft.length} aviões · ${this.aprsStations.size} APRS`;
+      const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+      this.countBadgeEl.textContent = [
+        count(this.aircraft.length, "avião", "aviões"),
+        count(this.vessels.length, "navio", "navios"),
+        `${this.aprsStations.size} APRS`,
+      ].join(" · ");
     }
   }
 
   _renderTable() {
     this._updateCounts();
     if (!this.tableBodyEl) return;
-    if (this.aircraft.length === 0) {
+    if (this.aircraft.length === 0 && this.vessels.length === 0) {
       this.tableBodyEl.innerHTML =
         '<tr><td colspan="5" class="empty-msg">Nenhuma aeronave ADS-B (sintonize 1090.000 MHz @ 2 MSPS).</td></tr>';
       return;
@@ -428,6 +478,26 @@ export class RadarMapView {
       });
       this.tableBodyEl.appendChild(tr);
     }
+    for (const v of this.vessels.slice(0, 200)) {
+      const tr = document.createElement("tr");
+      tr.className = "radar-ac-row";
+      tr.classList.toggle("selected", this.selected?.kind === "ship" && this.selected.id === v.mmsi);
+      const heading = v.headingDeg ?? v.courseDeg;
+      tr.innerHTML = `
+        <td><strong>${escapeHtml(v.name || v.mmsi)}</strong><span class="sub-icao">${escapeHtml(v.name ? v.mmsi : "MMSI")}</span></td>
+        <td>mar</td>
+        <td>${v.speedKt === null ? "—" : `${v.speedKt} kt`}</td>
+        <td>${heading === null ? "—" : `${String(Math.round(heading) % 360).padStart(3, "0")}°`}</td>
+        <td>${v.lat === null ? "—" : `${Math.round(haversineKm(this.refLat, this.refLon, v.lat, v.lon))} km`}</td>
+      `;
+      tr.addEventListener("click", () => {
+        this.selected = { kind: "ship", id: v.mmsi };
+        if (v.lat !== null) this.centerOn(v.lat, v.lon, Math.min(this.rangeKm, 40));
+        this._renderTable();
+        this._renderInfoPanel();
+      });
+      this.tableBodyEl.appendChild(tr);
+    }
   }
 
   _renderInfoPanel() {
@@ -452,6 +522,15 @@ export class RadarMapView {
           ? `${ac.lat.toFixed(4)}, ${ac.lon.toFixed(4)}`
           : "aguardando CPR";
       this.infoEl.innerHTML = `<span>✈ <strong>${escapeHtml(ac.callsign || ac.icao)}</strong> (${escapeHtml(ac.icao)}) · ${escapeHtml(formatAlt(ac.altitudeFt))} · ${ac.speedKt ?? "—"} kt · ${ac.headingDeg ?? "—"}°${escapeHtml(vr)} · ${pos}</span>`;
+    } else if (this.selected.kind === "ship") {
+      const v = this.vessels.find((s) => s.mmsi === this.selected.id);
+      if (!v) {
+        this.selected = null;
+        this._renderInfoPanel();
+        return;
+      }
+      const pos = v.lat === null ? "sem posição" : `${v.lat.toFixed(4)}, ${v.lon.toFixed(4)}`;
+      this.infoEl.innerHTML = `<span>▲ <strong>${escapeHtml(v.name || v.mmsi)}</strong> (MMSI ${escapeHtml(v.mmsi)}) · ${v.speedKt ?? "—"} kt · ${v.courseDeg ?? "—"}°${v.destination ? ` · para ${escapeHtml(v.destination)}` : ""} · ${pos}</span>`;
     } else if (this.selected.kind === "aprs") {
       const st = this.aprsStations.get(this.selected.id);
       if (!st) {
@@ -611,6 +690,49 @@ export class RadarMapView {
       ctx.restore();
 
       this._hitTargets.push({ kind: "aprs", id: st.src, x: pt.x, y: pt.y, data: st });
+    }
+
+    // Draw AIS ships: a hull when under way, a dot for what does not move
+    for (const v of this.vessels) {
+      if (v.lat === null) continue;
+      const isSel = this.selected?.kind === "ship" && this.selected.id === v.mmsi;
+      const color = isSel ? "#fbbf24" : "#fb923c";
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.6;
+      ctx.beginPath();
+      v.trail.forEach((p, i) => {
+        const tp = this._latLonToXY(p.lat, p.lon, w, h);
+        if (i === 0) ctx.moveTo(tp.x, tp.y);
+        else ctx.lineTo(tp.x, tp.y);
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      const pt = this._latLonToXY(v.lat, v.lon, w, h);
+      if (pt.x < -40 || pt.x > w + 40 || pt.y < -40 || pt.y > h + 40) continue;
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = "#431407";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      if (v.kind === "ship") {
+        ctx.rotate(vesselHeading(v) * DEG_TO_RAD);
+        ctx.moveTo(0, -9);
+        ctx.lineTo(4, -3);
+        ctx.lineTo(4, 7);
+        ctx.lineTo(-4, 7);
+        ctx.lineTo(-4, -3);
+        ctx.closePath();
+      } else ctx.arc(0, 0, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.restore();
+      ctx.fillStyle = "#fed7aa";
+      ctx.font = "bold 10px ui-monospace, monospace";
+      ctx.fillText(v.name || v.mmsi, pt.x + 11, pt.y + 3);
+      this._hitTargets.push({ kind: "ship", id: v.mmsi, x: pt.x, y: pt.y, data: v });
     }
 
     // Draw ADS-B aircraft trails + rotated airplane icons + labels

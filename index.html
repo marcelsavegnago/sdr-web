@@ -132,13 +132,13 @@
             <div class="radar-toolbar">
               <div class="radar-title-group">
                 <strong>Radar &amp; Mapa ao Vivo</strong>
-                <span class="dec-badge" id="radarCountBadge">0 aviões · 0 APRS</span>
+                <span class="dec-badge" id="radarCountBadge">0 aviões · 0 navios · 0 APRS</span>
               </div>
               <div class="radar-actions">
                 <button type="button" class="btn btn-ghost btn-xs" id="btnRadarEngine" title="Alternar entre Radar Vetorial offline e Mapa Dark (Leaflet)">Mapa Dark</button>
                 <button type="button" class="btn btn-ghost btn-xs" id="btnRadarCenter" title="Centralizar na posição de referência">Centralizar</button>
                 <button type="button" class="btn btn-ghost btn-xs" id="btnRadarRef" title="Definir a posição do seu receptor">Referência</button>
-                <button type="button" class="btn btn-ghost btn-xs" id="btnRadarClearTrails" title="Limpar trilhas de voo">Limpar trilhas</button>
+                <button type="button" class="btn btn-ghost btn-xs" id="btnRadarClearTrails" title="Limpar as trilhas de aviões e navios">Limpar trilhas</button>
               </div>
             </div>
             <form class="radar-ref-form hidden" id="radarRefForm">
@@ -160,7 +160,7 @@
                 <table class="radar-table">
                   <thead>
                     <tr>
-                      <th>Voo / ICAO</th>
+                      <th>Voo / navio</th>
                       <th>Alt</th>
                       <th>Vel</th>
                       <th>Proa</th>
@@ -557,6 +557,8 @@
                 <button type="button" class="mode-btn active" aria-pressed="true" data-decoder-mode="auto">Auto</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="adsb">ADS-B</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="acars">ACARS</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="ais">AIS</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="pocsag">POCSAG</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="cw">CW</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="aprs">APRS</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="rds">RDS</button>
@@ -589,6 +591,33 @@
               <div class="acars-feed" id="acarsFeed">
                 <p class="empty-msg">Nenhuma mensagem ACARS válida (tente 131.550 MHz AM).</p>
               </div>
+            </div>
+
+            <!-- AIS Card -->
+            <div class="dec-card" id="aisCard">
+              <div class="dec-card-head">
+                <strong>AIS (navios)</strong>
+                <div class="btn-row-tight">
+                  <span class="dec-badge" id="aisCountBadge">0 navios</span>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnQuickAis" title="Sintonizar 161.975 MHz NFM; 162.025 MHz é decodificado junto">Sintonizar</button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnOpenMapFromAis" title="Ver os navios no mapa">Mapa</button>
+                </div>
+              </div>
+              <div class="adsb-side-list" id="aisList">
+                <p class="empty-msg">Nenhum navio (perto do mar ou de rios navegáveis, tente 161.975 MHz NFM).</p>
+              </div>
+            </div>
+
+            <!-- POCSAG Card -->
+            <div class="dec-card" id="pocsagCard">
+              <div class="dec-card-head">
+                <strong>POCSAG (pagers)</strong>
+                <span class="dec-badge" id="pocsagCountBadge">0 msg</span>
+              </div>
+              <div class="aprs-feed" id="pocsagFeed">
+                <p class="empty-msg">Nenhuma mensagem de pager (no Demo, tente 439.9875 MHz NFM).</p>
+              </div>
+              <p class="ism-note">Mensagens de pager podem ser particulares: não as divulgue. O Registro guarda só o endereço, sem o texto.</p>
             </div>
 
             <!-- FM RDS Card -->

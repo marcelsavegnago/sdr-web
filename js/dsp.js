@@ -1,9 +1,11 @@
-import { ChannelBank } from "./channels.js";
+import { ChannelBank, USABLE_BAND } from "./channels.js";
 import { ImpulseBlanker, ListeningFilter } from "./noise.js";
 import { StereoDecoder } from "./stereo.js";
 import { CwDecoder, AprsDecoder, RdsDecoder } from "./decoders.js";
 import { AdsbDecoder } from "./adsb.js";
 import { AcarsDecoder } from "./acars.js";
+import { AisDecoder, AIS_CENTER_HZ } from "./ais.js";
+import { PocsagDecoder } from "./pocsag.js";
 import { Ism433Decoder, EnvelopeDecimator, ISM_433_FREQ_HZ } from "./ism433.js";
 import { SubtoneDetector } from "./ctcss.js";
 import { SstvDecoder, SSTV_ISS_FREQ_HZ } from "./sstv.js";
@@ -443,6 +445,61 @@ export class FirDecimator {
   }
 }
 
+/** Writes the I/Q samples, shifted by `step` radians per sample, to bufI and bufQ. */
+function shiftFrequency(iq, numPairs, step, startPhase, bufI, bufQ, offset) {
+  const stepCos = Math.cos(step);
+  const stepSin = Math.sin(step);
+  // Rotating a vector is much cheaper than a sine and a cosine per sample; starting
+  // again from the exact phase now and then keeps rounding errors from adding up.
+  for (let start = 0; start < numPairs; start += 1024) {
+    const end = Math.min(numPairs, start + 1024);
+    const phase = startPhase + step * start;
+    let cosP = Math.cos(phase);
+    let sinP = Math.sin(phase);
+    for (let i = start; i < end; i++) {
+      const rawI = iq[i * 2];
+      const rawQ = iq[i * 2 + 1];
+      bufI[offset + i] = rawI * cosP - rawQ * sinP;
+      bufQ[offset + i] = rawI * sinP + rawQ * cosP;
+      const nextCos = cosP * stepCos - sinP * stepSin;
+      sinP = cosP * stepSin + sinP * stepCos;
+      cosP = nextCos;
+    }
+  }
+}
+
+/** One channel of the band as I/Q samples at a lower rate, for decoders with their own receiver. */
+export class ChannelTuner {
+  constructor() {
+    this._decimator = new FirDecimator();
+    this._phase = 0;
+  }
+
+  reset() {
+    this._decimator.reset();
+    this._phase = 0;
+  }
+
+  /** The rate obtained is the closest one to targetRate that divides the input rate. */
+  process(iq, inputRate, offsetHz, targetRate, passHz, stopHz = null) {
+    const numPairs = iq.length >>> 1;
+    const factor = chooseDecimation(inputRate, targetRate);
+    const rate = inputRate / factor;
+    const step = (-2 * Math.PI * offsetHz) / inputRate;
+    this._decimator.configure(factor, inputRate, passHz, stopHz ?? rate - passHz);
+    const { i, q, offset } = this._decimator.begin(numPairs);
+    shiftFrequency(iq, numPairs, step, this._phase, i, q, offset);
+    this._phase = (this._phase + step * numPairs) % (2 * Math.PI);
+    const count = this._decimator.finish(numPairs);
+    const out = new Float32Array(count * 2);
+    for (let k = 0; k < count; k++) {
+      out[2 * k] = this._decimator.outI[k];
+      out[2 * k + 1] = this._decimator.outQ[k];
+    }
+    return { iq: out, rate };
+  }
+}
+
 const NOISE_SEGMENTS = 32;
 const NOISE_FFT_SIZE = 256; // this runs on every block: a larger one costs more than the demodulation
 
@@ -677,27 +734,8 @@ export class SdrDemodulator {
   /** Shift the channel to DC and decimate it; returns the number of output samples. */
   _downconvert(iq, numPairs, ncoStep) {
     const { i: bufI, q: bufQ, offset } = this._decimator.begin(numPairs);
-    const twoPi = Math.PI * 2;
-    const stepCos = Math.cos(ncoStep);
-    const stepSin = Math.sin(ncoStep);
-    // Rotating a vector is much cheaper than a sine and a cosine per sample; starting
-    // again from the exact phase now and then keeps rounding errors from adding up.
-    for (let start = 0; start < numPairs; start += 1024) {
-      const end = Math.min(numPairs, start + 1024);
-      const phase = this._ncoPhase + ncoStep * start;
-      let cosP = Math.cos(phase);
-      let sinP = Math.sin(phase);
-      for (let i = start; i < end; i++) {
-        const rawI = iq[i * 2];
-        const rawQ = iq[i * 2 + 1];
-        bufI[offset + i] = rawI * cosP - rawQ * sinP;
-        bufQ[offset + i] = rawI * sinP + rawQ * cosP;
-        const nextCos = cosP * stepCos - sinP * stepSin;
-        sinP = cosP * stepSin + sinP * stepCos;
-        cosP = nextCos;
-      }
-    }
-    this._ncoPhase = (this._ncoPhase + ncoStep * numPairs) % twoPi;
+    shiftFrequency(iq, numPairs, ncoStep, this._ncoPhase, bufI, bufQ, offset);
+    this._ncoPhase = (this._ncoPhase + ncoStep * numPairs) % (2 * Math.PI);
     return this._decimator.finish(numPairs);
   }
 
@@ -1004,7 +1042,7 @@ export class DspEngine {
     this.channels = new ChannelBank(() => ({ demod: new SdrDemodulator(audioSampleRate), resampler: new LinearResampler() }));
     this.averaging = 0.62;
     this.peakHold = false;
-    this.decoderMode = "auto"; // "auto" | "cw" | "aprs" | "rds" | "off"
+    this.decoderMode = "auto"; // "auto" | "off" | one decoder: "cw", "aprs", "ais"...
     this.adsbEnabled = false;
     this.acarsEnabled = false;
     this.centerFreqHz = 0;
@@ -1013,6 +1051,8 @@ export class DspEngine {
     this.rdsDecoder = new RdsDecoder();
     this.adsbDecoder = new AdsbDecoder();
     this.acarsDecoder = new AcarsDecoder();
+    this.aisDecoder = new AisDecoder(() => new ChannelTuner());
+    this.pocsagDecoder = new PocsagDecoder();
     this.ism433Decoder = new Ism433Decoder();
     this.ismEnvelope = new EnvelopeDecimator();
     this.subtoneDetector = new SubtoneDetector();
@@ -1189,6 +1229,8 @@ export class DspEngine {
     if (which === "all" || which === "rds") this.rdsDecoder.reset();
     if (which === "all" || which === "adsb") this.adsbDecoder.reset();
     if (which === "all" || which === "acars") this.acarsDecoder.reset();
+    if (which === "all" || which === "ais") this.aisDecoder.reset();
+    if (which === "all" || which === "pocsag") this.pocsagDecoder.reset();
     if (which === "all" || which === "ism433") this.ism433Decoder.clear();
     if (which === "all" || which === "subtone") this.subtoneDetector.reset();
     if (which === "all" || which === "sstv") this.sstvDecoder.reset();
@@ -1200,6 +1242,13 @@ export class DspEngine {
     if (this.ism433Mode === "off") return false;
     const tuned = this.centerFreqHz + this.demod.offsetHz;
     return Math.abs(tuned - ISM_433_FREQ_HZ) <= 500_000;
+  }
+
+  /** AIS needs both of its channels inside the received band; in "auto", also one of them tuned. */
+  isAisActive(sampleRate) {
+    if (Math.abs(AIS_CENTER_HZ - this.centerFreqHz) + 35_000 > sampleRate * USABLE_BAND) return false;
+    if (this.decoderMode === "ais") return true;
+    return this.decoderMode === "auto" && Math.abs(this.centerFreqHz + this.demod.offsetHz - AIS_CENTER_HZ) <= 50_000;
   }
 
   isSstvActive() {
@@ -1260,7 +1309,10 @@ export class DspEngine {
     const spec = this.fft.computeSpectrumDb(iqInterleaved, this.averaging, this.peakHold);
     // CTCSS and DCS only exist in narrowband FM: in broadcast FM, the bass of the music looks like tones
     const runSubtone = this.subtoneEnabled && this.demod.mode === "NFM";
-    if (runSubtone) {
+    const runAis = this.isAisActive(sampleRate);
+    const runPocsag = this.demod.mode === "NFM" && (this.decoderMode === "pocsag" || (this.decoderMode === "auto" && !runAis));
+    const tapDiscriminator = runSubtone || runPocsag;
+    if (tapDiscriminator) {
       const pairs = iqInterleaved.length >>> 1;
       this.demod._subBuf = new Float32Array(pairs + 16);
       this.demod._subIdx = 0;
@@ -1317,11 +1369,11 @@ export class DspEngine {
     // The automatic squelch only silences what is heard: decoders also read weaker signals.
     const decodeOpen = squelchOpen || this.demod.squelchAuto;
     if (!squelchOpen) heard = new Float32Array(heard.length);
-    if (runSubtone && this.demod.mode !== this._subtoneMode) {
+    if (tapDiscriminator && this.demod.mode !== this._subtoneMode) {
       this.subtoneResampler.reset();
       this._subtoneMode = this.demod.mode;
     }
-    if (runSubtone && subBuf && subBuf.length) {
+    if (tapDiscriminator && subBuf && subBuf.length) {
       subBuf = this.subtoneResampler.process(subBuf, actualAudioRate, targetAudioRate);
     }
     const mode = this.demod.mode;
@@ -1333,6 +1385,8 @@ export class DspEngine {
     let rds = null;
     let adsbFrames = [];
     let acarsMessages = [];
+    let aisMessages = [];
+    let pocsagMessages = [];
     let ismPackets = [];
     let ismStats = null;
     let subtone = null;
@@ -1364,6 +1418,12 @@ export class DspEngine {
       }
       if (runAcars && decodeOpen) {
         acarsMessages = this.acarsDecoder.processAudio(audio, effAudioRate);
+      }
+      if (runAis) {
+        aisMessages = this.aisDecoder.processIq(iqInterleaved, sampleRate, this.centerFreqHz);
+      }
+      if (runPocsag && subBuf && subBuf.length) {
+        pocsagMessages = this.pocsagDecoder.process(subBuf, effAudioRate);
       }
     }
 
@@ -1414,6 +1474,8 @@ export class DspEngine {
         rds,
         adsbFrames,
         acarsMessages,
+        aisMessages,
+        pocsagMessages,
         ismPackets,
         ismStats,
         sstvRows,

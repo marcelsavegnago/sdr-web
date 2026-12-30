@@ -74,7 +74,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 - **Audio recording:** manual or squelch-triggered 16-bit PCM WAV recording. Audio recordings and I/Q captures are kept by the browser, on your disk, until you delete them; past 1 GB, the oldest automatic audio clips are removed.
 - **Raw I/Q recording and playback:** save everything the radio receives as a [SigMF](https://sigmf.org) capture (up to 1 GB) and play it back later as if it were a radio. Captures from other programs also open (`ci8`, `cu8`, `ci16_le`, and `cf32_le`).
 - **Watched channels:** up to 4 voice channels (NFM or AM) in the same band are received along with the tuned one. Each transmission is recorded and logged, and they can be heard at the same time.
-- **Event log:** aircraft, ACARS and APRS messages, sensors, stations, subtones, scanner hits, recordings, radio dropouts and an hourly reception summary are kept in the browser (up to 50,000), with search, filters and CSV export.
+- **Event log:** aircraft, ships, ACARS and APRS messages, pager calls (without their text), sensors, stations, subtones, scanner hits, recordings, radio dropouts and an hourly reception summary are kept in the browser (up to 50,000), with search, filters and CSV export.
 - **Automatic reconnection:** if the USB cable comes loose, reception resumes by itself when the radio is back, with the same tuning, rate and scanner. Antenna power comes back off.
 - **Stays awake:** while the radio is receiving and the page is visible, the computer does not go to sleep. It can be turned off in the Radio tab.
 - **Reception diagnostics:** the **PERDAS** indicator counts lost samples: blocks discarded by the computer, gaps in USB delivery, and overruns reported by the HackRF firmware (USB API 1.06 or later).
@@ -98,6 +98,8 @@ All screenshots below were captured from the running app in **Demo** mode, using
 | **ADS-B** | Detects Mode-S preambles and PPM frames, verifies CRC-24, and decodes **DF17** callsigns, altitudes, CPR positions, speeds, headings, and vertical rates. Aircraft expire after 90 seconds of inactivity. | 1090 MHz, 2 MSPS |
 | **ACARS** | Demodulates 2400-baud MSK, checks parity and CRC-16, and extracts aircraft registration, flight, label, and message text. | 131.550 MHz AM |
 | **APRS** | Demodulates 1200-baud AFSK (Bell 202), validates HDLC and CRC-16, parses AX.25 packets, and plots stations on the map (uncompressed, compressed, and Mic-E positions). | 144.390 MHz NFM (Demo), 145.570 MHz in Brazil |
+| **AIS** | Receives both channels at once (9600-baud GMSK), checks CRC-16, and shows ships on the map with name, speed, course, type, and destination, plus base stations and buoys. Exports NMEA 0183. Tested with simulated signals only. | 161.975 and 162.025 MHz NFM |
+| **POCSAG** | Reads pagers at 512, 1200, and 2400 baud, correcting up to two bits per codeword (BCH): address, function, and text or numeric message. Tested with simulated signals only. | 439.9875 MHz NFM (Demo and the DAPNET amateur network) |
 | **RDS** | Extracts the 57 kHz subcarrier from WFM and decodes FM station data: PI, station name (PS), and RadioText (RT). | 99.500 MHz WFM |
 | **CW Morse** | Uses a 700 Hz Goertzel filter and an adaptive threshold, automatically estimating speed from 8 to 35 WPM. | 144.100 MHz CW |
 | **ISM 433.92 MHz** | Decodes OOK/PPM weather telemetry from **Nexus/Rubicson** and **Prologue** sensors: ID, channel, temperature, humidity, and battery status. Export as JSON or CSV. | 433.920 MHz AM |
@@ -105,7 +107,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 | **SSTV** | Automatically detects VIS codes and renders **Martin M1/M2**, **Scottie S1/S2**, **Robot 36**, and **PD120** line by line. Includes manual mode selection, slant correction, and PNG download. | 145.800 MHz NFM |
 | **NOAA APT** | Demodulates the 2400 Hz AM subcarrier and locks onto Sync A/B. Switch between black-and-white, MSA false-color, and thermal IR palettes, then download a PNG. NOAA shut down its APT satellites (15, 18, and 19) in 2025, so this works with the simulated Demo signal. | 137.100 MHz wide NFM (Demo) |
 
-- **Interactive radar map:** switch between **Espectro** (Spectrum), **Mapa Radar** (Radar Map), and **Dividido** (Split) views. Aircraft markers rotate with their heading and leave flight trails; the accompanying table lists altitude, speed, heading, and distance, and APRS stations appear on the same map.
+- **Interactive radar map:** switch between **Espectro** (Spectrum), **Mapa Radar** (Radar Map), and **Dividido** (Split) views. Aircraft markers rotate with their heading and leave flight trails; the accompanying table lists altitude, speed, heading, and distance, and ships and APRS stations appear on the same map.
 - **Two map engines:** an online dark map powered by **Leaflet** and CARTO Dark Matter, or a built-in **offline vector radar** that needs no internet connection. Use the **Referência** button to set your receiver position, which is stored only in your browser; the default is the public location of Ribeirão Preto Airport (SBRP).
 - **One-click ADS-B:** the **✈ Radar ADS-B** button tunes to 1090 MHz, sets 2 MSPS, applies high receiver gain, enables the decoder, and opens the radar (split view on larger screens).
 - **Decoder exports:** export decoded messages as TXT or JSON.
@@ -241,6 +243,9 @@ sdr-web/
 | [`js/aprs-position.js`](js/aprs-position.js) | APRS position formats |
 | [`js/adsb.js`](js/adsb.js) | ADS-B Mode-S decoder, position decoding, and aircraft tracker |
 | [`js/acars.js`](js/acars.js) | ACARS MSK demodulator and message parser |
+| [`js/ais.js`](js/ais.js) | AIS receiver, message parser, and ship tracking |
+| [`js/pocsag.js`](js/pocsag.js) | POCSAG pager decoder |
+| [`js/fsk.js`](js/fsk.js) | Finds the start of transmissions for AIS and POCSAG |
 | [`js/map.js`](js/map.js) | Offline vector radar and Leaflet dark map |
 | [`js/radar-ref.js`](js/radar-ref.js) | Radar reference position |
 | [`js/settings.js`](js/settings.js) | Settings and last channel, stored in the browser |
