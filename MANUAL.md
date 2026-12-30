@@ -177,13 +177,13 @@ O SDR Web não decodifica rádios digitais de voz, como DMR e P25, nem comunica�
 ## 8. Aviões no mapa (ADS-B)
 
 1. Conecte o rádio, com a antena perto de uma janela ou ao ar livre. O sinal vem em linha reta do avião.
-2. Clique em **✈ Radar ADS-B**. O aplicativo ajusta a frequência, a taxa e o ganho, e abre o mapa.
-3. Clique em **Referência** e digite a sua posição, ou use **Usar minha localização**. As distâncias são contadas a partir dela. Sem isso, o centro é o aeroporto de Ribeirão Preto.
+2. Clique em **✈ Radar ADS-B**. O aplicativo ajusta a frequência, a taxa e o ganho. No computador, a tela passa para **Dividido**, com o espectro em cima e o mapa embaixo, e o painel abre na aba **Decodif.** No celular, aparece só o mapa.
+3. Na barra do mapa, clique em **Referência** e digite a sua posição, ou use **Usar minha localização**. As distâncias são contadas a partir dela. Sem isso, o centro é o aeroporto de Ribeirão Preto.
 4. Espere alguns minutos. Um avião pode aparecer na tabela antes de aparecer no mapa, porque a posição vem em mensagens separadas.
 
 O botão **Mapa Dark** troca o radar simples, que funciona sem internet, por um mapa de ruas, que precisa dela.
 
-**Ao terminar, reduza o ganho.** O radar usa ganho alto, que atrapalha as outras faixas. No HackRF, volte a LNA 24 dB e VGA 20 dB e desligue o pré-amplificador. No RTL-SDR, ligue o ganho automático.
+**Ao terminar,** clique em **Espectro** para voltar à tela normal e **reduza o ganho** na aba **Rádio**. O radar usa ganho alto, que atrapalha as outras faixas. No HackRF, volte a LNA 24 dB e VGA 20 dB e desligue o pré-amplificador. No RTL-SDR, ligue o ganho automático.
 
 ## 9. Memórias e scanner
 
