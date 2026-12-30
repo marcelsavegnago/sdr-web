@@ -10,7 +10,7 @@ import { IqRecorder } from "../js/iq-recorder.js";
 import { DATATYPES, openCapture } from "../js/sigmf.js";
 
 const BLOCK_PAIRS = 32768;
-const LISTS = ["adsbFrames", "acarsMessages", "aprsPackets", "ismPackets", "sstvRows", "noaaLines"];
+const LISTS = ["adsbFrames", "acarsMessages", "aprsPackets", "ismPackets", "aisMessages", "pocsagMessages", "sstvRows", "noaaLines"];
 
 async function decode(file, config = {}) {
   const cap = await openCapture([file]);
@@ -58,6 +58,8 @@ async function recordDemo(freqHz, sampleRate, mode, bandwidthHz, seconds) {
 test("A recorded Demo signal still decodes after being saved and reopened", async () => {
   check(await decode(await recordDemo(99_500_000, 1_024_000, "WFM", 180_000, 4)), { rdsPs: "SDR WEB" });
   check(await decode(await recordDemo(1_090_000_000, 2_000_000, "AM", 10_000, 2)), { adsbFrames: 3 });
+  check(await decode(await recordDemo(161_975_000, 1_024_000, "NFM", 12_500, 4)), { aisMessages: 1 });
+  check(await decode(await recordDemo(439_987_500, 1_024_000, "NFM", 12_500, 4)), { pocsagMessages: 1 });
 });
 
 const dir = fileURLToPath(new URL("./captures/", import.meta.url));

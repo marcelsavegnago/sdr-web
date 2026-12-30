@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Manual (em português)
+    url: https://github.com/marcelsavegnago/sdr-web/blob/main/MANUAL.md#14-problemas-comuns
+    about: Problemas comuns e como resolver. / Common problems and fixes, in Portuguese.

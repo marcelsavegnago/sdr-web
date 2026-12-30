@@ -300,7 +300,7 @@ Si modificas archivos de la aplicación para publicarla, aumenta en 1 la versió
 
 ## Contribuir
 
-Los informes de errores y las pull requests son bienvenidos en [GitHub Issues](https://github.com/marcelsavegnago/sdr-web/issues). Mantén el proyecto como solo recepción, sin dependencias y sin compilación, y ejecuta las pruebas antes de enviar cambios. Elimina cualquier dato de ubicación personal de grabaciones, exportaciones o capturas de pantalla antes de adjuntarlos a una incidencia pública.
+Los informes de errores, las pruebas con radio y las pull requests son bienvenidos: consulta la [guía para contribuir](CONTRIBUTING.md) (en inglés) o [abre un informe](https://github.com/marcelsavegnago/sdr-web/issues/new/choose). RTL-SDR, AIS y POCSAG aún necesitan pruebas con dispositivos y señales reales. Mantén el proyecto como solo recepción, sin dependencias y sin compilación, y ejecuta las pruebas antes de enviar cambios. Elimina cualquier dato de ubicación personal de grabaciones, exportaciones o capturas de pantalla antes de adjuntarlos a una incidencia pública.
 
 Para añadir un idioma, copia [`js/lang/en.js`](js/lang/en.js), traduce los valores (las claves son los textos en portugués del código) y registra el archivo en `LANGUAGES`, en [`js/i18n.js`](js/i18n.js), y en [`sw.js`](sw.js). El comando `node --test tests/i18n.test.mjs` muestra lo que falte.
 

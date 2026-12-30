@@ -1,0 +1,64 @@
+name: Relatar um defeito / Report a bug
+description: Algo não funciona como deveria. / Something does not work as it should.
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Escreva em português, inglês ou espanhol. / Write in Portuguese, English, or Spanish.
+
+        **Este relato é público.** Não inclua a sua localização nem mensagens de terceiros. Um arquivo anexado fica público assim que é enviado, antes mesmo de você publicar o relato.
+        **This report is public.** Do not include your location or other people's messages. An attached file becomes public as soon as it uploads, even before you submit the report.
+  - type: textarea
+    id: what
+    attributes:
+      label: O que aconteceu? / What happened?
+      description: O que você fez, o que esperava e o que aconteceu. / What you did, what you expected, and what happened.
+    validations:
+      required: true
+  - type: dropdown
+    id: radio
+    attributes:
+      label: Rádio / Radio
+      options:
+        - HackRF One
+        - RTL-SDR
+        - Demo
+        - Sem rádio ou outro / No radio or other
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versão do SDR Web / SDR Web version
+      description: Aparece na aba Ajuda. / Shown in the Ajuda (Help) tab.
+      placeholder: "33"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Sistema e navegador / System and browser
+      placeholder: Windows 11, Chrome 143
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnóstico da recepção / Reception diagnostics
+      description: Se você conectou um rádio, clique em Rádio → Diagnóstico da recepção → Copiar diagnóstico e cole aqui. / If you connected a radio, click Rádio → Diagnóstico da recepção → Copiar diagnóstico and paste it here.
+      render: text
+  - type: textarea
+    id: files
+    attributes:
+      label: Imagens ou captura / Screenshots or capture
+      description: |
+        Opcional. Emissoras locais, navios e aviões com posição revelam a sua região. Não anexe capturas de pagers: elas contêm as mensagens.
+        Optional. Local stations, and ships or aircraft with a position, reveal your region. Do not attach pager captures: they contain the messages.
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacidade / Privacy
+      options:
+        - label: Conferi o texto e os anexos, e aceito que fiquem públicos. / I checked the text and attachments, and accept that they will be public.
+          required: true
