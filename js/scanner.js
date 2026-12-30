@@ -1,4 +1,5 @@
 // Automatic Memory & Range Scanner Controller with Squelch Hold, Skip & Hit Log
+import { formatNumber, t } from "./i18n.js";
 
 export class ScannerController {
   constructor(callbacks = {}) {
@@ -154,7 +155,7 @@ export class ScannerController {
     const channels = this._buildChannels(memories);
     const active = channels.filter((ch) => !this._skipped.has(this._channelKey(ch)));
     if (active.length === 0) {
-      return { ok: false, reason: "Nenhum canal habilitado para varredura." };
+      return { ok: false, reason: t("Nenhum canal habilitado para varredura.") };
     }
     this._channels = channels;
     this._cooldowns.clear();
@@ -475,25 +476,25 @@ export function validateScanRange(startMhz, endMhz, step) {
   const end = parseStrictDecimal(endMhz);
   const stepVal = parseStrictDecimal(step);
   if (start === null) {
-    return { ok: false, error: "Faixa inválida: início '" + String(startMhz ?? "").trim() + "' não é um número em MHz." };
+    return { ok: false, error: t("Faixa inválida: início '{value}' não é um número em MHz.", { value: String(startMhz ?? "").trim() }) };
   }
   if (end === null) {
-    return { ok: false, error: "Faixa inválida: fim '" + String(endMhz ?? "").trim() + "' não é um número em MHz." };
+    return { ok: false, error: t("Faixa inválida: fim '{value}' não é um número em MHz.", { value: String(endMhz ?? "").trim() }) };
   }
   if (stepVal === null) {
-    return { ok: false, error: "Faixa inválida: passo '" + String(step ?? "").trim() + "' não é um número." };
+    return { ok: false, error: t("Faixa inválida: passo '{value}' não é um número.", { value: String(step ?? "").trim() }) };
   }
-  for (const [label, v] of [["início", start], ["fim", end]]) {
+  for (const [label, v] of [[t("início"), start], [t("fim"), end]]) {
     if (v < 1 || v > 6000) {
-      return { ok: false, error: "Faixa inválida: " + label + " deve estar entre 1 e 6000 MHz." };
+      return { ok: false, error: t("Faixa inválida: {label} deve estar entre 1 e 6000 MHz.", { label }) };
     }
   }
   if (start >= end) {
-    return { ok: false, error: "Faixa inválida: o início deve ser menor que o fim." };
+    return { ok: false, error: t("Faixa inválida: o início deve ser menor que o fim.") };
   }
   const stepHz = Math.round(stepVal);
   if (!(stepHz > 0)) {
-    return { ok: false, error: "Faixa inválida: o passo deve ser maior que zero." };
+    return { ok: false, error: t("Faixa inválida: o passo deve ser maior que zero.") };
   }
   const startHz = Math.round(start * 1e6);
   const endHz = Math.round(end * 1e6);
@@ -502,7 +503,7 @@ export function validateScanRange(startMhz, endMhz, step) {
   if (channelCount > maxChannels) {
     return {
       ok: false,
-      error: "Faixa muito grande: " + channelCount.toLocaleString("pt-BR") + " canais (máximo " + maxChannels.toLocaleString("pt-BR") + "). Aumente o passo ou reduza a faixa.",
+      error: t("Faixa muito grande: {n} canais (máximo {max}). Aumente o passo ou reduza a faixa.", { n: formatNumber(channelCount), max: formatNumber(maxChannels) }),
       channelCount,
     };
   }

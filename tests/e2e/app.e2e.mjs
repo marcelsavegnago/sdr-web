@@ -44,7 +44,7 @@ after(async () => {
 });
 
 beforeEach(async () => {
-  const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: "block" });
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: "block", locale: "pt-BR" });
   // Only the map tiles come from outside: keep the tests independent of them.
   await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
   page = await context.newPage();
@@ -618,7 +618,7 @@ test("The header stays in one line while receiving, down to a small window", asy
 });
 
 test("Phone: the closed panel is out of reach, and Escape or its button closes it", async () => {
-  const phone = await browser.newPage({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true });
+  const phone = await browser.newPage({ viewport: { width: 360, height: 640 }, hasTouch: true, isMobile: true, locale: "pt-BR" });
   try {
     await phone.goto(page.url());
     const inert = () => phone.evaluate(() => document.getElementById("sidebar").inert);
@@ -835,7 +835,7 @@ test("After an update, the service worker delivers the new version at once, and 
     }
   });
   await new Promise((r) => site.listen(0, "127.0.0.1", r));
-  const context = await browser.newContext();
+  const context = await browser.newContext({ locale: "pt-BR" });
   try {
     await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
     const tab = await context.newPage();
@@ -856,5 +856,44 @@ test("After an update, the service worker delivers the new version at once, and 
   } finally {
     await context.close();
     site.close();
+  }
+});
+
+test("The page follows the browser's language, and changes at once without stopping the reception", async () => {
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: "block", locale: "fr-FR" });
+  try {
+    await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
+    const other = await context.newPage();
+    other.on("pageerror", (err) => pageErrors.push(err.message));
+    await other.goto(page.url());
+    const content = (id) => other.locator(`#${id}`).textContent();
+    // No French: English
+    assert.equal(await other.evaluate(() => document.documentElement.lang), "en");
+    assert.equal(await content("statusText"), "Disconnected");
+    await other.click("#btnDemo");
+    await other.click("#btnQuickAdsb");
+    await other.waitForFunction(() => document.getElementById("adsbCountBadge").textContent === "3 aircraft");
+    await other.click('.tab-btn[data-tab="visual"]');
+    await other.selectOption("#languageSelect", "es");
+    assert.equal(await content("btnDisconnect"), "Detener");
+    assert.equal(await content("adsbCountBadge"), "3 aviones");
+    assert.match(await content("radarInfo"), /Radio: \d+ km/);
+    assert.match(await content("statusText"), /Demo · 2 MSPS/);
+    assert.equal(await other.evaluate(() => window.__sdrApp.state.demoDevicesCreated), 1);
+    await other.selectOption("#languageSelect", "pt-BR");
+    assert.equal(await content("adsbCountBadge"), "3 aviões");
+    assert.equal(await other.getAttribute("#btnMute", "title"), "Mudo (M)");
+    await other.selectOption("#languageSelect", "es");
+    // The choice is remembered; Automatic goes back to the browser's
+    await other.reload();
+    await other.waitForFunction(() => document.getElementById("appVersion").textContent.startsWith("Versión"));
+    assert.equal(await other.inputValue("#languageSelect"), "es");
+    await other.click('.tab-btn[data-tab="memories"]');
+    assert.match(await content("memList"), /Aviación/);
+    await other.click('.tab-btn[data-tab="visual"]');
+    await other.selectOption("#languageSelect", "auto");
+    assert.match(await content("memList"), /SBRP Tower/);
+  } finally {
+    await context.close();
   }
 });

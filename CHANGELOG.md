@@ -8,6 +8,13 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 - O componente do mapa de ruas (Leaflet) agora vem junto com o aplicativo, e não mais de um site externo. Só as imagens do mapa continuam vindo de fora.
 
+## Versão 34
+
+- **Interface em português, inglês e espanhol.** O SDR Web abre no idioma do navegador, e em inglês quando esse idioma não está disponível. Para trocar, use **Idioma**, na aba Visual: a mudança vale na hora, sem parar a recepção, e fica guardada.
+- Datas e números seguem o idioma escolhido.
+- Os canais que vêm prontos também são traduzidos. Os nomes que você digitou ficam como estão, e os eventos já registrados continuam no idioma em que foram gravados.
+- As mensagens curtas que o próprio navegador ou o sistema mostram, como o pedido de acesso ao USB, seguem o idioma deles.
+
 ## Versão 33
 
 - O Registro não perde mais os últimos eventos quando a página fecha com o computador ocupado. Antes, o resumo "Página fechada durante a recepção" podia sumir.

@@ -128,8 +128,10 @@ As abas:
 | **Decodif.** | Textos, sensores e imagens decodificados |
 | **REC** | Gravações de áudio e de sinal bruto |
 | **Registro** | Histórico do que foi recebido |
-| **Visual** | Cores e níveis do espectro |
+| **Visual** | Idioma, cores e níveis do espectro |
 | **Ajuda** | Atalhos, versão e links |
+
+O aplicativo está em português, inglês e espanhol, e abre no idioma do navegador. Para usar outro, escolha em **Idioma**, na aba **Visual**.
 
 ## 6. Sintonize e ajuste o som
 

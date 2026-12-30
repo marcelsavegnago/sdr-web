@@ -37,7 +37,7 @@ No hardware yet? Click **Demo** to explore the console with simulated signals.
 
 ## Preview
 
-All screenshots below were captured from the running app in **Demo** mode, using simulated signals. The interface is in Brazilian Portuguese; this README includes the original UI labels where helpful.
+All screenshots below were captured from the running app in **Demo** mode, using simulated signals. They show the Brazilian Portuguese interface; the app is also available in English and Spanish.
 
 ### Main console — spectrum, waterfall, and RDS
 
@@ -60,6 +60,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 - **Demo mode:** generates synthetic I/Q signals for every demodulation mode and decoder, so you can try the entire app without connecting any hardware.
 - **Installable PWA:** a web app manifest and a service worker cache the application for offline use after the first visit.
 - **Responsive layout:** works on desktops, tablets, and phones. On Android, use Chrome and a USB-OTG adapter to connect your SDR.
+- **Three languages:** English, Portuguese (Brazil), and Spanish. The app follows the browser language and can be switched in the Visual tab without stopping reception.
 
 ### Web Worker DSP and visualization
 
@@ -77,7 +78,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 - **Event log:** aircraft, ships, ACARS and APRS messages, pager calls (without their text), sensors, stations, subtones, scanner hits, recordings, radio dropouts and an hourly reception summary are kept in the browser (up to 50,000), with search, filters and CSV export.
 - **Automatic reconnection:** if the USB cable comes loose, reception resumes by itself when the radio is back, with the same tuning, rate and scanner. Antenna power comes back off.
 - **Stays awake:** while the radio is receiving and the page is visible, the computer does not go to sleep. It can be turned off in the Radio tab.
-- **Reception diagnostics:** the **PERDAS** indicator counts lost samples: blocks discarded by the computer, gaps in USB delivery, and overruns reported by the HackRF firmware (USB API 1.06 or later).
+- **Reception diagnostics:** the **LOSS** indicator counts lost samples: blocks discarded by the computer, gaps in USB delivery, and overruns reported by the HackRF firmware (USB API 1.06 or later).
 - **Frequency correction:** adjust the crystal error in ppm, or measure it against a strong FM station. Each type of radio keeps its own value.
 
 ### Memories and smart scanner
@@ -107,9 +108,9 @@ All screenshots below were captured from the running app in **Demo** mode, using
 | **SSTV** | Automatically detects VIS codes and renders **Martin M1/M2**, **Scottie S1/S2**, **Robot 36**, and **PD120** line by line. Includes manual mode selection, slant correction, and PNG download. | 145.800 MHz NFM |
 | **NOAA APT** | Demodulates the 2400 Hz AM subcarrier and locks onto Sync A/B. Switch between black-and-white, MSA false-color, and thermal IR palettes, then download a PNG. NOAA shut down its APT satellites (15, 18, and 19) in 2025, so this works with the simulated Demo signal. | 137.100 MHz wide NFM (Demo) |
 
-- **Interactive radar map:** switch between **Espectro** (Spectrum), **Mapa Radar** (Radar Map), and **Dividido** (Split) views. Aircraft markers rotate with their heading and leave flight trails; the accompanying table lists altitude, speed, heading, and distance, and ships and APRS stations appear on the same map.
-- **Two map engines:** an online dark map powered by **Leaflet** and CARTO Dark Matter, or a built-in **offline vector radar** that needs no internet connection. Use the **Referência** button to set your receiver position, which is stored only in your browser; the default is the public location of Ribeirão Preto Airport (SBRP).
-- **One-click ADS-B:** the **✈ Radar ADS-B** button tunes to 1090 MHz, sets 2 MSPS, applies high receiver gain, enables the decoder, and opens the radar (split view on larger screens).
+- **Interactive radar map:** switch between **Spectrum**, **Radar Map**, and **Split** views. Aircraft markers rotate with their heading and leave flight trails; the accompanying table lists altitude, speed, heading, and distance, and ships and APRS stations appear on the same map.
+- **Two map engines:** an online dark map powered by **Leaflet** and CARTO Dark Matter, or a built-in **offline vector radar** that needs no internet connection. Use the **Reference** button to set your receiver position, which is stored only in your browser; the default is the public location of Ribeirão Preto Airport (SBRP).
+- **One-click ADS-B:** the **✈ ADS-B Radar** button tunes to 1090 MHz, sets 2 MSPS, applies high receiver gain, enables the decoder, and opens the radar (split view on larger screens).
 - **Decoder exports:** export decoded messages as TXT or JSON.
 
 ## Strictly RX-only: safety and legal use
@@ -127,9 +128,9 @@ Use SDR Web in accordance with the radio and privacy laws of your country. Some 
 
 1. Open **[SDR Web on GitHub Pages](https://marcelsavegnago.github.io/sdr-web/)**.
 2. Connect your SDR and click **HackRF** or **RTL-SDR**, then select the device in the browser's USB prompt. To try the app without a device, click **Demo**.
-3. Choose a channel in **Memórias**, click the spectrum, or use the **MHz** button to enter a frequency. For aircraft, click **✈ Radar ADS-B**.
-4. Adjust gain in the **Rádio** tab and watch decoded data in **Decodif.** (Decoders).
-5. Click **Parar** to stop reception or exit Demo mode. Connecting a hardware device also ends Demo mode automatically. On phones and tablets, the connection buttons are hidden while receiving: tap **Parar** first to switch radios.
+3. Choose a channel in **Memories**, click the spectrum, or use the **MHz** button to enter a frequency. For aircraft, click **✈ ADS-B Radar**.
+4. Adjust gain in the **Radio** tab and watch decoded data in **Decoders**.
+5. Click **Stop** to stop reception or exit Demo mode. Connecting a hardware device also ends Demo mode automatically. On phones and tablets, the connection buttons are hidden while receiving: tap **Stop** first to switch radios.
 
 You can install SDR Web as an app from the browser's address bar or menu.
 
@@ -225,6 +226,7 @@ sdr-web/
 | [`js/app.js`](js/app.js) | Main application controller: connections, tuning, and integration between modules |
 | `js/ui-*.js` | Interface panels: memories, scanner, radar, decoders, sensors, images, and recordings |
 | [`js/state.js`](js/state.js), [`js/dom.js`](js/dom.js) | Shared interface state and DOM helpers |
+| [`js/i18n.js`](js/i18n.js), [`js/i18n-dom.js`](js/i18n-dom.js), [`js/lang/`](js/lang) | Interface languages: detection, selector, and dictionaries |
 | [`js/tuning.js`](js/tuning.js) | Decides the hardware center frequency and digital offset |
 | [`js/usb-stream.js`](js/usb-stream.js) | Continuous USB reading with several queued transfers |
 | [`js/hackrf.js`](js/hackrf.js) | Receive-only HackRF One WebUSB driver |
@@ -300,6 +302,8 @@ If you change application files for deployment, increase the version by 1 in [`j
 ## Contributing
 
 Bug reports and pull requests are welcome on [GitHub Issues](https://github.com/marcelsavegnago/sdr-web/issues). Please keep the project receive-only, dependency-free, and build-free, and run the test suite before submitting changes. Remove any personal location data from recordings, exports, or screenshots before attaching them to a public issue.
+
+To add a language, copy [`js/lang/en.js`](js/lang/en.js), translate the values (the keys are the Portuguese texts in the code), and register the new file in `LANGUAGES`, in [`js/i18n.js`](js/i18n.js), and in [`sw.js`](sw.js). `node --test tests/i18n.test.mjs` lists any missing text.
 
 ## License
 

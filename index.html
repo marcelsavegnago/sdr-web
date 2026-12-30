@@ -8,6 +8,7 @@
   <link rel="manifest" href="./manifest.webmanifest" />
   <link rel="icon" href="./icons/icon.svg" type="image/svg+xml" />
   <link rel="stylesheet" href="./styles.css" />
+  <script type="module" src="./js/i18n-dom.js"></script>
   <link rel="stylesheet" href="./vendor/leaflet/leaflet.css" />
   <script defer src="./vendor/leaflet/leaflet.js"></script>
 </head>
@@ -766,6 +767,13 @@
           <!-- TAB 6: VISUAL & AJUDA -->
           <section class="tab-panel" id="tab-visual" role="tabpanel" aria-labelledby="tabbtn-visual">
             <div class="ctrl-group">
+              <div class="ctrl-header"><label for="languageSelect">Idioma</label><span class="ctrl-hint" lang="en">Language</span></div>
+              <select id="languageSelect">
+                <option value="auto">Automático (idioma do navegador)</option>
+              </select>
+            </div>
+
+            <div class="ctrl-group">
               <div class="ctrl-header"><label for="paletteSelect">Paleta do Waterfall</label></div>
               <select id="paletteSelect">
                 <option value="classic" selected>Classic (SDR)</option>
@@ -850,7 +858,7 @@
             <div class="ctrl-group">
               <div class="ctrl-header"><span>SDR Web</span><strong id="appVersion"></strong></div>
               <ul class="help-list">
-                <li><a href="https://github.com/marcelsavegnago/sdr-web/blob/main/MANUAL.md" target="_blank" rel="noopener">Manual</a>: da instalação aos aviões no mapa.</li>
+                <li><a href="https://github.com/marcelsavegnago/sdr-web/blob/main/MANUAL.md" target="_blank" rel="noopener">Manual do usuário</a>: da instalação aos aviões no mapa.</li>
                 <li><a href="https://github.com/marcelsavegnago/sdr-web/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Notas de versão</a>: o que mudou em cada versão.</li>
                 <li><a href="https://github.com/marcelsavegnago/sdr-web/issues" target="_blank" rel="noopener">Relatar um problema</a>: informe a versão acima.</li>
               </ul>

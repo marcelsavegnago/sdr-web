@@ -37,7 +37,7 @@ Conecta un HackRF One o un RTL-SDR mediante WebUSB, explora el espectro y decodi
 
 ## Vista previa
 
-Todas las capturas siguientes se tomaron con la aplicación en ejecución en **Modo Demo**, con señales simuladas. La interfaz de la aplicación está en portugués de Brasil; este README incluye las etiquetas originales cuando resulta útil.
+Todas las capturas siguientes se tomaron con la aplicación en ejecución en **Modo Demo**, con señales simuladas. Muestran la interfaz en portugués de Brasil; la aplicación también está disponible en español e inglés.
 
 ### Consola principal — espectro, cascada y RDS
 
@@ -60,6 +60,7 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 - **Modo Demo:** genera señales I/Q sintéticas para todos los modos de demodulación y decodificadores, de modo que puedes probar toda la aplicación sin conectar ningún hardware.
 - **PWA instalable:** un manifiesto y un service worker guardan la aplicación en caché para usarla sin conexión después de la primera visita.
 - **Diseño adaptable:** funciona en ordenadores de escritorio, tabletas y teléfonos. En Android, usa Chrome y un adaptador USB-OTG para conectar tu SDR.
+- **Tres idiomas:** español, inglés y portugués (Brasil). La aplicación sigue el idioma del navegador y se puede cambiar en la pestaña Visual, sin detener la recepción.
 
 ### DSP en Web Worker y visualización
 
@@ -77,7 +78,7 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 - **Registro de eventos:** aviones, barcos, mensajes ACARS y APRS, avisos de buscapersonas (sin el texto), sensores, emisoras, subtonos, aciertos del escáner, grabaciones, caídas de la radio y un resumen por hora de la recepción quedan guardados en el navegador (hasta 50 000), con búsqueda, filtros y exportación en CSV.
 - **Reconexión automática:** si el cable USB se suelta, la recepción vuelve sola cuando la radio reaparece, con la misma sintonía, tasa y escáner. La alimentación de antena vuelve apagada.
 - **Equipo despierto:** mientras la radio recibe y la página está visible, el equipo no se suspende. Se puede desactivar en la pestaña Radio.
-- **Diagnóstico de la recepción:** el indicador **PERDAS** cuenta los fallos con pérdida de muestras: bloques descartados por el ordenador, huecos en la entrega USB y desbordamientos informados por el firmware del HackRF (API USB 1.06 o posterior).
+- **Diagnóstico de la recepción:** el indicador **PÉRDIDAS** cuenta los fallos con pérdida de muestras: bloques descartados por el ordenador, huecos en la entrega USB y desbordamientos informados por el firmware del HackRF (API USB 1.06 o posterior).
 - **Corrección de frecuencia:** ajusta el error del cristal en ppm o mídelo con una emisora FM fuerte. Cada tipo de radio guarda su propio valor.
 
 ### Memorias y escáner inteligente
@@ -108,7 +109,7 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 | **NOAA APT** | Demodula la subportadora AM de 2400 Hz y se sincroniza con Sync A/B. Alterna entre las paletas de blanco y negro, falso color MSA e infrarrojo térmico, y descarga la imagen en PNG. La NOAA apagó sus satélites APT (15, 18 y 19) en 2025, por lo que funciona con la señal simulada del modo Demo. | 137,100 MHz NFM ancho (Demo) |
 
 - **Mapa radar interactivo:** alterna entre las vistas **Espectro**, **Mapa Radar** y **Dividido**. Los marcadores de aeronaves giran según su rumbo y dejan trayectorias de vuelo; la tabla adjunta muestra altitud, velocidad, rumbo y distancia, y las estaciones APRS aparecen en el mismo mapa.
-- **Dos motores de mapa:** un mapa oscuro en línea con **Leaflet** y CARTO Dark Matter, o un **radar vectorial sin conexión** integrado que no necesita internet. Usa el botón **Referência** para definir la posición de tu receptor, que se guarda solo en tu navegador; la predeterminada es la ubicación pública del aeropuerto de Ribeirão Preto (SBRP).
+- **Dos motores de mapa:** un mapa oscuro en línea con **Leaflet** y CARTO Dark Matter, o un **radar vectorial sin conexión** integrado que no necesita internet. Usa el botón **Referencia** para definir la posición de tu receptor, que se guarda solo en tu navegador; la predeterminada es la ubicación pública del aeropuerto de Ribeirão Preto (SBRP).
 - **ADS-B con un clic:** el botón **✈ Radar ADS-B** sintoniza 1090 MHz, configura 2 MSPS, aplica una ganancia de recepción alta, activa el decodificador y abre el radar (vista dividida en pantallas grandes).
 - **Exportación de decodificadores:** exporta los mensajes decodificados en TXT o JSON.
 
@@ -127,9 +128,9 @@ Usa SDR Web de acuerdo con las leyes de radiocomunicaciones y privacidad de tu p
 
 1. Abre **[SDR Web en GitHub Pages](https://marcelsavegnago.github.io/sdr-web/)**.
 2. Conecta tu SDR y haz clic en **HackRF** o **RTL-SDR**; después, selecciona el dispositivo en la ventana USB del navegador. Para probar la aplicación sin dispositivo, haz clic en **Demo**.
-3. Elige un canal en **Memórias**, haz clic en el espectro o usa el botón **MHz** para introducir una frecuencia. Para aeronaves, haz clic en **✈ Radar ADS-B**.
-4. Ajusta la ganancia en la pestaña **Rádio** y consulta los datos decodificados en **Decodif.** (Decodificadores).
-5. Haz clic en **Parar** para detener la recepción o salir del Modo Demo. Conectar un dispositivo físico también finaliza automáticamente el Modo Demo. En móviles y tabletas, los botones de conexión se ocultan durante la recepción: toca **Parar** antes de cambiar de radio.
+3. Elige un canal en **Memorias**, haz clic en el espectro o usa el botón **MHz** para introducir una frecuencia. Para aeronaves, haz clic en **✈ Radar ADS-B**.
+4. Ajusta la ganancia en la pestaña **Radio** y consulta los datos decodificados en **Decodif.** (Decodificadores).
+5. Haz clic en **Detener** para detener la recepción o salir del Modo Demo. Conectar un dispositivo físico también finaliza automáticamente el Modo Demo. En móviles y tabletas, los botones de conexión se ocultan durante la recepción: toca **Detener** antes de cambiar de radio.
 
 Puedes instalar SDR Web como aplicación desde la barra de direcciones o el menú del navegador.
 
@@ -225,6 +226,7 @@ sdr-web/
 | [`js/app.js`](js/app.js) | Controlador principal: conexiones, sintonía e integración entre módulos |
 | `js/ui-*.js` | Paneles de la interfaz: memorias, escáner, radar, decodificadores, sensores, imágenes y grabaciones |
 | [`js/state.js`](js/state.js), [`js/dom.js`](js/dom.js) | Estado compartido de la interfaz y utilidades del DOM |
+| [`js/i18n.js`](js/i18n.js), [`js/i18n-dom.js`](js/i18n-dom.js), [`js/lang/`](js/lang) | Idiomas de la interfaz: detección, selector y diccionarios |
 | [`js/tuning.js`](js/tuning.js) | Decide la frecuencia central del hardware y el desplazamiento digital |
 | [`js/usb-stream.js`](js/usb-stream.js) | Lectura USB continua con varias transferencias en cola |
 | [`js/hackrf.js`](js/hackrf.js) | Controlador WebUSB de solo recepción para HackRF One |
@@ -300,6 +302,8 @@ Si modificas archivos de la aplicación para publicarla, aumenta en 1 la versió
 ## Contribuir
 
 Los informes de errores y las pull requests son bienvenidos en [GitHub Issues](https://github.com/marcelsavegnago/sdr-web/issues). Mantén el proyecto como solo recepción, sin dependencias y sin compilación, y ejecuta las pruebas antes de enviar cambios. Elimina cualquier dato de ubicación personal de grabaciones, exportaciones o capturas de pantalla antes de adjuntarlos a una incidencia pública.
+
+Para añadir un idioma, copia [`js/lang/en.js`](js/lang/en.js), traduce los valores (las claves son los textos en portugués del código) y registra el archivo en `LANGUAGES`, en [`js/i18n.js`](js/i18n.js), y en [`sw.js`](sw.js). El comando `node --test tests/i18n.test.mjs` muestra lo que falte.
 
 ## Licencia
 

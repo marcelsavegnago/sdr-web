@@ -1,5 +1,6 @@
 // SigMF captures: raw I/Q plus its description in one .sigmf file (an uncompressed tar),
 // the open format also read by GNU Radio, inspectrum and SDRangel. https://sigmf.org
+import { t } from "./i18n.js";
 import { MAX_TUNE_HZ, MIN_TUNE_HZ } from "./tuning.js";
 import { int8ToFloat32IQ } from "./hackrf.js";
 import { uint8ToFloat32IQ } from "./rtlsdr.js";
@@ -82,13 +83,13 @@ async function readTar(blob) {
   while (pos + BLOCK <= blob.size) {
     const head = new Uint8Array(await blob.slice(pos, pos + BLOCK).arrayBuffer());
     if (head.every((b) => b === 0)) break;
-    if (str(head, 257, 5) !== "ustar") throw new Error("o arquivo não é um SigMF válido.");
+    if (str(head, 257, 5) !== "ustar") throw new Error(t("o arquivo não é um SigMF válido."));
     let size = 0;
     if (head[124] & 0x80) for (let i = 125; i < 136; i++) size = size * 256 + head[i]; // GNU, over 8 GiB
     else size = parseInt(str(head, 124, 12).trim() || "0", 8);
-    if (!Number.isSafeInteger(size) || size < 0) throw new Error("o arquivo está corrompido.");
+    if (!Number.isSafeInteger(size) || size < 0) throw new Error(t("o arquivo está corrompido."));
     pos += BLOCK;
-    if (pos + size > blob.size) throw new Error("o arquivo está incompleto.");
+    if (pos + size > blob.size) throw new Error(t("o arquivo está incompleto."));
     const type = String.fromCharCode(head[156] || 48);
     if (type === "0") entries.push({ name: str(head, 0, 100), blob: blob.slice(pos, pos + size) });
     pos += Math.ceil(size / BLOCK) * BLOCK;
@@ -149,27 +150,27 @@ export function buildArchive(name, info, dataParts, dataBytes) {
 /** Validate a SigMF description and return what playback needs. */
 export function parseMeta(meta, dataBytes) {
   const g = meta?.global;
-  if (!g || typeof g !== "object") throw new Error("a descrição SigMF está incompleta.");
+  if (!g || typeof g !== "object") throw new Error(t("a descrição SigMF está incompleta."));
   const datatype = g["core:datatype"];
   if (!Object.hasOwn(DATATYPES, String(datatype))) {
-    throw new Error(`formato de amostra não suportado (${datatype}). Use ${Object.keys(DATATYPES).join(", ")}.`);
+    throw new Error(t("formato de amostra não suportado ({datatype}). Use {supported}.", { datatype, supported: Object.keys(DATATYPES).join(", ") }));
   }
-  if ((g["core:num_channels"] ?? 1) !== 1) throw new Error("só há suporte a capturas de um canal.");
+  if ((g["core:num_channels"] ?? 1) !== 1) throw new Error(t("só há suporte a capturas de um canal."));
   const sampleRate = g["core:sample_rate"];
   if (!(typeof sampleRate === "number" && sampleRate >= 200_000 && sampleRate <= 20_000_000)) {
-    throw new Error("a taxa de amostragem precisa estar entre 0,2 e 20 MSPS.");
+    throw new Error(t("a taxa de amostragem precisa estar entre 0,2 e 20 MSPS."));
   }
   const captures = Array.isArray(meta.captures) ? meta.captures : [];
   const freqHz = captures[0]?.["core:frequency"];
   if (!(typeof freqHz === "number" && freqHz >= MIN_TUNE_HZ && freqHz <= MAX_TUNE_HZ)) {
-    throw new Error("a frequência da captura não foi informada ou está fora de 1 a 6000 MHz.");
+    throw new Error(t("a frequência da captura não foi informada ou está fora de 1 a 6000 MHz."));
   }
   let pairs = Math.floor(dataBytes / DATATYPES[datatype].bytesPerPair);
   // Later segments may be on another frequency: play only the part that matches the first.
   const next = captures.slice(1).find((c) => c["core:frequency"] !== undefined && c["core:frequency"] !== freqHz);
   const truncated = Boolean(next && next["core:sample_start"] < pairs);
   if (truncated) pairs = Math.max(0, Math.floor(next["core:sample_start"]));
-  if (pairs === 0) throw new Error("a captura não tem amostras.");
+  if (pairs === 0) throw new Error(t("a captura não tem amostras."));
   return {
     datatype,
     sampleRate,
@@ -192,15 +193,15 @@ export async function openCapture(files) {
   const isArchive = list.length === 1 && !/\.sigmf-(meta|data)$/i.test(list[0].name);
   const entries = isArchive ? await readTar(list[0]) : list.map((f) => ({ name: f.name, blob: f }));
   const metaEntry = entries.find((e) => e.name.toLowerCase().endsWith(".sigmf-meta"));
-  if (!metaEntry) throw new Error("falta a descrição (.sigmf-meta). Selecione os dois arquivos juntos.");
+  if (!metaEntry) throw new Error(t("falta a descrição (.sigmf-meta). Selecione os dois arquivos juntos."));
   const base = metaEntry.name.slice(0, -"meta".length);
   const dataEntry = entries.find((e) => e.name === `${base}data`);
-  if (!dataEntry) throw new Error("faltam as amostras (.sigmf-data). Selecione os dois arquivos juntos.");
+  if (!dataEntry) throw new Error(t("faltam as amostras (.sigmf-data). Selecione os dois arquivos juntos."));
   let meta;
   try {
     meta = JSON.parse(await metaEntry.blob.text());
   } catch {
-    throw new Error("a descrição SigMF não é um JSON válido.");
+    throw new Error(t("a descrição SigMF não é um JSON válido."));
   }
   const name = base.split("/").pop().replace(/\.sigmf-$/, "");
   return { name, blob: dataEntry.blob, ...parseMeta(meta, dataEntry.blob.size) };

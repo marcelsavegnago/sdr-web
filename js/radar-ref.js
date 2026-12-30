@@ -1,4 +1,5 @@
 // Radar reference position (receiver location), persisted in this browser only
+import { t } from "./i18n.js";
 import { DEFAULT_RADAR_REF } from "./adsb.js";
 import { parseStrictDecimal } from "./scanner.js";
 
@@ -9,12 +10,12 @@ export function parseRadarReference(latText, lonText, label = "") {
   const lat = parseStrictDecimal(latText);
   const lon = parseStrictDecimal(lonText);
   if (lat === null || Math.abs(lat) > 90) {
-    return { ok: false, error: "Latitude inválida: use graus decimais entre -90 e 90." };
+    return { ok: false, error: t("Latitude inválida: use graus decimais entre -90 e 90.") };
   }
   if (lon === null || Math.abs(lon) > 180) {
-    return { ok: false, error: "Longitude inválida: use graus decimais entre -180 e 180." };
+    return { ok: false, error: t("Longitude inválida: use graus decimais entre -180 e 180.") };
   }
-  return { ok: true, ref: { lat, lon, label: String(label ?? "").trim().slice(0, 24) || "Referência" } };
+  return { ok: true, ref: { lat, lon, label: String(label ?? "").trim().slice(0, 24) || t("Referência") } };
 }
 
 export function loadRadarReference(storage) {

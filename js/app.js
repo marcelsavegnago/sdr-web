@@ -1,4 +1,5 @@
 // SDR Web — Professional Console Application Controller
+import { formatNumber, formatTime, onLanguageChange, t } from "./i18n.js";
 import { blocksFor } from "./usb-stream.js";
 import { HackRFDevice } from "./hackrf.js";
 import { RTLSDRDevice, R820T_GAINS_DB } from "./rtlsdr.js";
@@ -8,7 +9,7 @@ import { SpectrumView } from "./spectrum.js";
 import { RxMonitor } from "./diagnostics.js";
 import { AudioPlayer } from "./audio.js";
 import { WavRecorder } from "./wav.js";
-import { MemoryStore } from "./memories.js";
+import { MemoryStore, memoryText } from "./memories.js";
 import { ScannerController, parseStrictDecimal } from "./scanner.js";
 import { loadSettings, saveSettings } from "./settings.js";
 import { $, formatBw, setActive } from "./dom.js";
@@ -92,7 +93,7 @@ const recorder = new WavRecorder(AUDIO_RATE, (rec) => {
     freqHz: rec.freqHz,
     mode: rec.mode,
     text: rec.filename,
-    detail: `${rec.durationSec.toFixed(1).replace(".", ",")} s`,
+    detail: `${formatNumber(rec.durationSec, 1, 1)} s`,
   });
   updateRecordButtons();
 });
@@ -404,7 +405,7 @@ function handleIqBlock(samples, sampleRate, clipRatio) {
   monitor.addBlock(pairs);
   // Record before anything is discarded: a slow DSP must not damage the capture.
   if (iq.recorder.recording) {
-    if (iq.recorder.info.sampleRate !== state.sampleRate) iq.stop("A gravação parou porque a taxa de amostragem mudou.");
+    if (iq.recorder.info.sampleRate !== state.sampleRate) iq.stop(t("A gravação parou porque a taxa de amostragem mudou."));
     else iq.recorder.push(samples);
   }
   if (busy) {
@@ -434,7 +435,7 @@ function showMeters(metrics) {
   smeterFill.style.width = `${Math.round(metrics.sUnits.normalized * 100)}%`;
   metricSignal.textContent = `${metrics.signalDb.toFixed(1)} dBFS`;
   metricSnr.textContent = `${metrics.snrDb.toFixed(1)} dB`;
-  metricSquelch.textContent = metrics.squelchOpen ? "ABERTO" : "FECHADO";
+  metricSquelch.textContent = metrics.squelchOpen ? t("ABERTO") : t("FECHADO");
   metricSquelch.dataset.open = metrics.squelchOpen ? "true" : "false";
   metricClip.textContent = `${metrics.clipPct.toFixed(1)}%`;
 }
@@ -471,7 +472,7 @@ function handleDspResult(res) {
   state.lastMetrics = metrics;
   // Every block of a radio has the same length, audio included
   noise.onMetrics(metrics);
-  setStereoStatus(metrics.stereo ? "Estéreo" : "Mono");
+  setStereoStatus(metrics.stereo ? t("Estéreo") : t("Mono"));
   ppm.onMetrics(metrics, (audio?.length || 0) / AUDIO_RATE);
   signals.updateSubtoneUi(metrics.subtone || null);
   if (metrics.subtone && state.mode === "NFM") events.subtone(metrics.subtone);
@@ -491,7 +492,7 @@ function clearLiveReadings() {
   smeterFill.style.width = "0%";
   metricSignal.textContent = "-100.0 dBFS";
   metricSnr.textContent = "0.0 dB";
-  metricSquelch.textContent = "FECHADO";
+  metricSquelch.textContent = t("FECHADO");
   metricSquelch.dataset.open = "false";
   metricClip.textContent = "0.0%";
   setStereoStatus("");
@@ -514,12 +515,12 @@ function updateStatusPill() {
   wakeLock.set(radio && state.keepAwake);
   if (!state.device && reconnector.lost) {
     statusPill.dataset.state = "waiting";
-    statusText.textContent = "Aguardando o rádio voltar…";
+    statusText.textContent = t("Aguardando o rádio voltar…");
     return;
   }
   if (!state.device) {
     statusPill.dataset.state = "idle";
-    statusText.textContent = "Desconectado";
+    statusText.textContent = t("Desconectado");
     return;
   }
   const msps = (state.sampleRate / 1e6).toFixed(state.sampleRate % 1e6 === 0 ? 0 : 2);
@@ -531,7 +532,7 @@ function updateStatusPill() {
       : state.deviceType === "rtlsdr"
       ? "RTL-SDR"
       : state.deviceType === "replay"
-      ? "Captura I/Q"
+      ? t("Captura I/Q")
       : "Demo";
   statusText.textContent = `${label} · ${msps} MSPS${dspStr}`;
 }
@@ -552,9 +553,9 @@ function buildVfoDigits() {
     span.textContent = "0";
     const unit = step >= 1e6 ? `${step / 1e6} MHz` : step >= 1e3 ? `${step / 1e3} kHz` : `${step} Hz`;
     span.setAttribute("role", "spinbutton");
-    span.setAttribute("aria-label", `Frequência, passo de ${unit}`);
+    span.setAttribute("aria-label", t("Frequência, passo de {unit}", { unit }));
     span.tabIndex = step === 1_000 ? 0 : -1; // one Tab stop: the arrows go to the other digits
-    span.title = `Clique cima (+)/baixo (-) ou role: ±${step.toLocaleString("pt-BR")} Hz`;
+    span.title = t("Clique cima (+)/baixo (-) ou role: ±{hz} Hz", { hz: formatNumber(step) });
 
     span.addEventListener("click", (e) => {
       const rect = span.getBoundingClientRect();
@@ -603,7 +604,7 @@ function renderVfo() {
     digitEls[i].textContent = ch;
     digitEls[i].classList.toggle("dim", leading);
     digitEls[i].setAttribute("aria-valuenow", String(freq));
-    digitEls[i].setAttribute("aria-valuetext", `${(freq / 1e6).toLocaleString("pt-BR", { maximumFractionDigits: 6 })} MHz`);
+    digitEls[i].setAttribute("aria-valuetext", `${formatNumber(freq / 1e6, 0, 6)} MHz`);
   }
 }
 
@@ -625,8 +626,10 @@ async function tuneToFrequency(targetHz, keepOffset = false, options = {}) {
     const half = state.sampleRate / 2;
     const mhz = (hz) => (hz / 1e6).toFixed(3);
     showError(
-      `Esta captura só cobre de ${mhz(state.centerFreqHz - half)} a ${mhz(state.centerFreqHz + half)} MHz. ` +
-        "Clique em Parar para sintonizar outra frequência."
+      t("Esta captura só cobre de {from} a {to} MHz. Clique em Parar para sintonizar outra frequência.", {
+        from: mhz(state.centerFreqHz - half),
+        to: mhz(state.centerFreqHz + half),
+      })
     );
     return false;
   }
@@ -640,14 +643,14 @@ async function tuneToFrequency(targetHz, keepOffset = false, options = {}) {
   if (keepCenter) {
     state.offsetHz = nextOffset;
   } else {
-    if (nextCenter !== state.centerFreqHz) iq.stop("A gravação parou porque a sintonia mudou.");
+    if (nextCenter !== state.centerFreqHz) iq.stop(t("A gravação parou porque a sintonia mudou."));
     state.centerFreqHz = nextCenter;
     state.offsetHz = nextOffset;
     if (state.device && typeof state.device.setFrequency === "function") {
       try {
         await state.device.setFrequency(nextCenter);
       } catch (err) {
-        if (reqSeq === state.tuneSeq) showError("Erro ao sintonizar: " + err.message);
+        if (reqSeq === state.tuneSeq) showError(t("Erro ao sintonizar: {error}", { error: err.message }));
       }
     }
   }
@@ -686,7 +689,7 @@ async function setSampleRateValue(sr) {
     try {
       await state.device.setSampleRate(sr);
     } catch (err) {
-      showError(`Erro ao ajustar taxa de amostragem: ${err.message}`);
+      showError(t("Erro ao ajustar taxa de amostragem: {error}", { error: err.message }));
     }
   }
   populateSampleRates(state.deviceType || "demo");
@@ -709,7 +712,7 @@ function setMode(mode) {
 
 function syncSquelchUi() {
   squelchSlider.value = String(state.squelchDb);
-  squelchValue.textContent = state.squelchAuto ? "Automático" : `${state.squelchDb} dB`;
+  squelchValue.textContent = state.squelchAuto ? t("Automático") : `${state.squelchDb} dB`;
   squelchAutoToggle.checked = state.squelchAuto;
 }
 
@@ -728,7 +731,7 @@ function syncBwUi() {
 function populateSampleRates(type) {
   const opts =
     type === "replay"
-      ? [{ value: state.sampleRate, label: `${(state.sampleRate / 1e6).toFixed(3)} MSPS (captura)` }]
+      ? [{ value: state.sampleRate, label: t("{rate} MSPS (captura)", { rate: (state.sampleRate / 1e6).toFixed(3) }) }]
       : SAMPLE_RATE_OPTIONS[type] || SAMPLE_RATE_OPTIONS.demo;
   sampleRateSelect.disabled = type === "replay";
   sampleRateSelect.innerHTML = "";
@@ -758,15 +761,16 @@ function hideError() {
 async function handleDeviceLost(dev, detail) {
   if (state.device !== dev) return;
   const name = recordingSource();
-  events.add({ type: "radio", text: "Rádio desconectado", detail: [monitorPanel.summary(), detail].filter(Boolean).join(" · ") });
+  events.add({ type: "radio", text: t("Rádio desconectado"), detail: [monitorPanel.summary(), detail].filter(Boolean).join(" · ") });
   const lost = { type: state.deviceType, device: dev.device, name, scanning: scanner.running, antennaPower: dev.antennaPower };
   await disconnectCurrent();
   if (state.device || isConnecting) return; // the user already connected something else
   const waiting = reconnector.start(lost);
-  const time = new Date().toLocaleTimeString("pt-BR");
+  const params = { name, time: formatTime(Date.now()) };
   showError(
-    `${name} desconectado às ${time}: a comunicação USB foi perdida. Verifique o cabo` +
-      (waiting ? ": a recepção volta sozinha. Se não voltar, conecte o rádio novamente." : " e conecte novamente.") +
+    (waiting
+      ? t("{name} desconectado às {time}: a comunicação USB foi perdida. Verifique o cabo: a recepção volta sozinha. Se não voltar, conecte o rádio novamente.", params)
+      : t("{name} desconectado às {time}: a comunicação USB foi perdida. Verifique o cabo e conecte novamente.", params)) +
       (detail ? ` (${detail})` : "")
   );
 }
@@ -786,11 +790,11 @@ const reconnector = new Reconnector({
       return false;
     }
     const downSec = Math.round((Date.now() - lost.since) / 1000);
-    const cause = lost.replugged ? "o rádio saiu do USB e voltou" : "o rádio não saiu do USB";
-    events.add({ type: "radio", text: "Rádio reconectado", detail: `${downSec} s sem sinal, ${cause}` });
+    const cause = lost.replugged ? t("o rádio saiu do USB e voltou") : t("o rádio não saiu do USB");
+    events.add({ type: "radio", text: t("Rádio reconectado"), detail: t("{sec} s sem sinal, {cause}", { sec: downSec, cause }) });
     if (lost.scanning) scanner.start(memoryStore.getAll());
     if (lost.antennaPower) {
-      showError(`${lost.name} reconectado. A alimentação de antena voltou desligada: ligue de novo se precisar.`);
+      showError(t("{name} reconectado. A alimentação de antena voltou desligada: ligue de novo se precisar.", { name: lost.name }));
     }
     return true;
   },
@@ -800,7 +804,7 @@ async function disconnectCurrent() {
   if (scanner.running) scanner.stop();
   if (recorder.recording) recorder.stop();
   channels.end();
-  iq.stop("A gravação parou porque o receptor foi desconectado.");
+  iq.stop(t("A gravação parou porque o receptor foi desconectado."));
   if (state.device) {
     const dev = state.device;
     monitorPanel.end();
@@ -892,7 +896,7 @@ async function activateAdsbRadar() {
   try {
     if (state.device) await applyCurrentGains(state.device, state.deviceType);
   } catch (err) {
-    showError("Erro ao ajustar ganhos: " + err.message);
+    showError(t("Erro ao ajustar ganhos: {error}", { error: err.message }));
   }
 
   populateSampleRates(state.deviceType || "demo");
@@ -989,7 +993,7 @@ async function connectDeviceInner(type, { replay, usbDevice, sampleRate }) {
     updateStatusPill();
     ppm.sync();
     monitorPanel.begin(dev, recordingSource());
-    if (!usbDevice) events.add({ type: "radio", text: "Recepção iniciada" });
+    if (!usbDevice) events.add({ type: "radio", text: t("Recepção iniciada") });
 
     await dev.startRx(
       (samples, sr, clip) => handleIqBlock(samples, sr, clip),
@@ -1030,14 +1034,14 @@ function updateRecordButtons() {
   btnRecordTop.setAttribute("aria-pressed", active ? "true" : "false");
   btnRecordTop.textContent = active ? "■ REC" : "● REC";
   btnRecordSide.classList.toggle("recording", active);
-  btnRecordSide.textContent = active ? "■ Parar gravação .wav" : "● Iniciar gravação .wav";
+  btnRecordSide.textContent = active ? t("■ Parar gravação .wav") : t("● Iniciar gravação .wav");
 }
 
 function recordingSource() {
   if (state.deviceType === "hackrf") return "HackRF One";
   if (state.deviceType === "rtlsdr") return "RTL-SDR";
   if (state.deviceType === "demo") return "Demo";
-  if (state.deviceType === "replay") return "Captura I/Q";
+  if (state.deviceType === "replay") return t("Captura I/Q");
   return "SDR";
 }
 
@@ -1046,7 +1050,7 @@ function toggleRecording() {
     recorder.stop();
     releaseRecording();
   } else if (!state.device) {
-    showError("Nada para gravar: conecte um rádio ou abra o Demo primeiro.");
+    showError(t("Nada para gravar: conecte um rádio ou abra o Demo primeiro."));
     return;
   } else {
     recorder.start(
@@ -1096,7 +1100,7 @@ btnDemo.addEventListener("click", () => connectDevice("demo"));
 btnDisconnect.addEventListener("click", () => {
   reconnector.cancel();
   hideError();
-  if (state.device) events.add({ type: "radio", text: "Recepção encerrada", detail: monitorPanel.summary() });
+  if (state.device) events.add({ type: "radio", text: t("Recepção encerrada"), detail: monitorPanel.summary() });
   return disconnectCurrent();
 });
 btnCloseError.addEventListener("click", hideError);
@@ -1140,7 +1144,7 @@ freqForm.addEventListener("submit", (e) => {
   e.preventDefault();
   const mhz = parseStrictDecimal(freqInput.value);
   if (mhz === null || mhz < 1 || mhz > 6000) {
-    showError("Frequência inválida: digite um valor em MHz entre 1 e 6000, como 99.5.");
+    showError(t("Frequência inválida: digite um valor em MHz entre 1 e 6000, como 99.5."));
     freqInput.setAttribute("aria-invalid", "true");
     freqInput.select();
     return;
@@ -1197,7 +1201,7 @@ sampleRateSelect.addEventListener("change", async () => {
     try {
       await state.device.setSampleRate(sr);
     } catch (err) {
-      showError(`Erro ao mudar taxa de amostragem: ${err.message}`);
+      showError(t("Erro ao mudar taxa de amostragem: {error}", { error: err.message }));
     }
   }
   spectrumView.clearWaterfall();
@@ -1266,14 +1270,13 @@ antennaPowerToggle.addEventListener("change", async () => {
   const wanted =
     antennaPowerToggle.checked &&
     window.confirm(
-      "Ligar 3,3 V na entrada de antena?\n\n" +
-        "Isso pode danificar equipamentos que não aceitam tensão e antenas em curto para corrente contínua. " +
-        "Confirme só se a sua antena ou amplificador precisa dessa alimentação e usa até 50 mA."
+      `${t("Ligar 3,3 V na entrada de antena?")}\n\n` +
+        t("Isso pode danificar equipamentos que não aceitam tensão e antenas em curto para corrente contínua. Confirme só se a sua antena ou amplificador precisa dessa alimentação e usa até 50 mA.")
     );
   try {
     await dev?.setAntennaPower?.(wanted);
   } catch (err) {
-    showError(`Erro na alimentação de antena: ${err.message}`);
+    showError(t("Erro na alimentação de antena: {error}", { error: err.message }));
   }
   if (state.device === dev) showAntennaPower(Boolean(dev?.antennaPower));
 });
@@ -1404,7 +1407,7 @@ window.addEventListener("pagehide", () => settingsTimer !== null && persistSetti
 window.addEventListener("pagehide", () => {
   if (!state.device) return;
   const detail = monitorPanel.summary();
-  if (detail) events.add({ type: "radio", text: "Página fechada durante a recepção", detail });
+  if (detail) events.add({ type: "radio", text: t("Página fechada durante a recepção"), detail });
   state.device.close();
 });
 
@@ -1476,7 +1479,7 @@ const monitorPanel = createDiagnosticsPanel({
   monitor,
   reconnector,
   onTick: iq.tick,
-  onCheckpoint: (detail) => events.add({ type: "radio", text: "Resumo da recepção", detail }),
+  onCheckpoint: (detail) => events.add({ type: "radio", text: t("Resumo da recepção"), detail }),
 });
 const memories = createMemoriesPanel({ memoryStore, spectrumView, tuneToMemory, getTunedFreqHz });
 const channels = createChannelsPanel({
@@ -1492,8 +1495,8 @@ const channels = createChannelsPanel({
       at: startedAt,
       freqHz: channel.freqHz,
       mode: channel.mode,
-      text: channel.name || `Transmissão em ${(channel.freqHz / 1e6).toFixed(3)} MHz`,
-      detail: `SNR ${peakSnrDb.toFixed(0)} dB · ${durationSec.toFixed(1).replace(".", ",")} s`,
+      text: channel.name || t("Transmissão em {mhz} MHz", { mhz: (channel.freqHz / 1e6).toFixed(3) }),
+      detail: `SNR ${peakSnrDb.toFixed(0)} dB · ${formatNumber(durationSec, 1, 1)} s`,
     }),
   tuneTo: async (freqHz, mode, bandwidthHz) => {
     if (scanner.running) scanner.stop();
@@ -1513,8 +1516,8 @@ const { scanner, renderScannerUi, releaseRecording } = createScannerPanel({
       at: hit.timestamp,
       freqHz: hit.freqHz,
       mode: hit.mode,
-      text: hit.name,
-      detail: `SNR ${hit.peakSnrDb.toFixed(0)} dB · ${(hit.durationMs / 1000).toFixed(1).replace(".", ",")} s`,
+      text: memoryText(hit.name),
+      detail: `SNR ${hit.peakSnrDb.toFixed(0)} dB · ${formatNumber(hit.durationMs / 1000, 1, 1)} s`,
     }),
   updateRecordButtons,
   setMode,
@@ -1557,7 +1560,7 @@ const { setDecoderMode } = decoders;
 $("btnQuickAdsb").addEventListener("click", () => {
   if (quickAdsbPromise) return;
   quickAdsbPromise = activateAdsbRadar()
-    .catch((err) => showError("Erro ao configurar ADS-B: " + err.message))
+    .catch((err) => showError(t("Erro ao configurar ADS-B: {error}", { error: err.message })))
     .finally(() => {
       quickAdsbPromise = null;
     });
@@ -1582,6 +1585,28 @@ renderScannerUi();
 decoders.renderRdsUi();
 decoders.renderAprsFeed();
 
+function showVersion() {
+  $("appVersion").textContent = t("Versão {version}", { version: APP_VERSION });
+}
+
+onLanguageChange(() => {
+  hideError(); // written in the previous language
+  updateStatusPill();
+  syncSquelchUi();
+  recordingShown = null;
+  updateRecordButtons();
+  populateSampleRates(state.deviceType || "demo");
+  buildVfoDigits();
+  renderVfo();
+  if (state.lastMetrics) {
+    showMeters(state.lastMetrics);
+    setStereoStatus(state.lastMetrics.stereo ? t("Estéreo") : t("Mono"));
+  } else {
+    metricSquelch.textContent = t("FECHADO");
+  }
+  showVersion();
+});
+
 // Boot
 if (!("usb" in navigator)) {
   usbWarning.classList.remove("hidden");
@@ -1602,7 +1627,7 @@ initDsp();
 applySavedSettings(loadSettings(globalThis.localStorage));
 spectrumView.resize();
 
-$("appVersion").textContent = `Versão ${APP_VERSION}`;
+showVersion();
 images.clearSstvCanvas();
 images.clearNoaaCanvas();
 

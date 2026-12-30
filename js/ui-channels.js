@@ -1,4 +1,5 @@
 // Watched channels: list, recording and listening
+import { onLanguageChange, t } from "./i18n.js";
 import { $ } from "./dom.js";
 import { CHANNEL_MODES, ChannelMixer, MAX_CHANNELS, sanitizeChannels } from "./channels.js";
 import { state } from "./state.js";
@@ -32,7 +33,7 @@ export function createChannelsPanel({ audioRate, getTunedFreqHz, recordingSource
     const tune = document.createElement("button");
     tune.type = "button";
     tune.className = "watch-main";
-    tune.title = "Sintonizar este canal";
+    tune.title = t("Sintonizar este canal");
     const name = document.createElement("span");
     name.textContent = channel.name || `${mhz(channel.freqHz)} MHz`;
     const status = document.createElement("span");
@@ -42,8 +43,8 @@ export function createChannelsPanel({ audioRate, getTunedFreqHz, recordingSource
     const listen = document.createElement("button");
     listen.type = "button";
     listen.className = "mem-scan-btn";
-    listen.textContent = "OUVIR";
-    listen.title = "Ouvir junto com o canal sintonizado";
+    listen.textContent = t("OUVIR");
+    listen.title = t("Ouvir junto com o canal sintonizado");
     const syncListen = () => {
       listen.classList.toggle("active", channel.listen);
       listen.setAttribute("aria-pressed", String(channel.listen));
@@ -58,8 +59,8 @@ export function createChannelsPanel({ audioRate, getTunedFreqHz, recordingSource
     remove.type = "button";
     remove.className = "btn btn-ghost btn-xs";
     remove.textContent = "×";
-    remove.title = "Deixar de vigiar";
-    remove.setAttribute("aria-label", `Deixar de vigiar ${mhz(channel.freqHz)} MHz`);
+    remove.title = t("Deixar de vigiar");
+    remove.setAttribute("aria-label", t("Deixar de vigiar {mhz} MHz", { mhz: mhz(channel.freqHz) }));
     remove.addEventListener("click", () => {
       state.watch = state.watch.filter((c) => c !== channel);
       sync();
@@ -82,7 +83,7 @@ export function createChannelsPanel({ audioRate, getTunedFreqHz, recordingSource
       if (live.has(channel.freqHz)) continue;
       const recorder = new WavRecorder(audioRate, onRecording);
       const rx = { channel, recorder, ...createRow(channel), openSec: 0, startedAt: 0, peakSnrDb: 0 };
-      setStatus(rx, "sem recepção", false);
+      setStatus(rx, t("sem recepção"), false);
       live.set(channel.freqHz, rx);
       list.append(rx.row);
     }
@@ -98,7 +99,7 @@ export function createChannelsPanel({ audioRate, getTunedFreqHz, recordingSource
       const rx = live.get(r.freqHz);
       if (!rx) continue; // removed while the block was being processed
       const { channel, recorder } = rx;
-      setStatus(rx, !r.inBand ? "fora da faixa recebida" : r.open ? `recebendo · ${r.snrDb.toFixed(0)} dB` : "em silêncio", r.open);
+      setStatus(rx, !r.inBand ? t("fora da faixa recebida") : r.open ? t("recebendo · {db} dB", { db: r.snrDb.toFixed(0) }) : t("em silêncio"), r.open);
       recorder.push(r.audio || new Float32Array(0), r.open, {
         freqHz: channel.freqHz,
         mode: channel.mode,
@@ -126,15 +127,15 @@ export function createChannelsPanel({ audioRate, getTunedFreqHz, recordingSource
     for (const rx of live.values()) {
       rx.recorder.stop();
       endTransmission(rx.channel, rx);
-      setStatus(rx, "sem recepção", false);
+      setStatus(rx, t("sem recepção"), false);
     }
   }
 
   btnAdd.addEventListener("click", () => {
     const freqHz = getTunedFreqHz();
-    if (!CHANNEL_MODES.includes(state.mode)) return showError("Dá para vigiar canais em NFM e AM. Mude o modo e tente de novo.");
-    if (state.watch.some((c) => c.freqHz === freqHz)) return showError(`${mhz(freqHz)} MHz já está sendo vigiado.`);
-    if (state.watch.length >= MAX_CHANNELS) return showError(`O limite é de ${MAX_CHANNELS} canais vigiados. Remova um para adicionar outro.`);
+    if (!CHANNEL_MODES.includes(state.mode)) return showError(t("Dá para vigiar canais em NFM e AM. Mude o modo e tente de novo."));
+    if (state.watch.some((c) => c.freqHz === freqHz)) return showError(t("{mhz} MHz já está sendo vigiado.", { mhz: mhz(freqHz) }));
+    if (state.watch.length >= MAX_CHANNELS) return showError(t("O limite é de {max} canais vigiados. Remova um para adicionar outro.", { max: MAX_CHANNELS }));
     state.watch = [...state.watch, ...sanitizeChannels([{ freqHz, mode: state.mode, bandwidthHz: state.bandwidthHz }])];
     sync();
     onChange();
@@ -144,6 +145,15 @@ export function createChannelsPanel({ audioRate, getTunedFreqHz, recordingSource
     if (!state.watchRecord) for (const { recorder } of live.values()) recorder.stop();
     sync();
     onChange();
+  });
+
+  onLanguageChange(() => {
+    for (const rx of live.values()) {
+      const old = rx.row;
+      Object.assign(rx, createRow(rx.channel));
+      setStatus(rx, t("sem recepção"), false); // the next block tells the current state
+      old.replaceWith(rx.row);
+    }
   });
 
   return { sync, handle, end, mix: (left, right) => mixer.mix(left, right) };

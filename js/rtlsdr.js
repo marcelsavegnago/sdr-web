@@ -1,5 +1,6 @@
 // RTL-SDR (RTL2832U + R820T/R820T2) WebUSB driver — RX-only
 
+import { t } from "./i18n.js";
 import { correctedHz } from "./ppm.js";
 import { streamBulkIn } from "./usb-stream.js";
 
@@ -119,7 +120,7 @@ export class RTLSDRDevice {
 
   static async requestDevice() {
     if (!("usb" in navigator)) {
-      throw new Error("WebUSB não disponível neste navegador.");
+      throw new Error(t("WebUSB não disponível neste navegador."));
     }
     const usbDevice = await navigator.usb.requestDevice({
       filters: RTLSDR_USB_FILTERS,
@@ -427,7 +428,7 @@ export class RTLSDRDevice {
       try {
         await this.device.claimInterface(0);
       } catch (cause) {
-        throw new Error("Não foi possível assumir a interface USB do RTL-SDR. Feche/pare outros programas usando o rádio ou reconecte o cabo USB e tente novamente.", { cause });
+        throw new Error(t("Não foi possível assumir a interface USB do RTL-SDR. Feche/pare outros programas usando o rádio ou reconecte o cabo USB e tente novamente."), { cause });
       }
     }
     this._opened = true;

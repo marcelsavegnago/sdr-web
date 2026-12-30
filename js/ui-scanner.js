@@ -1,6 +1,8 @@
 // Scanner tab: controls, status, hits and automatic recording
+import { formatTime, onLanguageChange, t } from "./i18n.js";
 import { $, setActive, escapeHtml } from "./dom.js";
 import { MODE_CONFIG, clampBandwidth } from "./dsp.js";
+import { memoryText } from "./memories.js";
 import { ScannerController, validateScanRange } from "./scanner.js";
 import { state } from "./state.js";
 
@@ -101,28 +103,28 @@ export function createScannerPanel({
     const st = scanner.getStatus();
     scanStatusBadge.dataset.state = st.state;
     scanStatusBadge.textContent = st.waitingCooldown
-      ? "AGUARDANDO COOLDOWN"
+      ? t("AGUARDANDO COOLDOWN")
       : st.state === "holding"
-      ? "SINAL (HOLD)"
+      ? t("SINAL (HOLD)")
       : st.state === "scanning"
-      ? "VARRENDO"
-      : "PARADO";
+      ? t("VARRENDO")
+      : t("PARADO");
 
     scanTopBadge.classList.toggle("hidden", !st.running);
     if (st.running) {
       scanTopState.textContent = st.state === "holding" ? "HOLD" : "SCAN";
     }
 
-    btnScanToggle.textContent = st.running ? "■ Parar Scanner" : "▶ Iniciar Scanner";
+    btnScanToggle.textContent = st.running ? t("■ Parar Scanner") : t("▶ Iniciar Scanner");
     btnScanToggle.classList.toggle("btn-danger", st.running);
     btnScanToggle.classList.toggle("btn-primary", !st.running);
     btnScanSkip.disabled = !st.running;
 
     if (st.running && st.currentChannel) {
       const ch = st.currentChannel;
-      scanCurrentInfo.textContent = `[${st.currentIndex + 1}/${st.channelCount}] ${(ch.freqHz / 1e6).toFixed(3)} MHz · ${ch.mode} · ${ch.name}`;
+      scanCurrentInfo.textContent = `[${st.currentIndex + 1}/${st.channelCount}] ${(ch.freqHz / 1e6).toFixed(3)} MHz · ${ch.mode} · ${memoryText(ch.name)}`;
     } else {
-      scanCurrentInfo.textContent = "Aguardando início...";
+      scanCurrentInfo.textContent = t("Aguardando início...");
     }
 
     const skipped = scanner.getSkipped();
@@ -137,29 +139,31 @@ export function createScannerPanel({
 
     scanHitsCount.textContent = String(scanner.hits.length);
     if (scanner.hits.length === 0) {
-      scanHitsList.innerHTML = '<p class="empty-msg">Nenhum sinal encontrado ainda.</p>';
+      scanHitsList.innerHTML = `<p class="empty-msg">${t("Nenhum sinal encontrado ainda.")}</p>`;
     } else {
       scanHitsList.innerHTML = "";
       for (const h of scanner.hits.slice(0, 30)) {
+        const name = memoryText(h.name);
+        const mhz = (h.freqHz / 1e6).toFixed(3);
         const el = document.createElement("button");
         el.type = "button";
         el.className = "hit-item";
         el.dataset.freqHz = String(h.freqHz);
         el.dataset.mode = h.mode;
-        el.title = "Sintonizar " + (h.freqHz / 1e6).toFixed(3) + " MHz (" + h.mode + ")";
-        el.setAttribute("aria-label", "Sintonizar " + h.name + " em " + (h.freqHz / 1e6).toFixed(3) + " MHz");
+        el.title = `${t("Sintonizar {mhz} MHz", { mhz })} (${h.mode})`;
+        el.setAttribute("aria-label", t("Sintonizar {name} em {mhz} MHz", { name, mhz }));
         el.addEventListener("click", async () => {
           if (scanner.running) scanner.stop();
           if (MODE_CONFIG[h.mode]) setMode(h.mode);
           await tuneToFrequency(h.freqHz, false);
         });
-        const timeStr = new Date(h.timestamp).toLocaleTimeString("pt-BR");
+        const timeStr = formatTime(h.timestamp);
         el.innerHTML = `
           <div class="hit-top">
-            <span>${escapeHtml(h.name)} (${(h.freqHz / 1e6).toFixed(3)} MHz)</span>
+            <span>${escapeHtml(name)} (${mhz} MHz)</span>
             <span>${timeStr}</span>
           </div>
-          <div class="hit-sub">${escapeHtml(h.mode)} · ${escapeHtml(h.group)} · Pico SNR ${h.peakSnrDb.toFixed(1)} dB · ${(h.durationMs / 1000).toFixed(1)}s</div>
+          <div class="hit-sub">${escapeHtml(h.mode)} · ${escapeHtml(memoryText(h.group))} · ${t("Pico SNR")} ${h.peakSnrDb.toFixed(1)} dB · ${(h.durationMs / 1000).toFixed(1)}s</div>
         `;
         scanHitsList.appendChild(el);
       }
@@ -218,7 +222,7 @@ export function createScannerPanel({
     try {
       hideError();
       if (state.deviceType === "replay") {
-        showError("O scanner precisa de um rádio: uma captura I/Q tem frequência fixa.");
+        showError(t("O scanner precisa de um rádio: uma captura I/Q tem frequência fixa."));
         return;
       }
       let range = null;
@@ -232,7 +236,7 @@ export function createScannerPanel({
       if (!state.device) {
         await connectDevice("demo");
         if (!state.device) return; // connection failed or cancelled
-        showError("Nenhum rádio conectado: o scanner está no Demo, com sinais simulados. Para sinais reais, conecte o HackRF ou o RTL-SDR.");
+        showError(t("Nenhum rádio conectado: o scanner está no Demo, com sinais simulados. Para sinais reais, conecte o HackRF ou o RTL-SDR."));
       }
       readScannerControls();
       if (range) {
@@ -240,7 +244,7 @@ export function createScannerPanel({
       }
       const res = scanner.start(memoryStore.getAll());
       if (!res.ok) {
-        showError(res.reason || "Nenhum canal disponível para o scanner.");
+        showError(res.reason);
       }
     } finally {
       scanStartBusy = false;
@@ -263,7 +267,7 @@ export function createScannerPanel({
   if (scanMaxHoldSlider) {
     scanMaxHoldSlider.addEventListener("input", () => {
       const v = Number(scanMaxHoldSlider.value);
-      scanMaxHoldValue.textContent = v > 0 ? v + " s" : "sem limite";
+      scanMaxHoldValue.textContent = v > 0 ? v + " s" : t("sem limite");
       scanner.configure({ maxHoldSec: v });
     });
   }
@@ -299,6 +303,11 @@ export function createScannerPanel({
     }
     if (saved.mode === "range") setScanModeUi("range");
   }
+
+  onLanguageChange(() => {
+    renderScannerUi();
+    if (scanMaxHoldSlider.value === "0") scanMaxHoldValue.textContent = t("sem limite");
+  });
 
   restoreControls();
   for (const id of SAVED_CONTROLS) $(id).addEventListener("change", saveControls);

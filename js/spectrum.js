@@ -1,5 +1,6 @@
 // Dedicated HiDPI Spectrum + Waterfall Renderer with Zoom/Pan, Draggable Passband & 4 Palettes
 import { MODE_CONFIG, clampBandwidth } from "./dsp.js";
+import { memoryText } from "./memories.js";
 
 const PALETTE_STOPS = {
   classic: [
@@ -730,7 +731,8 @@ export class SpectrumView {
       const padX = 5;
 
       for (const item of visible) {
-        const label = item.mem.name.length > 16 ? item.mem.name.slice(0, 15) + "…" : item.mem.name;
+        const name = memoryText(item.mem.name);
+        const label = name.length > 16 ? name.slice(0, 15) + "…" : name;
         const tagW = Math.ceil(ctx.measureText(label).width) + padX * 2;
         const rx = Math.max(4, Math.min(w - tagW - 4, item.x - tagW * 0.5));
         let row = 0;
