@@ -299,8 +299,15 @@ test("The Demo FT8 stations reach their list and the map", async () => {
   await page.click("#btnDemo");
   await waitText("statusText", /Demo/);
   await openTab("decoders");
-  await page.click("#btnQuickFt8");
+  await page.selectOption("#ft8DialSelect", "7074000");
+  await page.evaluate(() => (window.__sdrApp.setMode("USB"), window.__sdrApp.tuneToFrequency(14_074_000)));
   await waitText("ft8Status", /^Ouvindo/);
+  assert.equal(await page.inputValue("#ft8DialSelect"), "14074000"); // follows the radio
+  await page.selectOption("#ft8DialSelect", "7074000");
+  await page.waitForTimeout(300);
+  assert.equal(await page.inputValue("#ft8DialSelect"), "7074000"); // the user's choice stays
+  await page.selectOption("#ft8DialSelect", "14074000");
+  await page.click("#btnQuickFt8");
   await page.waitForFunction(() => /Q[1-7][A-Z]+/.test(document.getElementById("ft8List").textContent), null, { timeout: 45_000 });
   await waitText("ft8Status", /[1-9]\d* mensagens/);
   assert.match(await text("ft8List"), /[A-R]{2}\d\d · [\d.]+ km · 14\.074 MHz/);

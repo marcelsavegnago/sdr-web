@@ -196,7 +196,7 @@ Quanto mais alto o balão, mais longe ele é ouvido. Uma antena para 400 MHz, em
 
 **Radioamadores do mundo todo (FT8):** modo digital feito para sinais fracos. Cada estação transmite por cerca de 13 segundos, em períodos de 15, uma mensagem curta como `CQ PY2ABC GG66`: "chamada geral, aqui é PY2ABC, no quadrado GG66". Dezenas delas cabem no mesmo canal, e o SDR Web lê todas juntas.
 
-1. Na aba **Decodif.**, no cartão **FT8 (radioamadores)**, escolha a frequência e clique em **Sintonizar**. De dia, comece por 14,074 MHz; à noite, por 7,074 MHz.
+1. Na aba **Decodif.**, no cartão **FT8 (radioamadores)**, escolha a frequência e clique em **Sintonizar**. De dia, comece por 14,074 MHz; à noite, por 7,074 MHz. No som, o FT8 são apitos, não voz, e o programa lê estações fracas demais para o ouvido.
 2. Espere até 30 segundos. Depois, as mensagens chegam a cada 15 segundos, com a força do sinal em dB. Números negativos são normais: o FT8 é lido até perto de -20 dB.
 3. Clique em **Mapa** para ver de onde vêm. Cada estação aparece no centro do quadrado que informou, que tem cerca de 100 por 200 km. Quem ainda não informou o seu quadrado fica só na lista.
 
@@ -215,7 +215,7 @@ As distâncias contam a partir da **Referência** do mapa (veja a [seção 8](#8
 
 Em **Satélites e canais**, escolha o que acompanhar. A antena precisa ver o céu: use a janela voltada para o caminho do satélite, ou um lugar aberto. Para 437 MHz, uma antena telescópica rende mais com cerca de 17 cm, e para 145 MHz, com 49 cm. Se a frequência do seu rádio for deslocada, corrija antes com **Medir com uma FM** ([seção 6](#6-sintonize-e-ajuste-o-som)).
 
-O FT8 foi testado com gravações reais de outros receptores, mas ainda não com um HackRF. Os decodificadores de navios, de pagers e de radiossondas foram testados só com sinais simulados, e a recepção de satélites ainda não foi confirmada com um de verdade. Conte se funcionou com o seu rádio.
+O FT8 foi testado com gravações reais de outros receptores e já recebeu uma estação real com um HackRF, em 7,074 MHz. Os decodificadores de navios, de pagers e de radiossondas foram testados só com sinais simulados, e a recepção de satélites ainda não foi confirmada com um de verdade. Conte se funcionou com o seu rádio.
 
 O SDR Web não decodifica rádios digitais de voz, como DMR e P25, nem comunicações cifradas.
 
