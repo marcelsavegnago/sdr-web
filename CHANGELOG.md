@@ -4,7 +4,7 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
-## Versão 42
+## Versão 43
 
 - **Mensagens digitais de aviões (VDL2):** decodifica a rede que vem substituindo o ACARS, perto de 136 MHz. Mostra matrícula, voo e texto das mensagens, o endereço de quem fala com quem e os aeroportos que cada estação de solo atende.
 - Procura sozinho nos 16 canais de 136,600 a 136,975 MHz que couberem na faixa recebida, e mostra em quais chegou alguma coisa.
