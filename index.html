@@ -777,13 +777,44 @@
         </div>
 
 
+        <!-- Satellites Card -->
+        <div class="dec-card" id="satCard">
+          <div class="dec-card-head">
+            <strong>Satélites</strong>
+            <span class="dec-badge" id="satBadge" data-sync="false">—</span>
+          </div>
+          <p class="ism-note">Mostra quando cada satélite passa sobre você. Na passagem, sintoniza e corrige a frequência, que muda com o movimento (efeito Doppler).</p>
+          <div class="sat-place">
+            <span id="satPlace"></span>
+            <button type="button" class="btn btn-ghost btn-xs" id="btnSatPlace" title="Definir a posição do seu receptor">Mudar posição</button>
+          </div>
+          <button type="button" class="btn btn-primary btn-full" id="btnSatLoad">Calcular passagens</button>
+          <div class="hidden" id="satBody">
+            <label class="toggle-row">
+              <input type="checkbox" id="satAutoToggle" />
+              <span>Sintonizar sozinho em cada passagem e depois voltar ao que estava</span>
+            </label>
+            <div class="sat-live hidden" id="satLive">
+              <span id="satLiveText"></span>
+              <button type="button" class="btn btn-ghost btn-xs" id="btnSatStop">Parar de acompanhar</button>
+            </div>
+            <p class="ism-note" id="satStatus" role="status"></p>
+            <div class="sat-list" id="satList"></div>
+            <details class="help-details">
+              <summary>Satélites e canais</summary>
+              <div class="help-details-body" id="satOptions"></div>
+            </details>
+          </div>
+          <p class="ism-note">As órbitas vêm do site CelesTrak, que não recebe a sua posição. O cálculo é feito aqui.</p>
+        </div>
+
         <!-- SSTV (ISS & Radioamador) Live Image Card -->
         <div class="dec-card" id="sstvCard">
           <div class="dec-card-head">
             <strong>SSTV (ISS &amp; Radioamador)</strong>
             <div class="btn-row-tight">
               <span class="dec-badge" id="sstvStatusBadge" data-sync="false">AGUARDANDO</span>
-              <button type="button" class="btn btn-ghost btn-xs" id="btnQuickIssSstv" title="Sintonizar ISS SSTV 145.800 MHz NFM">ISS 145.800 MHz</button>
+              <button type="button" class="btn btn-ghost btn-xs" id="btnQuickIssSstv" title="Sintonizar ISS SSTV 437.550 MHz NFM">ISS 437.550 MHz</button>
             </div>
           </div>
           <div class="img-dec-controls">
@@ -814,6 +845,7 @@
               <button type="button" class="btn btn-ghost btn-xs" id="btnSstvDownload">Baixar PNG</button>
             </div>
           </div>
+          <div class="sstv-gallery" id="sstvGallery"></div>
         </div>
 
         <!-- NOAA APT (Satélites 137 MHz) Live Image Card -->

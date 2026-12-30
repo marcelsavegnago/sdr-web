@@ -13,7 +13,6 @@ export function createRadarPanel({
   spectrumView,
   updateDecoderBadgeCount,
   onAircraftFrame, // (aircraft, frame), for each ADS-B message
-  onReferenceChange,
 }) {
   const stageContent = $("stageContent");
   const radarPanel = $("radarPanel");
@@ -37,6 +36,7 @@ export function createRadarPanel({
   const btnRadarClearTrails = $("btnRadarClearTrails");
 
   let reference = loadRadarReference(globalThis.localStorage);
+  const referenceListeners = [];
 
   const adsbTracker = new AdsbTracker({ ttlMs: 90_000 });
   const vesselTracker = new VesselTracker();
@@ -97,7 +97,12 @@ export function createRadarPanel({
     radarMap.setReference(ref.lat, ref.lon, ref.label);
     if (ft8Tracker.size > 0) refreshFt8Ui(); // the distances change
     radarMap.centerOn();
-    onReferenceChange(ref);
+    referenceListeners.forEach((fn) => fn(ref));
+  }
+
+  function openReference() {
+    setViewMode("map");
+    if (refForm.classList.contains("hidden")) $("btnRadarRef").click();
   }
 
   radarMap.setReference(reference.lat, reference.lon, reference.label);
@@ -154,13 +159,6 @@ export function createRadarPanel({
   // The table, the reference form and the toolbar change the space left for the map,
   // not only the window. While the panel is hidden the size is zero and resize() does nothing.
   new ResizeObserver(() => radarMap.resize()).observe($("radarCanvas").parentElement);
-
-  function openReferenceForm() {
-    setViewMode(window.innerWidth >= 768 ? "split" : "map");
-    fillReferenceForm();
-    refForm.classList.remove("hidden");
-    refLat.focus();
-  }
 
   function handleAdsbFrames(frames) {
     for (const frame of frames) {
@@ -430,5 +428,5 @@ export function createRadarPanel({
     refMsg.textContent = "";
   });
 
-  return { adsbTracker, vesselTracker, radarMap, setViewMode, getReference: () => reference, openReferenceForm, handleAdsbFrames, refreshAdsbUi, refreshAisUi, handleAisMessages, sondeTracker, refreshSondeUi, handleSondeFrames, ft8Tracker, refreshFt8Ui, handleFt8Messages, updateFt8Status, renderAcarsFeed };
+  return { adsbTracker, vesselTracker, radarMap, setViewMode, handleAdsbFrames, refreshAdsbUi, refreshAisUi, handleAisMessages, sondeTracker, refreshSondeUi, handleSondeFrames, ft8Tracker, refreshFt8Ui, handleFt8Messages, updateFt8Status, renderAcarsFeed, getReference: () => reference, onReferenceChange: (fn) => referenceListeners.push(fn), openReference };
 }

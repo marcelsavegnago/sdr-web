@@ -32,6 +32,7 @@ import { createRadarPanel } from "./ui-radar.js";
 import { createRecordingsPanel } from "./ui-recordings.js";
 import { createRemotePanel } from "./ui-remote.js";
 import { REMOTE_SETTINGS } from "./remote-protocol.js";
+import { createSatellitesPanel } from "./ui-satellites.js";
 import { createScannerPanel } from "./ui-scanner.js";
 import { createSignalsPanel } from "./ui-signals.js";
 import { APP_VERSION } from "./version.js";
@@ -82,6 +83,7 @@ const MODE_STEP_HZ = {
 // engine clears squelch hysteresis left over from the previous channel.
 let pendingSquelchReset = false;
 let isConnecting = false;
+let followingSatellite = false;
 
 
 // DSP Worker with transparent main-thread fallback
@@ -330,9 +332,9 @@ function syncDspConfig() {
 let settingsTimer = null;
 
 function scheduleSettingsSave() {
-  // Keep the user's own channel, not the ones the scanner is hopping through.
+  // Keep the user's own channel, not a satellite's nor the ones the scanner is hopping through.
   // A capture's frequency is not the user's choice either, nor what someone else's radio is on.
-  if (scanner.running || state.deviceType === "replay" || state.deviceType === "remote") return;
+  if (scanner.running || followingSatellite || state.deviceType === "replay" || state.deviceType === "remote") return;
   clearTimeout(settingsTimer);
   settingsTimer = setTimeout(persistSettings, 300);
 }
@@ -494,6 +496,7 @@ function handleDspResult(res) {
   if (scanner.running) {
     scanner.tick(metrics);
   }
+  satellites.tick();
 }
 
 /** Without a radio, the meters and the live trace must not keep showing the last signal. */
@@ -1672,7 +1675,6 @@ const radar = createRadarPanel({
   spectrumView,
   updateDecoderBadgeCount,
   onAircraftFrame: (ac, frame) => antennas.add(frame.icao, coverage.add(ac)),
-  onReferenceChange: (ref) => coverage.referenceChanged(ref),
 });
 const { adsbTracker, radarMap, setViewMode } = radar;
 const coverage = createCoveragePanel({
@@ -1680,9 +1682,10 @@ const coverage = createCoveragePanel({
   getReference: radar.getReference,
   openReference: () => {
     if (isMobileLayout()) toggleSidebar(false);
-    radar.openReferenceForm();
+    radar.openReference();
   },
 });
+radar.onReferenceChange((ref) => coverage.referenceChanged(ref));
 const antennas = createAntennasPanel({
   isReady: () => Boolean(state.device) && !["replay", "remote"].includes(state.deviceType) && isAdsbTuned(),
   radioKey: () =>
@@ -1703,6 +1706,7 @@ const setBandwidth = (bwHz) => {
   syncBwUi();
 };
 const images = createImagesPanel({
+  context: () => ({ freqHz: getTunedFreqHz(), keep: state.deviceType === "hackrf" || state.deviceType === "rtlsdr" }),
   setMode,
   setBandwidth,
   resetDecoders,
@@ -1724,6 +1728,72 @@ const decoders = createDecodersPanel({
 });
 const { setDecoderMode } = decoders;
 
+const satellites = createSatellitesPanel({
+  getReference: radar.getReference,
+  onReferenceChange: radar.onReferenceChange,
+  openReference: radar.openReference,
+  showError,
+  radio: {
+    // On its own, it does not interrupt a recording that the user started
+    ready: (auto) =>
+      Boolean(state.device) &&
+      state.deviceType !== "replay" &&
+      state.deviceType !== "remote" &&
+      !isConnecting &&
+      !(auto && (iq.recorder.recording || (recorder.recording && recorder.trigger === "manual"))),
+    save: () => {
+      if (settingsTimer !== null) persistSettings(); // the user's channel, before it changes
+      return {
+        freqHz: getTunedFreqHz(),
+        mode: state.mode,
+        bandwidthHz: state.bandwidthHz,
+        decoderMode: state.decoderMode,
+        scanning: scanner.running,
+      };
+    },
+    tune: async ({ mode, bandwidthHz }, freqHz) => {
+      followingSatellite = true;
+      if (scanner.running) scanner.stop();
+      if (state.decoderMode !== "auto") setDecoderMode("auto");
+      setMode(mode);
+      setBandwidth(bandwidthHz);
+      return (followingSatellite = await tuneToFrequency(freqHz));
+    },
+    // Only the digital offset moves: the radio stays put and nothing is interrupted
+    shift: (freqHz) => {
+      state.offsetHz = freqHz - state.centerFreqHz;
+      syncDspConfig();
+      renderVfo();
+    },
+    holds: ({ mode }, freqHz) => (state.device || reconnector.lost) && state.mode === mode && getTunedFreqHz() === freqHz,
+    restore: async (saved) => {
+      setMode(saved.mode);
+      setBandwidth(saved.bandwidthHz);
+      if (saved.decoderMode !== state.decoderMode) setDecoderMode(saved.decoderMode);
+      const tuned = await tuneToFrequency(saved.freqHz);
+      if (tuned && saved.scanning && state.device) scanner.start(memoryStore.getAll());
+    },
+  },
+  onPassStart: () => {
+    images.keepSstvImage();
+    images.countImages(); // from zero
+    resetDecoders("sstv");
+  },
+  onPassEnd: ({ sat, channel, pass }) => {
+    followingSatellite = false;
+    scheduleSettingsSave();
+    images.keepSstvImage();
+    const n = images.countImages();
+    events.add({
+      type: "satellite",
+      freqHz: channel.freqHz,
+      mode: channel.mode,
+      text: sat.name,
+      detail: [t("até {deg}° de altura", { deg: Math.round(pass.maxElevation) }), n === 1 ? t("1 imagem") : n && t("{n} imagens", { n })].filter(Boolean).join(" · "),
+    });
+  },
+});
+
 $("btnQuickAdsb").addEventListener("click", () => {
   if (quickAdsbPromise) return;
   quickAdsbPromise = activateAdsbRadar()
@@ -1737,6 +1807,7 @@ $("btnCloseAdsbHint").addEventListener("click", () => $("adsbHint").classList.ad
 // Handles for debugging and browser tests
 window.__sdrApp.memoryStore = memoryStore;
 window.__sdrApp.scanner = scanner;
+window.__sdrApp.satellites = satellites;
 window.__sdrApp.monitor = monitor;
 window.__sdrApp.iq = iq;
 window.__sdrApp.tuneToMemory = tuneToMemory;

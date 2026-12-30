@@ -10,7 +10,7 @@ import { Rs41Decoder, RS41_BAND_HZ } from "./rs41.js";
 import { Ft8Decoder, isFt8Dial } from "./ft8.js";
 import { Ism433Decoder, EnvelopeDecimator, ISM_433_FREQ_HZ } from "./ism433.js";
 import { SubtoneDetector } from "./ctcss.js";
-import { SstvDecoder, SSTV_ISS_FREQ_HZ } from "./sstv.js";
+import { SstvDecoder, SSTV_FREQS_HZ } from "./sstv.js";
 import { NoaaAptDecoder } from "./noaa.js";
 // Pure-JS Professional SDR DSP Engine
 // Radix-2 FFT (1024/2048/4096) with Peak Hold & S-meter,
@@ -1281,7 +1281,7 @@ export class DspEngine {
     if (mode !== "NFM" && mode !== "USB" && mode !== "LSB") return false;
     const tuned = this.centerFreqHz + this.demod.offsetHz;
     return (
-      Math.abs(tuned - SSTV_ISS_FREQ_HZ) <= 60_000 ||
+      SSTV_FREQS_HZ.some((hz) => Math.abs(tuned - hz) <= 60_000) ||
       Math.abs(tuned - 14_230_000) <= 30_000 ||
       Math.abs(tuned - 145_500_000) <= 50_000
     );

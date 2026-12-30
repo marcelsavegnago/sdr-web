@@ -11,6 +11,14 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 - **Comparar antenas:** mede duas antenas alternadamente pelas mensagens de aviões e diz se o resultado é confiável, só um indício ou inconclusivo, porque os aviões mudam entre uma medida e outra.
 - As duas novidades foram testadas só com aviões simulados.
 
+## Versão 40
+
+- **Satélites:** o novo cartão, na aba Decodif., mostra quando a Estação Espacial e outros satélites passam sobre você nas próximas 24 horas, em que direção e a que altura. A sua posição não sai do navegador.
+- **Sintonia automática:** se você marcar a opção, o aplicativo sintoniza cada passagem, corrige a frequência enquanto o satélite se move (efeito Doppler) e depois volta ao canal ou ao scanner de antes.
+- **Imagens da Estação Espacial:** o botão e o canal pronto passam para 437,550 MHz, a frequência das séries de 2026. Antes era 145,800 MHz.
+- As imagens SSTV recebidas ficam guardadas no navegador, com data e frequência. Antes, cada imagem apagava a anterior.
+- As passagens foram conferidas com outro programa de órbitas. A recepção de um satélite de verdade ainda não foi testada: [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).
+
 ## Versão 39
 
 - **FT8, para ouvir radioamadores do mundo todo.** O SDR Web lê ao mesmo tempo as dezenas de estações que dividem um canal e mostra indicativo, força do sinal, mensagem e distância, com as estações no mapa. Só recepção.
