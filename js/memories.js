@@ -169,10 +169,10 @@ export const DEFAULT_MEMORIES = Object.freeze([
   },
   {
     id: "mem-iss-sstv",
-    name: "ISS SSTV 145.800 MHz",
-    freqHz: 145_800_000,
+    name: "ISS SSTV 437.550 MHz",
+    freqHz: 437_550_000,
     mode: "NFM",
-    bandwidthHz: 12_500,
+    bandwidthHz: 16_000,
     group: "Satélites",
     scan: false,
     notes: "Estação Espacial Internacional · SSTV (PD120 / Robot 36)",
@@ -368,6 +368,13 @@ export class MemoryStore {
               const aprs = valid.find((m) => m.id === "mem-aprs-br" && m.name === "APRS Brasil" && m.freqHz === 144_390_000);
               if (aprs) {
                 aprs.freqHz = DEFAULT_MEMORIES.find((m) => m.id === aprs.id).freqHz;
+                merged = true;
+              }
+              // The ISS moved its images to UHF in 2026
+              const iss = valid.find((m) => m.id === "mem-iss-sstv" && m.name === "ISS SSTV 145.800 MHz" && m.freqHz === 145_800_000);
+              if (iss) {
+                const { name, freqHz, bandwidthHz } = DEFAULT_MEMORIES.find((m) => m.id === iss.id);
+                Object.assign(iss, { name, freqHz, bandwidthHz });
                 merged = true;
               }
               for (const preset of DEFAULT_MEMORIES) {

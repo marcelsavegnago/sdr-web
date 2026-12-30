@@ -15,6 +15,7 @@ Estas partes nunca foram confirmadas com um aparelho ou sinal real:
 | **Pagers (POCSAG)** | Uma rede de pagers ao alcance, como a DAPNET, de radioamadores, em 439,9875 MHz |
 | **Mensagens de aviões (VDL2)** | Um HackRF ou RTL-SDR com antena para a faixa aérea, perto de um aeroporto ou de uma rota movimentada, em 136,975 MHz |
 | **Balões meteorológicos (RS41)** | Um HackRF ou RTL-SDR com antena para 400 MHz, ao alcance de uma estação que lance radiossondas Vaisala RS41 |
+| **Satélites** | Um HackRF ou RTL-SDR com antena para 437 MHz e vista do céu, durante uma passagem mostrada no cartão Satélites |
 | **Radioamadores (FT8)** | Um HackRF com antena para ondas curtas, como 10 metros de fio. Já funciona com gravações de outros receptores |
 
 Conte como foi no [formulário de teste com rádio](https://github.com/marcelsavegnago/sdr-web/issues/new?template=2-radio-test.yml), mesmo que tudo tenha funcionado ou que nada tenha aparecido.
@@ -44,7 +45,7 @@ Para uma mudança grande, abra antes um relato para combinarmos o caminho.
 O projeto tem três regras fixas:
 
 1. **Só recepção.** Nada de código de transmissão nos drivers dos rádios.
-2. **Sem dependências.** A única exceção é o Leaflet, usado no mapa online.
+2. **Sem dependências.** As únicas exceções são o Leaflet, usado no mapa online, e o satellite.js, usado nas órbitas. Os dois ficam em `vendor/`.
 3. **Sem etapa de build.** Os arquivos do repositório são os que o navegador executa.
 
 O [README](README.pt-BR.md#arquitetura-do-projeto) descreve os módulos e [como rodar o aplicativo e os testes](README.pt-BR.md#rodando-localmente-e-testes). Antes de abrir um pull request:

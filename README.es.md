@@ -109,11 +109,12 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 | **CW Morse** | Usa un filtro Goertzel de 700 Hz y un umbral adaptativo, estimando automáticamente la velocidad entre 8 y 35 PPM. | 144,100 MHz CW |
 | **ISM 433,92 MHz** | Decodifica telemetría meteorológica OOK/PPM de sensores **Nexus/Rubicson** y **Prologue**: ID, canal, temperatura, humedad y estado de la batería. Exporta en JSON o CSV. | 433,920 MHz AM |
 | **CTCSS / DCS** | Detecta **50 tonos CTCSS** (67,0–254,1 Hz) y **104 códigos DCS** (normales e invertidos) en FM de banda estrecha, antes del filtrado de voz. | 146,520 MHz (88,5 Hz), 438,950 MHz (123,0 Hz) |
-| **SSTV** | Detecta automáticamente los códigos VIS y dibuja línea a línea imágenes **Martin M1/M2**, **Scottie S1/S2**, **Robot 36** y **PD120**. Incluye selección manual de modo, corrección de inclinación y descarga en PNG. | 145,800 MHz NFM |
+| **SSTV** | Detecta automáticamente los códigos VIS y dibuja línea a línea imágenes **Martin M1/M2**, **Scottie S1/S2**, **Robot 36** y **PD120**. Incluye selección manual de modo, corrección de inclinación y descarga en PNG. Las imágenes recibidas se guardan en el navegador. | 437,550 MHz NFM (ISS) |
 | **NOAA APT** | Demodula la subportadora AM de 2400 Hz y se sincroniza con Sync A/B. Alterna entre las paletas de blanco y negro, falso color MSA e infrarrojo térmico, y descarga la imagen en PNG. La NOAA apagó sus satélites APT (15, 18 y 19) en 2025, por lo que funciona con la señal simulada del modo Demo. | 137,100 MHz NFM ancho (Demo) |
 
 - **Mapa radar interactivo:** alterna entre las vistas **Espectro**, **Mapa Radar** y **Dividido**. Los marcadores de aeronaves giran según su rumbo y dejan trayectorias de vuelo; la tabla adjunta muestra altitud, velocidad, rumbo y distancia, y las estaciones APRS aparecen en el mismo mapa.
 - **Dos motores de mapa:** un mapa oscuro en línea con **Leaflet** y OpenStreetMap, o un **radar vectorial sin conexión** integrado que no necesita internet. Usa el botón **Referencia** para definir la posición de tu receptor, que se guarda solo en tu navegador; la predeterminada es la ubicación pública del aeropuerto de Ribeirão Preto (SBRP).
+- **Satélites:** próximos pasos de la Estación Espacial y de otros satélites sobre tu posición, con horario, dirección y altura. Durante el paso, la aplicación sintoniza, corrige el efecto Doppler y vuelve al canal o al escáner anterior, sola si lo permites. La recepción de un satélite real aún no se ha confirmado.
 - **ADS-B con un clic:** el botón **✈ Radar ADS-B** sintoniza 1090 MHz, configura 2 MSPS, aplica una ganancia de recepción alta, activa el decodificador y abre el radar (vista dividida en pantallas grandes).
 - **Exportación de decodificadores:** exporta los mensajes decodificados en TXT o JSON.
 
@@ -123,7 +124,7 @@ SDR Web es un receptor **100 % pasivo**.
 
 - Los controladores WebUSB de [HackRF One](js/hackrf.js) y [RTL-SDR](js/rtlsdr.js) **no contienen comandos de transmisión**. El controlador de HackRF implementa únicamente los modos **OFF (0)** y **RECEIVE (1)** y rechaza cualquier otro modo; las pruebas automatizadas verifican esta restricción.
 - El decodificador **ISM 433,92 MHz** se limita a **telemetría meteorológica** (temperatura, humedad, batería y canal). Las ráfagas OOK no reconocidas se muestran solo como estadísticas agregadas de RF, como el ancho de pulso y la SNR.
-- El procesamiento de señales se realiza localmente en tu navegador. El proyecto no tiene backend, y solo el acceso remoto, opcional, envía la recepción a otro navegador, el de quien invites; el mapa en línea solicita las teselas del mapa a proveedores externos, mientras que el radar vectorial funciona sin conexión.
+- El procesamiento de señales se realiza localmente en tu navegador. El proyecto no tiene backend, y solo el acceso remoto, opcional, envía la recepción a otro navegador, el de quien invites; el mapa en línea solicita las teselas del mapa a proveedores externos, mientras que el radar vectorial funciona sin conexión. La tarjeta Satélites obtiene las órbitas de CelesTrak, que recibe el número del satélite, pero no tu posición.
 - Los codificadores de señal existen únicamente para generar las señales simuladas del Modo Demo y para las pruebas. No transmiten nada.
 
 Usa SDR Web de acuerdo con las leyes de radiocomunicaciones y privacidad de tu país. Algunas frecuencias y comunicaciones están restringidas o protegidas; tú eres responsable de asegurarte de que la recepción, la grabación y la difusión de las señales sean legales.
@@ -203,7 +204,7 @@ Los atajos se ignoran mientras escribes en un campo o usas una lista desplegable
 
 ## Arquitectura del proyecto
 
-SDR Web es un sitio estático creado con **ES Modules puros**. No hay dependencias de npm, empaquetadores ni pasos de compilación; Leaflet, que usa el mapa en línea opcional, está incluido en [`vendor/leaflet/`](vendor/leaflet/).
+SDR Web es un sitio estático creado con **ES Modules puros**. No hay dependencias de npm, empaquetadores ni pasos de compilación; Leaflet, que usa el mapa en línea opcional, y los cálculos de órbita de satellite.js están incluidos en [`vendor/`](vendor/).
 
 ```text
 HackRF One / RTL-SDR (WebUSB) ─┐
@@ -278,6 +279,8 @@ sdr-web/
 | [`js/ctcss.js`](js/ctcss.js) | Detector de señalización subaudible CTCSS y DCS |
 | [`js/sstv.js`](js/sstv.js) | Decodificador SSTV y generador de imágenes simuladas |
 | [`js/noaa.js`](js/noaa.js) | Decodificador NOAA APT, paletas de colores y señal de satélite simulada |
+| [`js/satellites.js`](js/satellites.js) | Lista de satélites, órbitas, pasos, efecto Doppler y sintonía automática |
+| [`vendor/satellite.js/`](vendor/satellite.js/) | Las partes usadas de satellite.js 7.2.0, con su propia [licencia MIT](vendor/satellite.js/LICENSE.md) |
 
 ## Ejecución local y pruebas
 
@@ -322,3 +325,5 @@ Para añadir un idioma, copia [`js/lang/en.js`](js/lang/en.js), traduce los valo
 Publicado bajo la [Licencia MIT](LICENSE). Copyright (c) 2026 Marcel Savegnago.
 
 El mapa en línea opcional utiliza [Leaflet](https://leafletjs.com/) y datos de mapa de los colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright), con teselas del [servidor estándar de OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/).
+
+Los pasos de satélites usan [satellite.js](https://github.com/shashwatak/satellite-js) y las órbitas de [CelesTrak](https://celestrak.org/).

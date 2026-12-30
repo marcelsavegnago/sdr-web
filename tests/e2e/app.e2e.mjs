@@ -7,6 +7,8 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DEFAULT_RADAR_REF } from "../../js/adsb.js";
+import { lookAt, toSatrec } from "../../js/satellites.js";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -946,6 +948,61 @@ test("The page follows the browser's language, and changes at once without stopp
   } finally {
     await context.close();
   }
+});
+
+/** Made-up elements that put a satellite high over the default position at this moment. */
+function overheadCsv(id) {
+  const fields = {
+    OBJECT_NAME: "TEST", EPOCH: new Date().toISOString().slice(0, -1), MEAN_MOTION: 15.49, ECCENTRICITY: 0.0007, INCLINATION: 51.63,
+    RA_OF_ASC_NODE: 0, ARG_OF_PERICENTER: 0, MEAN_ANOMALY: 0, NORAD_CAT_ID: id, BSTAR: 0.0001, MEAN_MOTION_DOT: 0, MEAN_MOTION_DDOT: 0,
+  };
+  let best = -90;
+  let found;
+  for (let node = 0; node < 360; node += 4) {
+    for (let anomaly = 0; anomaly < 360; anomaly += 4) {
+      const omm = { ...fields, RA_OF_ASC_NODE: node, MEAN_ANOMALY: anomaly };
+      const { elevation } = lookAt(toSatrec(omm), DEFAULT_RADAR_REF, Date.now());
+      if (elevation > best) [best, found] = [elevation, omm];
+    }
+  }
+  assert.ok(best > 50, String(best));
+  return `${Object.keys(found)}\r\n${Object.values(found)}\r\n`;
+}
+
+test("Satellites: nothing is asked before it is wanted; a pass is followed alone, keeps its image and gives the radio back", async () => {
+  const asked = [];
+  await page.context().route(/celestrak\.org/, (route) => {
+    const url = new URL(route.request().url());
+    asked.push(url.search);
+    const id = Number(url.searchParams.get("CATNR"));
+    return id === 25544 ? route.fulfill({ body: overheadCsv(id), headers: { "access-control-allow-origin": "*" } }) : route.fulfill({ status: 404 });
+  });
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  await openTab("decoders");
+  assert.equal(asked.length, 0);
+  await page.click("#btnSatLoad");
+  await waitText("satBadge", /ISS agora/);
+  await waitText("satStatus", /órbita de UmKA-1/);
+  assert.deepEqual(asked, ["?CATNR=25544&FORMAT=csv", "?CATNR=57172&FORMAT=csv"]);
+  const tuned = () => page.evaluate(() => (({ centerFreqHz, offsetHz, mode }) => [centerFreqHz + offsetHz, mode])(window.__sdrApp.state));
+  await page.evaluate(() => window.__sdrApp.tuneToFrequency(99_500_000));
+  await page.check("#satAutoToggle");
+  await waitText("satLiveText", /^ISS: \d+° de altura/);
+  assert.deepEqual(await tuned(), [437_550_000, "NFM"]);
+  await page.waitForFunction(() => window.__sdrApp.state.sstvLinesDrawn > 60, null, { timeout: 60_000 });
+  // The user's own channel is what stays saved
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("sdr-web-settings-v1")).freqHz), 99_500_000);
+  await page.click("#btnSatStop");
+  await page.waitForFunction(() => window.__sdrApp.state.mode === "WFM");
+  assert.deepEqual(await tuned(), [99_500_000, "WFM"]);
+  await page.waitForSelector("#sstvGallery img");
+  await openTab("log");
+  await waitText("eventList", /ISS/);
+  assert.match(await text("eventList"), /1 imagem/);
+  // Given up by the user: it is not taken again by itself
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await tuned(), [99_500_000, "WFM"]);
 });
 
 // ---- Remote access: two pages, the owner's and the visitor's ----

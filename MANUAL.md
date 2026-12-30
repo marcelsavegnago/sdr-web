@@ -173,11 +173,12 @@ Os ajustes de som, o visual e o último canal ficam salvos no navegador. Os ganh
 | Pagers (POCSAG) | Varia. No Brasil, foram reservados canais em 929 e 931 MHz | NFM | Decodif. |
 | Balões meteorológicos (radiossondas RS41) | 400 a 406 MHz, varia | NFM | Mapa e Decodif. |
 | Radioamadores do mundo todo (FT8) | 14,074 MHz de dia, 7,074 MHz à noite e outras | USB | Mapa e Decodif. |
-| Imagens da Estação Espacial (SSTV) | 145,800 MHz | NFM | Decodif. |
+| Imagens da Estação Espacial (SSTV) | 437,550 MHz | NFM | Decodif., cartão **Satélites** |
+| Voz por satélite (radioamadores) | 435 a 438 MHz | NFM | Decodif., cartão **Satélites** |
 | Radioamador VHF e UHF | 144 a 148 e 430 a 440 MHz | NFM | Som |
 | Sensores de temperatura Nexus/Rubicson e Prologue | 433,920 MHz | AM | Decodif. |
 
-Alguns sinais são raros. A Estação Espacial só envia imagens em eventos anunciados e enquanto passa sobre você. ACARS costuma exigir um aeroporto ou uma rota por perto. Os satélites NOAA APT foram desligados em 2025, então esse decodificador só funciona no Demo.
+Alguns sinais são raros. A Estação Espacial só envia imagens em [eventos anunciados](https://www.ariss.org/upcoming-sstv-events.html) e enquanto passa sobre você. ACARS costuma exigir um aeroporto ou uma rota por perto. Os satélites NOAA APT foram desligados em 2025, então esse decodificador só funciona no Demo.
 
 **Navios (AIS):** na aba **Decodif.**, no cartão **AIS (navios)**, clique em **Sintonizar** e depois em **Mapa**. Só funciona perto do mar ou de rios com navegação comercial, em geral a algumas dezenas de quilômetros. Navios em movimento aparecem em segundos, mas o nome pode demorar até seis minutos. Não use para navegar.
 
@@ -205,7 +206,16 @@ As distâncias contam a partir da **Referência** do mapa (veja a [seção 8](#8
 - **Receptor:** o HackRF alcança todas as frequências da lista. Um RTL-SDR com R820T só recebe a partir de 24 MHz: use 24,915, 28,074 ou 50,313 MHz.
 - **Nada aparece?** Confira o modo USB, afaste o fio de carregadores e computadores e tente outra faixa ou outro horário.
 
-O FT8 foi testado com gravações reais de outros receptores, mas ainda não com um HackRF. Os decodificadores de navios, de pagers e de radiossondas foram testados só com sinais simulados. Conte se funcionou com o seu rádio.
+**Satélites:** eles só são ouvidos enquanto passam sobre você, por até uns 10 minutos.
+
+1. Na aba **Decodif.**, no cartão **Satélites**, clique em **Mudar posição** e informe onde você está. Basta a cidade.
+2. Clique em **Calcular passagens**. A lista mostra o horário, o caminho no céu (por exemplo, SO → S → L) e a altura máxima: 90° é bem acima da sua cabeça, e abaixo de 20° prédios e morros costumam atrapalhar.
+3. Durante a passagem, clique em **Acompanhar**. O aplicativo sintoniza e corrige a frequência, que muda com o movimento. Para deixar por conta dele, marque **Sintonizar sozinho em cada passagem**: no fim, ele volta ao canal ou ao scanner de antes. Se você mexer na sintonia, ele para de acompanhar. O computador precisa ficar ligado, com a página aberta e o rádio conectado.
+4. As imagens recebidas ficam no cartão **SSTV**. Clique em uma para baixar.
+
+Em **Satélites e canais**, escolha o que acompanhar. A antena precisa ver o céu: use a janela voltada para o caminho do satélite, ou um lugar aberto. Para 437 MHz, uma antena telescópica rende mais com cerca de 17 cm, e para 145 MHz, com 49 cm. Se a frequência do seu rádio for deslocada, corrija antes com **Medir com uma FM** ([seção 6](#6-sintonize-e-ajuste-o-som)).
+
+O FT8 foi testado com gravações reais de outros receptores, mas ainda não com um HackRF. Os decodificadores de navios, de pagers e de radiossondas foram testados só com sinais simulados, e a recepção de satélites ainda não foi confirmada com um de verdade. Conte se funcionou com o seu rádio.
 
 O SDR Web não decodifica rádios digitais de voz, como DMR e P25, nem comunicações cifradas.
 
@@ -310,13 +320,13 @@ O computador com o rádio pode mandar o som e o espectro para outro navegador, c
 
 **Atualizar:** basta abrir ou recarregar a página com internet. Suas memórias, gravações e ajustes continuam.
 
-**Sem internet:** depois da primeira visita, o aplicativo abre e recebe sem conexão. Só o mapa de ruas precisa de internet.
+**Sem internet:** depois da primeira visita, o aplicativo abre e recebe sem conexão. Só o mapa de ruas e a atualização das órbitas dos satélites precisam de internet.
 
 **No seu próprio computador:** baixe o arquivo **Source code (zip)** de uma [versão publicada](https://github.com/marcelsavegnago/sdr-web/releases), extraia, abra um terminal na pasta e rode `python3 -m http.server 8000` (no Windows, `py -m http.server 8000`). Depois, abra `http://localhost:8000`. Abrir o `index.html` com dois cliques não funciona. Memórias e gravações não passam de um endereço para outro.
 
 ## 16. Privacidade e lei
 
-O SDR Web não tem servidor nem conta. O sinal, as gravações, o registro e a sua posição ficam no seu navegador. A página é carregada do GitHub, e o mapa de ruas busca imagens em servidores externos, que assim ficam sabendo a região que você está vendo.
+O SDR Web não tem servidor nem conta. O sinal, as gravações, o registro e a sua posição ficam no seu navegador. A página é carregada do GitHub, e o mapa de ruas busca imagens em servidores externos, que assim ficam sabendo a região que você está vendo. Se você usar o cartão **Satélites**, as órbitas são buscadas no site [CelesTrak](https://celestrak.org), que fica sabendo quais satélites você escolheu, mas não a sua posição.
 
 A exceção é o [acesso remoto](#ouvir-de-outro-aparelho-acesso-remoto), se você o usar: o som, o espectro, os ajustes do rádio e o nome da emissora vão, cifrados, direto para o navegador de quem você convidou. Isso pode revelar a sua região, e cada lado pode descobrir o endereço de internet (IP) do outro. A posição de referência e a lista de aviões não são enviadas.
 

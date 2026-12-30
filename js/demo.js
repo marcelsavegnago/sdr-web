@@ -387,7 +387,14 @@ const DEMO_SIGNALS = [
     kind: "ook-ism",
     amp: 0.42,
   },
-  // ISS SSTV 145.800 MHz (real Robot 36 VIS + color bars & Earth horizon)
+  // ISS SSTV, in its current and old frequencies (real Robot 36 VIS + color bars & Earth horizon)
+  {
+    id: "iss-sstv-uhf",
+    freqHz: 437_550_000,
+    kind: "nfm-sstv",
+    amp: 0.40,
+    devHz: 3_500,
+  },
   {
     id: "iss-sstv",
     freqHz: 145_800_000,
@@ -499,7 +506,7 @@ export class DemoSDRDevice {
   async setFrequency(freqHz) {
     const prev = this.frequency;
     this.frequency = Math.max(1_000_000, Math.min(6_000_000_000, Math.round(freqHz)));
-    if (Math.abs(this.frequency - 145_800_000) <= 60_000 && Math.abs(prev - 145_800_000) > 60_000) {
+    if ([437_550_000, 145_800_000].some((hz) => Math.abs(this.frequency - hz) <= 300_000 && Math.abs(prev - hz) > 300_000)) {
       this._sstvStartSample = this._sampleIndex;
     }
   }
