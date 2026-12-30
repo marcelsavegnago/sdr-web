@@ -4,6 +4,13 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 50
+
+- **Varredura mais limpa:** o primeiro uso com um HackRF, de 30 a 1000 MHz, funcionou, mas a lista trazia sinais falsos. Agora ela exige mais força dos sinais passageiros, ou que apareçam duas vezes, e ignora estalos que enchem o espectro inteiro.
+- Ruído que sobe aos poucos deixa de aparecer como sinal largo, e mais linhas com espaçamento regular vão para a provável interferência.
+- Se o computador não acompanhar, a varredura analisa menos espectros em vez de perder trechos do sinal.
+- Falta conferir essas correções no rádio.
+
 ## Versão 48
 
 - **Varredura de faixa:** na aba **Scanner**, o novo modo **Varredura** percorre uma faixa depressa e lista os sinais que encontra, com frequência, largura e força. No HackRF, de 30 a 300 MHz leva cerca de 1 minuto, e de 25 a 1800 MHz, cerca de 5 minutos.

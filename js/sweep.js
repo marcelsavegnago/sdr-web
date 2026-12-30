@@ -15,6 +15,9 @@ const BAND_EDGE_DB = 20; // below the peak: where a signal is considered to end
 const JOIN_HZ = 6_000; // gaps inside one signal
 const RISE_DB = 6; // a second signal on the skirt of a stronger one must rise this much
 const SPLATTER_HZ = 1_200_000;
+const SEGMENTS = 8; // of each spectrum, to notice what fills all of it
+const CLICK_RISE = 1.6; // over the usual power
+const BRIEF_ROOM_DB = 3.5; // over the highest point that noise alone reaches
 const TRACE_COLUMNS = 48; // per step, for the drawing of the whole range
 
 const FM = [87_500_000, 108_000_000];
@@ -114,14 +117,42 @@ export class SweepAnalyzer {
     this.sum.fill(0);
     this.max.fill(0);
     this.frames = 0;
+    this.received = 0;
+    this.usual = null;
     this.clip = 0;
     this.blocks = 0;
     this.skip = Math.round(SETTLE_SEC * sampleRate);
     this.done = false;
   }
 
-  /** step: { seq, centerHz, lowHz, highHz, dwellMs, thresholdDb }. Returns the summary once per step. */
-  push(iq, sampleRate, clipRatio, step) {
+  /**
+   * A click from a switch, a motor or a power supply fills the whole spectrum for an instant,
+   * and would look like hundreds of brief signals. ADS-B does the same on a narrow radio.
+   */
+  _isClick(re, im, step) {
+    const { size } = this.fft;
+    const width = size / SEGMENTS;
+    const usual = (this.usual ??= new Float32Array(SEGMENTS));
+    const values = (this.sampled ??= new Float32Array(64));
+    let risen = 0;
+    for (let s = 0; s < SEGMENTS; s++) {
+      for (let i = 0; i < values.length; i++) {
+        const k = s * width + Math.floor((i * width) / values.length);
+        values[i] = re[k] * re[k] + im[k] * im[k];
+      }
+      values.sort();
+      const median = values[values.length >> 1];
+      if (!usual[s]) usual[s] = median;
+      else if (median > CLICK_RISE * usual[s]) risen++;
+      // Follows the usual level in small steps, whatever the size of a click
+      usual[s] *= median > usual[s] ? 1.02 : 0.98;
+    }
+    return risen >= 0.75 * SEGMENTS && !(step.lowHz <= 1_091_000_000 && step.highHz >= 1_089_000_000);
+  }
+
+  /** step: { seq, centerHz, lowHz, highHz, dwellMs, thresholdDb }. Returns the summary once per step.
+   * busy: blocks are piling up, so only half of the spectra are computed. */
+  push(iq, sampleRate, clipRatio, step, busy = false) {
     if (step.seq !== this.seq || sampleRate !== this.sampleRate) this._begin(step, sampleRate);
     if (this.done) return null;
     const pairs = iq.length >>> 1;
@@ -131,19 +162,21 @@ export class SweepAnalyzer {
     }
     const { fft, sum, max } = this;
     const { size, _re: re, _im: im } = fft;
-    for (let at = this.skip; at + size <= pairs; at += size) {
+    for (let at = this.skip; at + size <= pairs; at += busy ? 2 * size : size) {
       fft.transform(iq, at);
+      const click = this._isClick(re, im, step);
       for (let i = 0; i < size; i++) {
         const p = re[i] * re[i] + im[i] * im[i];
         sum[i] += p;
-        if (p > max[i]) max[i] = p;
+        if (!click && p > max[i]) max[i] = p;
       }
       this.frames++;
     }
+    this.received += pairs - this.skip;
     this.skip = 0;
     this.clip += clipRatio;
     this.blocks++;
-    if (!this.frames || this.frames * size < (step.dwellMs / 1000) * sampleRate) return null;
+    if (!this.frames || this.received < (step.dwellMs / 1000) * sampleRate) return null;
     this.done = true;
     return this._summary(step);
   }
@@ -237,10 +270,19 @@ export function analyzeSpectra({ meanDb, maxDb, frames, sampleRate, step }) {
     const brief = s.highHz - s.lowHz < 30_000 && maxDb[region.peak] - meanDb[region.peak] > 12;
     signals.push({ ...s, brief, topDb: maxDb[region.peak], level: meanDb, peak: region.peak });
   }
-  // Highest point that noise alone reaches in so many spectra, with some room
-  const noisePeakDb = 10 * Math.log10(Math.log(frames * (to - from + 1) * 100)) + 1;
+  // Highest point that noise alone reaches in so many spectra. It is counted from the average
+  // right there, because the noise is not flat.
+  const noisePeakDb = 10 * Math.log10(Math.log(frames * (to - from + 1) * 100));
+  const briefDb = noisePeakDb + BRIEF_ROOM_DB + Math.max(0, thresholdDb - 8);
+  const local = new Float32Array(N);
+  const half = Math.min(32, (to - from) >> 1);
+  for (let i = from, sum = 0, first = from, end = from; i <= to; i++) {
+    while (end <= Math.min(to, i + half)) sum += meanDb[end++];
+    while (first < i - half) sum -= meanDb[first++];
+    local[i] = Math.max(floor[i], sum / (end - first));
+  }
   const steady = signals.slice();
-  for (const region of findRegions(maxDb, floor, noisePeakDb + Math.max(0, thresholdDb - 8), from, to, join)) {
+  for (const region of findRegions(maxDb, local, noisePeakDb + 1, from, to, join)) {
     if (isImage(maxDb, region)) continue;
     const s = describe(maxDb, region);
     const known = steady.some(
@@ -248,7 +290,7 @@ export function analyzeSpectra({ meanDb, maxDb, frames, sampleRate, step }) {
         (s.lowHz <= o.highHz + 10_000 && s.highHz >= o.lowHz - 10_000) ||
         (Math.abs(s.freqHz - o.freqHz) < 200_000 && o.topDb > s.levelDb + 25) // splatter of a strong one
     );
-    if (!known) signals.push({ ...s, brief: true, topDb: s.levelDb, level: maxDb, peak: region.peak });
+    if (!known) signals.push({ ...s, brief: true, topDb: s.levelDb, level: maxDb, peak: region.peak, weak: maxDb[region.peak] - local[region.peak] < briefDb });
   }
 
   // A strong transmitter that switches on and off, or is overmodulated, leaves weaker traces
@@ -292,7 +334,8 @@ const WIDE_MIN_HZ = 1_400_000;
 const AROUND_HZ = 40_000_000;
 const COMB_MIN = 5; // evenly spaced lines
 const GROUP_MIN = 6; // brief signals
-const GROUP_GAP_HZ = 2_000_000;
+const GROUP_GAP_HZ = 1_000_000;
+const WIDE_EDGE_DB = 4; // broad signals start and end at once; uneven noise rises little by little
 
 /** The same signal seen by more than one step becomes one. */
 function mergeSignals(signals) {
@@ -308,6 +351,7 @@ function mergeSignals(signals) {
         ...best,
         brief: s.brief && last.brief,
         line: s.line && last.line && !sameStation,
+        weak: false, // seen twice
         lowHz: joined ? Math.min(s.lowHz, last.lowHz) : best.lowHz,
         highHz: joined ? Math.max(s.highHz, last.highHz) : best.highHz,
       };
@@ -318,30 +362,46 @@ function mergeSignals(signals) {
 
 /** Stretches where the floor itself is higher than around: broad signals, as from cell towers. */
 function findWide(unsorted) {
-  const chunks = [...unsorted].sort((a, b) => a.lowHz - b.lowHz);
+  const all = [...unsorted].sort((a, b) => a.lowHz - b.lowHz);
+  // One piece for each stretch of frequency, whichever step heard it
+  const chunks = [];
+  for (const c of all) {
+    const last = chunks.at(-1);
+    if (last && c.lowHz < (last.lowHz + last.highHz) / 2) last.floorDb = Math.min(last.floorDb, c.floorDb);
+    else chunks.push({ ...c });
+  }
   const out = [];
   let run = null;
-  const close = () => {
-    if (run && run.highHz - run.lowHz >= WIDE_MIN_HZ) out.push(run);
+  // Level of the nearest pieces outside the run; the first or last piece of the sweep has none
+  const edge = (index, dir) => {
+    const inside = Math.max(chunks[index].floorDb, chunks[index - dir]?.floorDb ?? -Infinity);
+    const outside = [chunks[index + dir], chunks[index + 2 * dir]].filter(Boolean).map((c) => c.floorDb);
+    return outside.length ? inside - Math.min(...outside) : Infinity;
+  };
+  const close = (next) => {
+    if (run && run.highHz - run.lowHz >= WIDE_MIN_HZ && edge(run.index, -1) >= WIDE_EDGE_DB && edge(next - 1, 1) >= WIDE_EDGE_DB) {
+      const { index, ...wide } = run;
+      out.push(wide);
+    }
     run = null;
   };
   let first = 0;
   let end = 0;
-  for (const c of chunks) {
+  for (const [index, c] of chunks.entries()) {
     const mid = (c.lowHz + c.highHz) / 2;
     while (chunks[first].lowHz < mid - AROUND_HZ) first++;
     while (end < chunks.length && chunks[end].lowHz <= mid + AROUND_HZ) end++;
     const near = chunks.slice(first, end).map((o) => o.floorDb);
     const aboveDb = c.floorDb - percentile(near, 0.25);
     if (aboveDb < WIDE_DB) {
-      close();
+      close(index);
       continue;
     }
-    run ??= { lowHz: c.lowHz, highHz: c.highHz, levelDb: c.floorDb, aboveDb };
+    run ??= { index, lowHz: c.lowHz, highHz: c.highHz, levelDb: c.floorDb, aboveDb };
     run.highHz = Math.max(run.highHz, c.highHz);
     if (aboveDb > run.aboveDb) Object.assign(run, { levelDb: c.floorDb, aboveDb });
   }
-  close();
+  close(chunks.length);
   return out;
 }
 
@@ -354,21 +414,24 @@ function findCombs(lines) {
     let best = null;
     for (let j = i + 1; j <= i + 3 && j < lines.length; j++) {
       const spacing = lines[j].freqHz - lines[i].freqHz;
-      if (spacing < 15_000 || spacing > 1_000_000) continue;
+      if (spacing < 15_000 || spacing > 300_000) continue;
+      const tolerance = Math.min(3_000, spacing * 0.04);
       const members = [lines[i]];
       let at = i + 1;
-      for (let k = 1, missed = 0; missed < 2; k++) {
+      for (let k = 1, missed = 0; missed < 3; k++) {
         // The spacing is refined with the farthest line found
         const last = members.at(-1);
         const step = members.length > 1 ? (last.freqHz - members[0].freqHz) / (k - 1 - missed) : spacing;
         const expected = members[0].freqHz + k * step;
-        while (at < lines.length && lines[at].freqHz < expected - 1_500) at++;
-        if (at < lines.length && Math.abs(lines[at].freqHz - expected) <= 1_500) {
+        while (at < lines.length && lines[at].freqHz < expected - tolerance) at++;
+        if (at < lines.length && Math.abs(lines[at].freqHz - expected) <= tolerance) {
           members.push(lines[at++]);
           missed = 0;
         } else missed++;
       }
-      if (members.length >= COMB_MIN && members.length > (best?.members.length ?? 0)) {
+      // Regular channels of brief signals are how frequency hopping works
+      const hopping = spacing > 100_000 && members.filter((m) => m.brief).length > members.length / 2;
+      if (!hopping && members.length >= COMB_MIN && members.length > (best?.members.length ?? 0)) {
         best = { members, spacingHz: (members.at(-1).freqHz - members[0].freqHz) / Math.round((members.at(-1).freqHz - members[0].freqHz) / spacing) };
       }
     }
@@ -387,7 +450,7 @@ const loudest = (list) => list.reduce((a, b) => (b.aboveDb > a.aboveDb ? b : a))
  * The last two are probably interference made by the radio itself or by devices near the antenna.
  */
 export function buildSignalList(steps, { clockHz = 0 } = {}) {
-  let signals = mergeSignals(steps.flatMap((s) => s.signals));
+  let signals = mergeSignals(steps.flatMap((s) => s.signals)).filter((s) => !s.weak);
   const out = [];
   for (const wide of findWide(steps.flatMap((s) => s.chunks))) {
     const inside = signals.filter((s) => s.freqHz >= wide.lowHz && s.freqHz <= wide.highHz);
@@ -399,7 +462,7 @@ export function buildSignalList(steps, { clockHz = 0 } = {}) {
   }
 
   const isLine = (s) => s.line && !s.brief;
-  for (const { members, spacingHz } of findCombs(signals.filter((s) => !s.brief && s.highHz - s.lowHz <= 15_000))) {
+  for (const { members, spacingHz } of findCombs(signals.filter((s) => s.highHz - s.lowHz <= 25_000))) {
     out.push({ ...loudest(members), kind: "comb", lowHz: members[0].lowHz, highHz: members.at(-1).highHz, count: members.length, spacingHz });
     signals = signals.filter((s) => !members.includes(s));
   }

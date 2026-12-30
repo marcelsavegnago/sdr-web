@@ -45,6 +45,7 @@ const AUDIO_RATE = 48_000;
 // far faster than real time, so absorb that burst instead of dropping samples.
 const WORKER_QUEUE_MIN = 16; // blocks
 const WORKER_QUEUE_SEC = 0.3; // of signal waiting for the DSP: more than the USB queue delivers at once
+const SWEEP_BUSY = 6; // blocks waiting: the sweep then skips half of the spectra
 const METERS_MS = 60; // the eye does not follow the 244 blocks per second of 8 MSPS
 const VFO_PLACES = [
   1_000_000_000,
@@ -430,7 +431,7 @@ function handleSweepBlock(samples, sampleRate, clipRatio) {
   if (!step) return true; // the radio is changing frequency
   if (dspWorker) {
     state.workerInFlight++;
-    dspWorker.postMessage({ type: "sweep", iq: samples, sampleRate, clipRatio, step }, [samples.buffer]);
+    dspWorker.postMessage({ type: "sweep", iq: samples, sampleRate, clipRatio, step, busy: state.workerInFlight > SWEEP_BUSY }, [samples.buffer]);
   } else {
     fallbackSweep ??= new SweepAnalyzer();
     const result = fallbackSweep.push(samples, sampleRate, clipRatio, step);

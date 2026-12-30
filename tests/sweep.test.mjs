@@ -18,7 +18,7 @@ function noiseSource(seed = 1) {
 /**
  * Sweeps an invented spectrum. signals: { hz, amp, on(t), fm: { devHz, toneHz }, widthHz (noise) }.
  */
-function sweep(signals, { startHz, endHz, rate = RATE, dwellMs = 200, thresholdDb = 8, spike = 0, image = 0, clockHz = 0 }) {
+function sweep(signals, { startHz, endHz, rate = RATE, dwellMs = 200, thresholdDb = 8, spike = 0, image = 0, clockHz = 0, clicks = 0, wavy = null }) {
   const analyzer = new SweepAnalyzer();
   const noise = noiseSource(7);
   const results = [];
@@ -30,7 +30,9 @@ function sweep(signals, { startHz, endHz, rate = RATE, dwellMs = 200, thresholdD
     for (let guard = 0; !result; guard++) {
       assert.ok(guard < 100, "the step never ended");
       const iq = new Float32Array(BLOCK * 2);
-      for (let i = 0; i < iq.length; i++) iq[i] = 0.002 * noise();
+      const level = 0.002 * (wavy ? 10 ** (wavy(step.centerHz) / 20) : 1);
+      for (let i = 0; i < iq.length; i++) iq[i] = level * noise();
+      for (let c = 0; c < clicks; c++) for (let i = 0; i < 600; i++) iq[c * 9_001 + 500 + i] += 0.1 * noise();
       for (const s of signals) {
         const df = s.hz - step.centerHz;
         if (s.widthHz || Math.abs(df) > rate / 2) continue;
@@ -86,6 +88,20 @@ test("Nothing hides under the spike at the center of a step", () => {
 test("Noise alone lists nothing", () => {
   assert.deepEqual(sweep([], { startHz: 140e6, endHz: 158e6, spike: 0.05 }).list, []);
   assert.deepEqual(sweep([], { startHz: 140e6, endHz: 146e6, dwellMs: 1000 }).list, []);
+});
+
+test("Clicks that fill the whole spectrum are not brief signals, and do not hide one", () => {
+  const range = { startHz: 140e6, endHz: 146e6, clicks: 3 };
+  assert.deepEqual(sweep([], range).list, []);
+  const { list } = sweep([{ hz: 142.1e6, amp: 0.05, on: (t) => t % 0.1 < 0.006 }], range);
+  assert.equal(list.length, 1, JSON.stringify(list));
+  assert.ok(Math.abs(list[0].freqHz - 142.1e6) < 2_000);
+});
+
+test("Noise that rises little by little is not a broad signal", () => {
+  const wavy = (hz) => 10 * Math.exp(-(((hz - 150e6) / 14e6) ** 2));
+  const { list } = sweep([], { startHz: 110e6, endHz: 190e6, wavy });
+  assert.deepEqual(list, []);
 });
 
 test("Steady signals are found with their frequency, width and strength", () => {
