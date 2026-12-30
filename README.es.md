@@ -113,6 +113,8 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 
 - **Mapa radar interactivo:** alterna entre las vistas **Espectro**, **Mapa Radar** y **Dividido**. Los marcadores de aeronaves giran según su rumbo y dejan trayectorias de vuelo; la tabla adjunta muestra altitud, velocidad, rumbo y distancia, y las estaciones APRS aparecen en el mismo mapa.
 - **Dos motores de mapa:** un mapa oscuro en línea con **Leaflet** y OpenStreetMap, o un **radar vectorial sin conexión** integrado que no necesita internet. Usa el botón **Referencia** para definir la posición de tu receptor, que se guarda solo en tu navegador; la predeterminada es la ubicación pública del aeropuerto de Ribeirão Preto (SBRP).
+- **Alcance por dirección:** un gráfico polar, también dibujado en el mapa, guarda el avión más lejano recibido en cada dirección. Se guarda solo en tu navegador, y la exportación avisa de que la forma puede ayudar a localizar la antena.
+- **Comparación de antenas:** mide dos antenas alternándolas según los mensajes ADS-B recibidos y dice si el resultado es fiable o si puede deberse solo a los aviones que pasaron.
 - **Satélites:** próximos pasos de la Estación Espacial y de otros satélites sobre tu posición, con horario, dirección y altura. Durante el paso, la aplicación sintoniza, corrige el efecto Doppler y vuelve al canal o al escáner anterior, sola si lo permites. La recepción de un satélite real aún no se ha confirmado.
 - **ADS-B con un clic:** el botón **✈ Radar ADS-B** sintoniza 1090 MHz, configura 2 MSPS, aplica una ganancia de recepción alta, activa el decodificador y abre el radar (vista dividida en pantallas grandes).
 - **Exportación de decodificadores:** exporta los mensajes decodificados en TXT o JSON.
@@ -258,6 +260,8 @@ sdr-web/
 | [`js/map.js`](js/map.js) | Radar vectorial sin conexión y mapa oscuro con Leaflet |
 | [`vendor/leaflet/`](vendor/leaflet/) | Leaflet 1.9.4 sin modificaciones, con su propia [licencia BSD de 2 cláusulas](vendor/leaflet/LICENSE) |
 | [`js/radar-ref.js`](js/radar-ref.js) | Posición de referencia del radar |
+| [`js/coverage.js`](js/coverage.js) | Alcance por dirección, en cada lugar |
+| [`js/antenna-compare.js`](js/antenna-compare.js) | Estadística de la comparación de antenas |
 | [`js/settings.js`](js/settings.js) | Ajustes y último canal, guardados en el navegador |
 | [`js/version.js`](js/version.js) | Número de versión de la aplicación |
 | [`js/recordings.js`](js/recordings.js) | Lista de grabaciones y límite de espacio |

@@ -4,6 +4,13 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 41
+
+- **Alcance por direção:** um gráfico na aba **Decodif.**, também desenhado no mapa, mostra o avião mais distante recebido em cada direção. Ele se acumula com o tempo, e cada posição de referência tem o seu.
+- O alcance fica só no seu navegador. Dá para exportar como imagem ou planilha, com um aviso: o formato pode ajudar a descobrir onde a antena está.
+- **Comparar antenas:** mede duas antenas alternadamente pelas mensagens de aviões e diz se o resultado é confiável, só um indício ou inconclusivo, porque os aviões mudam entre uma medida e outra.
+- As duas novidades foram testadas só com aviões simulados.
+
 ## Versão 40
 
 - **Satélites:** o novo cartão, na aba Decodif., mostra quando a Estação Espacial e outros satélites passam sobre você nas próximas 24 horas, em que direção e a que altura. A sua posição não sai do navegador.

@@ -15,7 +15,7 @@ export function createDecodersPanel({
   tuneToFrequency,
   resetEngineDecoders,
 }) {
-  const { adsbTracker, vesselTracker, radarMap, refreshAdsbUi, refreshAisUi, handleAisMessages, sondeTracker, refreshSondeUi, handleSondeFrames, ft8Tracker, refreshFt8Ui, handleFt8Messages, updateFt8Status, renderAcarsFeed } = radar;
+  const { adsbTracker, vesselTracker, radarMap, handleAdsbFrames, refreshAdsbUi, refreshAisUi, handleAisMessages, sondeTracker, refreshSondeUi, handleSondeFrames, ft8Tracker, refreshFt8Ui, handleFt8Messages, updateFt8Status, renderAcarsFeed } = radar;
   const { renderIsmUi, updateSubtoneUi } = signals;
   const {
     clearSstvCanvas,
@@ -213,10 +213,7 @@ export function createDecodersPanel({
       updateDecoderBadgeCount();
     }
     if (decoded.adsbFrames && decoded.adsbFrames.length > 0) {
-      for (const fr of decoded.adsbFrames) {
-        adsbTracker.update(fr);
-      }
-      refreshAdsbUi();
+      handleAdsbFrames(decoded.adsbFrames);
     }
     if (decoded.acarsMessages && decoded.acarsMessages.length > 0) {
       for (const msg of decoded.acarsMessages) {
