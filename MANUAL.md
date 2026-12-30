@@ -108,7 +108,7 @@ Para encerrar, clique em **Parar**. Para trocar de rádio, também pare primeiro
 
 ## 5. Conheça a tela
 
-![Tela do SDR Web no modo Demo, com sete partes numeradas](docs/manual/tela.png)
+![Tela do SDR Web no modo Demo, com sete partes numeradas](docs/manual/tela.jpg)
 
 1. **Conexão:** estado do rádio. Os botões HackRF, RTL-SDR e Demo ficam à direita; em janelas menores, eles somem durante a recepção, até você clicar em **Parar**.
 2. **Frequência:** clique na metade de cima ou de baixo de um dígito para mudá-lo, ou em **MHz** para digitar.
