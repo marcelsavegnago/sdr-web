@@ -10,6 +10,7 @@ export const EVENT_TYPES = Object.freeze({
   aprs: "APRS",
   ship: "Navio (AIS)",
   pager: "Pager",
+  dmr: "Rádio digital (DMR)",
   sonde: "Radiossonda",
   satellite: "Satélite",
   ft8: "Radioamador (FT8)",
@@ -266,6 +267,12 @@ export class DecodeEvents {
       // What pagers receive may be private: the text stays out of the log, which is kept on disk
       const kind = { alpha: t("texto"), numeric: t("números"), tone: t("aviso sem texto") }[m.type];
       this._add({ type: "pager", text: t("Endereço {address}", { address: m.address }), detail: `${kind} · ${m.baud} baud` }, ctx);
+    }
+    if (d.dmr?.receiving) {
+      const { colorCode, network, maker, freqHz } = d.dmr;
+      const names = [network ? t("Rede {net}, local {site}", { net: network.net, site: network.site }) : "", maker ?? ""].filter(Boolean).join(" · ");
+      const ev = this._sighting(`m${colorCode}|${freqHz}`, { type: "dmr", text: t("Código de cor {n}", { n: colorCode }), detail: names }, ctx);
+      if (names.length > ev.detail.length) this.log.update(ev, { detail: names }, ctx.keep);
     }
     for (const s of d.sondeFrames || []) {
       const detail = s.altitudeM === undefined ? "RS41" : `RS41 · ${t("{m} m de altitude", { m: formatNumber(Math.round(s.altitudeM)) })}`;

@@ -573,6 +573,7 @@
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="vdl2">VDL2</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="ais">AIS</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="pocsag">POCSAG</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="dmr">DMR</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="rs41">RS41</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="ft8">FT8</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="cw">CW</button>
@@ -706,6 +707,22 @@
                 <p class="empty-msg">Nenhuma mensagem de pager (no Demo, tente 439.9875 MHz NFM).</p>
               </div>
               <p class="ism-note">Mensagens de pager podem ser particulares: não as divulgue. O Registro guarda só o endereço, sem o texto.</p>
+            </div>
+
+            <!-- DMR Card -->
+            <div class="dec-card" id="dmrCard">
+              <div class="dec-card-head">
+                <strong>DMR (rádio digital)</strong>
+                <span class="dec-badge" id="dmrBadge" data-sync="false">SEM SINAL</span>
+              </div>
+              <div class="rds-grid">
+                <div><span class="t-lbl">CÓDIGO DE COR</span><strong id="dmrColor">—</strong></div>
+                <div><span class="t-lbl">REDE</span><strong id="dmrNetwork">—</strong></div>
+                <div><span class="t-lbl">QUEM TRANSMITE</span><strong id="dmrSource">—</strong></div>
+              </div>
+              <div class="rds-rt" id="dmrSlots">Sintonize em NFM um canal de rádio digital (438.500 MHz no Demo).</div>
+              <div class="aprs-feed hidden" id="dmrCalls"></div>
+              <p class="ism-note">Mostra só dados técnicos: não abre a voz nem guarda os números de quem fala.</p>
             </div>
 
             <!-- RS41 Card -->

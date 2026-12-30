@@ -10,6 +10,7 @@ import { AIS_CHANNELS, encodeAisPosition, encodeAisStatic, generateAisSignal } f
 import { encodeRs41Frame, generateRs41Signal } from "./rs41.js";
 import { VDL2_COMMON_HZ, encodeStationExchange, encodeVdl2Frame, generateVdl2Signal } from "./vdl2.js";
 import { generateFt8Phase, PERIOD_SEC } from "./ft8.js";
+import { encodeRepeater, generateDmrSignal, voiceBursts } from "./dmr.js";
 import { encodePocsag, generatePocsagSignal } from "./pocsag.js";
 import { encodeNexusFrame, encodePrologueFrame } from "./ism433.js";
 import { encodeSstvImage, generateSstvTestPattern } from "./sstv.js";
@@ -109,6 +110,7 @@ const ACARS_DEMO_BURSTS = [
 
 // POCSAG, 1200 baud: one text and one numeric message
 const FSK_RATE = 48_000;
+const DMR_DEMO_NETWORK = { model: "small", net: 42, site: 3 };
 const POCSAG_DEMO_SIGNAL = generatePocsagSignal(
   encodePocsag([
     { address: 1234567, type: "alpha", text: "SDR Web Demo: mensagem simulada de pager" },
@@ -117,6 +119,25 @@ const POCSAG_DEMO_SIGNAL = generatePocsagSignal(
   1200,
   FSK_RATE
 );
+
+const DMR_DEMO_SECONDS = 12;
+let _cachedDmrDemoSignal = null;
+function getDmrDemoSignal() {
+  if (!_cachedDmrDemoSignal) {
+    const idle = (n) => Array.from({ length: n }, () => ({ kind: "idle" }));
+    const aloha = { kind: "aloha", network: DMR_DEMO_NETWORK };
+    const bursts = DMR_DEMO_SECONDS / 0.06;
+    _cachedDmrDemoSignal = generateDmrSignal(
+      encodeRepeater({
+        colorCode: 5,
+        network: DMR_DEMO_NETWORK,
+        controlChannel: true,
+        slots: [Array(bursts).fill(aloha), [...idle(20), ...voiceBursts(8), ...idle(40), ...voiceBursts(5, "individual"), ...idle(58)]],
+      })
+    );
+  }
+  return _cachedDmrDemoSignal;
+}
 
 // Simulated ships off Santos. They go back and forth, faster than real ones.
 const AIS_DEMO_SHIPS = [
@@ -326,6 +347,17 @@ const DEMO_SIGNALS = [
     burstPeriod: 5,
     burstDelay: 0.2,
     burst: () => POCSAG_DEMO_SIGNAL,
+  },
+  // DMR repeater of an invented network, always on the air: the end of the loop meets its start
+  {
+    id: "dmr",
+    freqHz: 438_500_000,
+    kind: "fsk",
+    amp: 0.32,
+    devHz: 1_944,
+    burstPeriod: DMR_DEMO_SECONDS,
+    burstDelay: 0,
+    burst: getDmrDemoSignal,
   },
   // RS41 radiosonde, one frame per second
   {

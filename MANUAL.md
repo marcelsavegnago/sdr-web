@@ -171,6 +171,7 @@ Os ajustes de som, o visual e o último canal ficam salvos no navegador. Os ganh
 | Estações APRS no Brasil | 145,570 MHz | NFM | Mapa e Decodif. |
 | Navios (AIS) | 161,975 MHz (162,025 MHz vem junto) | NFM | Mapa e Decodif. |
 | Pagers (POCSAG) | Varia. No Brasil, foram reservados canais em 929 e 931 MHz | NFM | Decodif. |
+| Rádio digital de empresas e serviços (DMR), sem a voz | Varia, em VHF e UHF | NFM | Decodif. |
 | Balões meteorológicos (radiossondas RS41) | 400 a 406 MHz, varia | NFM | Mapa e Decodif. |
 | Radioamadores do mundo todo (FT8) | 14,074 MHz de dia, 7,074 MHz à noite e outras | USB | Mapa e Decodif. |
 | Imagens da Estação Espacial (SSTV) | 437,550 MHz | NFM | Decodif., cartão **Satélites** |
@@ -184,6 +185,14 @@ Alguns sinais são raros. A Estação Espacial só envia imagens em [eventos anu
 **Navios (AIS):** na aba **Decodif.**, no cartão **AIS (navios)**, clique em **Sintonizar** e depois em **Mapa**. Só funciona perto do mar ou de rios com navegação comercial, em geral a algumas dezenas de quilômetros. Navios em movimento aparecem em segundos, mas o nome pode demorar até seis minutos. Não use para navegar.
 
 **Pagers (POCSAG):** poucos lugares ainda usam, principalmente hospitais e empresas. As mensagens podem ser particulares: leia a [seção 16](#16-privacidade-e-lei). O Registro guarda só o endereço, sem o texto. Radioamadores têm uma rede própria em 439,9875 MHz, a DAPNET, mais comum na Europa.
+
+**Rádio digital (DMR):** usado por empresas, serviços e radioamadores. No alto-falante, soa como um zumbido áspero. Quando você achar um sinal assim, deixe em NFM, com 12,5 kHz de largura, e abra a aba **Decodif.**, no cartão **DMR (rádio digital)**:
+
+- **Código de cor:** um número de 0 a 15 que separa sistemas na mesma frequência.
+- **Rede:** o número da rede e do local, que só alguns sistemas maiores anunciam. Na maioria das repetidoras aparece **não informada**, e isso é normal.
+- **Canal 1** e **Canal 2:** o DMR leva duas conversas na mesma frequência, alternando entre elas. Cada linha diz se o canal está livre, com dados ou com alguém falando.
+
+A lista embaixo mostra quando e por quanto tempo alguém falou. O SDR Web não abre a voz nem guarda os números de quem fala: veja a [seção 16](#16-privacidade-e-lei). Se o cartão não reconhecer o sinal, centralize melhor a sintonia ou aumente o ganho; ele também pode ser de outro sistema digital. Para experimentar, use 438,500 MHz no Demo. O código de cor já foi lido de uma repetidora real, mas a detecção de fala só foi testada com sinal simulado: conte se funcionou.
 
 **Aviação digital (VDL2):** é a rede que vem substituindo o ACARS. Na aba **Decodif.**, no cartão **VDL2 (aviação, 136 MHz)**, clique em **Sintonizar**. O canal de 136,975 MHz é o mesmo no mundo todo; os outros mudam de país para país, por isso o SDR Web procura sozinho em todos os canais de 136,600 a 136,975 MHz que couberem na faixa recebida, e o cartão mostra em quais chegou alguma coisa. Se aparecer **Percebidas, mas sem leitura**, o sinal chega, mas fraco ou com interferência: mude a antena de lugar ou ajuste o ganho. Se continuar **nenhuma transmissão VDL2 percebida**, o rádio não captou nenhum sinal desse tipo forte o bastante para ser reconhecido. Cada transmissão dura uma fração de segundo e, no alto-falante, soa como um chiado curto. A antena pode ser a mesma da faixa aérea; perto de um aeroporto, ou com aviões à vista, a chance é maior. Muitas mensagens são só dados da rede, sem texto. O decodificador já leu uma gravação pública de tráfego real, mas ainda falta confirmar ao vivo: conte se funcionou com o seu rádio.
 

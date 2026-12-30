@@ -103,6 +103,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 | **APRS** | Demodulates 1200-baud AFSK (Bell 202), validates HDLC and CRC-16, parses AX.25 packets, and plots stations on the map (uncompressed, compressed, and Mic-E positions). | 144.390 MHz NFM (Demo), 145.570 MHz in Brazil |
 | **AIS** | Receives both channels at once (9600-baud GMSK), checks CRC-16, and shows ships on the map with name, speed, course, type, and destination, plus base stations and buoys. Exports NMEA 0183. Tested with simulated signals only. | 161.975 and 162.025 MHz NFM |
 | **POCSAG** | Reads pagers at 512, 1200, and 2400 baud, correcting up to two bits per codeword (BCH): address, function, and text or numeric message. Tested with simulated signals only. | 439.9875 MHz NFM (Demo and the DAPNET amateur network) |
+| **DMR** | Identifies DMR digital radio (4FSK at 9600 bit/s) without opening the voice: color code, repeater or radio, network and site number (Tier III), and whether someone is talking in each slot, with the duration. It does not show the numbers of who is talking. Checked against a real repeater with no conversation; voice activity and networks, with simulated signals only. | 438.500 MHz NFM (Demo) |
 | **RS41** | Receives Vaisala RS41 weather balloon radiosondes (4800-baud GFSK), corrects errors with Reed-Solomon, checks the CRC-16 of each block, and shows serial number, position, altitude, climb rate, and track on the map. Tested with simulated signals only. | 400 to 406 MHz NFM (403.000 MHz in the Demo) |
 | **FT8** | Reads dozens of amateur stations from around the world in one voice channel, down to about -20 dB, without needing an exact clock: callsign, signal, message, and distance, with the stations on the map. In 60 real recordings, it read 90% of the messages that WSJT-X read. One real station received with a HackRF so far. | 14.074 MHz USB (Demo), 7.074 MHz at night, and other bands |
 | **RDS** | Extracts the 57 kHz subcarrier from WFM and decodes FM station data: PI, station name (PS), and RadioText (RT). | 99.500 MHz WFM |
@@ -256,11 +257,12 @@ sdr-web/
 | [`js/vdl2.js`](js/vdl2.js) | VDL Mode 2 (aviation) decoder |
 | [`js/ais.js`](js/ais.js) | AIS receiver, message parser, and ship tracking |
 | [`js/pocsag.js`](js/pocsag.js) | POCSAG pager decoder |
+| [`js/dmr.js`](js/dmr.js) | DMR identifier, without voice |
 | [`js/rs41.js`](js/rs41.js) | RS41 radiosonde decoder and tracking |
 | [`js/reed-solomon.js`](js/reed-solomon.js) | Reed-Solomon error correction for RS41, VDL2, and Meteor-M |
 | [`js/ft8.js`](js/ft8.js) | FT8 receiver and station tracking |
 | [`js/ft8-message.js`](js/ft8-message.js) | FT8 messages, CRC, and error correcting code |
-| [`js/fsk.js`](js/fsk.js) | Finds the start of transmissions for AIS and POCSAG |
+| [`js/fsk.js`](js/fsk.js) | Finds the start of transmissions for AIS, POCSAG, and DMR |
 | [`js/map.js`](js/map.js) | Offline vector radar and Leaflet dark map |
 | [`vendor/leaflet/`](vendor/leaflet/) | Unmodified Leaflet 1.9.4, under its own [BSD 2-Clause license](vendor/leaflet/LICENSE) |
 | [`js/radar-ref.js`](js/radar-ref.js) | Radar reference position |
