@@ -36,6 +36,8 @@ import { REMOTE_SETTINGS } from "./remote-protocol.js";
 import { createSatellitesPanel } from "./ui-satellites.js";
 import { createScannerPanel } from "./ui-scanner.js";
 import { createSignalsPanel } from "./ui-signals.js";
+import { createSweepPanel } from "./ui-sweep.js";
+import { SWEEP_RATES, SweepAnalyzer } from "./sweep.js";
 import { APP_VERSION } from "./version.js";
 
 const AUDIO_RATE = 48_000;
@@ -90,6 +92,7 @@ let followingSatellite = false;
 // DSP Worker with transparent main-thread fallback
 let dspWorker = null;
 let fallbackEngine = null;
+let fallbackSweep = null;
 
 const audioPlayer = new AudioPlayer(AUDIO_RATE);
 const recorder = new WavRecorder(AUDIO_RATE, (rec) => {
@@ -198,6 +201,10 @@ const autoRecordToggle = $("autoRecordToggle");
 
 const spectrumView = new SpectrumView($("spectrumCanvas"), $("waterfallCanvas"), {
   onOffsetChange: (off) => {
+    if (sweep.active) {
+      tuneToFrequency(spectrumView.centerFreqHz + off);
+      return;
+    }
     if (scanner.running && off !== state.offsetHz) scanner.stop();
     if (off !== state.offsetHz) {
       state.tuneSeq++;
@@ -239,7 +246,10 @@ function initDsp() {
     const w = new Worker(new URL("./dsp-worker.js", import.meta.url), { type: "module" });
     w.onmessage = (e) => {
       const msg = e.data;
-      if (msg && msg.type === "result") {
+      if (msg && msg.type === "sweep") {
+        state.workerInFlight = Math.max(0, state.workerInFlight - 1);
+        if (msg.result) handleSweepStep(msg.result);
+      } else if (msg && msg.type === "result") {
         state.workerInFlight = Math.max(0, state.workerInFlight - 1);
         // Drop results computed for a previous tuning (stale blocks in flight).
         // A watched channel goes on while only the tuned one changes
@@ -324,6 +334,7 @@ function syncDspConfig() {
     peakHold: state.peakHold,
     memories: memoryStore.getAll(),
   });
+  if (sweep.running) showSweepBand();
   remote.push();
   remote.syncHost();
   scheduleSettingsSave();
@@ -405,8 +416,45 @@ function applySavedSettings(s) {
   if (s.freqHz) tuneToFrequency(s.freqHz);
 }
 
+/** Blocks for the sweep, which has its own frequency and rate: the user's stay in the state. */
+function handleSweepBlock(samples, sampleRate, clipRatio) {
+  const pairs = samples.length >>> 1;
+  if (monitor.sampleRate !== sampleRate) monitor.restartClock(sampleRate);
+  monitor.addBlock(pairs);
+  if (dspWorker && state.workerInFlight >= blocksFor(WORKER_QUEUE_SEC, sampleRate, pairs, WORKER_QUEUE_MIN)) {
+    monitor.dropped(pairs);
+    return false;
+  }
+  monitor.accepted();
+  const step = sweep.current;
+  if (!step) return true; // the radio is changing frequency
+  if (dspWorker) {
+    state.workerInFlight++;
+    dspWorker.postMessage({ type: "sweep", iq: samples, sampleRate, clipRatio, step }, [samples.buffer]);
+  } else {
+    fallbackSweep ??= new SweepAnalyzer();
+    const result = fallbackSweep.push(samples, sampleRate, clipRatio, step);
+    if (result) handleSweepStep(result);
+  }
+  return true;
+}
+
+function handleSweepStep(result) {
+  if (!sweep.handle(result)) return;
+  spectrumView.setState({ centerFreqHz: result.centerHz, sampleRate: result.sampleRate });
+  spectrumView.pushSpectrum(result.spectrumDb);
+  result.spectrumDb = null; // the sweep keeps its results: hundreds of these would pile up
+  satellites.tick(); // a pass that starts now takes the radio
+}
+
+function showSweepBand() {
+  const last = sweep.results.at(-1);
+  if (last) spectrumView.setState({ centerFreqHz: last.centerHz, sampleRate: last.sampleRate });
+}
+
 /** Returns false when the block could not be taken because the DSP is behind. */
 function handleIqBlock(samples, sampleRate, clipRatio) {
+  if (sweep.active) return handleSweepBlock(samples, sampleRate, clipRatio);
   if (sampleRate && sampleRate !== state.sampleRate) {
     state.sampleRate = sampleRate;
     sampleRateSelect.value = String(sampleRate); // e.g. a block captured before the change
@@ -629,6 +677,7 @@ function renderVfo() {
 }
 
 async function tuneToFrequency(targetHz, keepOffset = false, options = {}) {
+  if (sweep.active) await sweep.stop();
   // Manual tuning (VFO, direct MHz, presets, memories...) stops a running scanner.
   if (!options.fromScanner && scanner.running) {
     scanner.stop();
@@ -712,6 +761,7 @@ async function tuneToFrequency(targetHz, keepOffset = false, options = {}) {
 
 async function setSampleRateValue(sr) {
   if (state.deviceType === "replay" || state.deviceType === "remote") return; // the capture has its own rate
+  if (sweep.active) await sweep.stop();
   state.sampleRate = sr;
   if (state.device && typeof state.device.setSampleRate === "function") {
     try {
@@ -830,6 +880,7 @@ const reconnector = new Reconnector({
 
 async function disconnectCurrent() {
   const wasRemote = state.deviceType === "remote";
+  sweep.stop();
   if (scanner.running) scanner.stop();
   if (recorder.recording) recorder.stop();
   channels.end();
@@ -1078,6 +1129,7 @@ function recordingSource() {
 
 function toggleRecording() {
   if (state.deviceType === "remote") return; // the R key: only the owner records
+  if (sweep.active) return showError(t("Pare a varredura antes de gravar."));
   if (recorder.recording) {
     recorder.stop();
     releaseRecording();
@@ -1228,6 +1280,7 @@ bwSlider.addEventListener("input", () => {
 
 sampleRateSelect.addEventListener("change", async () => {
   const sr = Number(sampleRateSelect.value);
+  if (sweep.active) await sweep.stop();
   state.sampleRate = sr;
   if (state.device && typeof state.device.setSampleRate === "function") {
     try {
@@ -1599,7 +1652,7 @@ const noise = createNoisePanel({ onChange: syncDspConfig });
 const ppm = createPpmPanel({ getTunedFreqHz, showError, save: scheduleSettingsSave });
 const iq = createIqPanel({
   getRecordingInfo: () =>
-    scanner.running
+    scanner.running || sweep.active
       ? null
       : {
           freqHz: state.centerFreqHz,
@@ -1669,6 +1722,47 @@ const { scanner, renderScannerUi, releaseRecording } = createScannerPanel({
   tuneToFrequency,
   connectDevice,
   isConnecting: () => isConnecting,
+  beforeStart: () => sweep.stop(),
+  showError,
+  hideError,
+});
+const { sweep } = createSweepPanel({
+  memoryStore,
+  isRecording: () => recorder.recording || iq.recorder.recording,
+  isConnecting: () => isConnecting,
+  connectDevice,
+  radio: {
+    begin: async () => {
+      if (scanner.running) scanner.stop();
+      clearLiveReadings();
+      await state.device.setSampleRate(SWEEP_RATES[state.deviceType]);
+    },
+    tune: (centerHz) => state.device.setFrequency(centerHz),
+    // The state kept the user's tuning all along
+    end: async () => {
+      state.tuneSeq++;
+      pendingSquelchReset = true;
+      const dev = state.device;
+      if (!dev) return;
+      await dev.setSampleRate(state.sampleRate);
+      await dev.setFrequency(state.centerFreqHz);
+      if (dev !== state.device) return;
+      spectrumView.clearSpectrum();
+      if (dspWorker) dspWorker.postMessage({ type: "reset" });
+      else if (fallbackEngine) fallbackEngine.reset();
+      syncDspConfig();
+    },
+  },
+  onEnd: (text, detail) => events.add({ type: "scanner", freqHz: undefined, mode: undefined, text, detail }),
+  tuneTo: async (freqHz, mode, bandwidthHz) => {
+    await sweep.stop();
+    setMode(mode);
+    if (Number.isFinite(bandwidthHz)) {
+      state.bandwidthHz = clampBandwidth(mode, bandwidthHz);
+      syncBwUi();
+    }
+    await tuneToFrequency(freqHz);
+  },
   showError,
   hideError,
 });
@@ -1816,6 +1910,7 @@ $("btnCloseAdsbHint").addEventListener("click", () => $("adsbHint").classList.ad
 // Handles for debugging and browser tests
 window.__sdrApp.memoryStore = memoryStore;
 window.__sdrApp.scanner = scanner;
+window.__sdrApp.sweep = sweep;
 window.__sdrApp.satellites = satellites;
 window.__sdrApp.monitor = monitor;
 window.__sdrApp.iq = iq;

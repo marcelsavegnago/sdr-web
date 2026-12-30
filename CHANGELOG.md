@@ -4,6 +4,14 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 48
+
+- **Varredura de faixa:** na aba **Scanner**, o novo modo **Varredura** percorre uma faixa depressa e lista os sinais que encontra, com frequência, largura e força. No HackRF, de 30 a 300 MHz leva cerca de 1 minuto, e de 25 a 1800 MHz, cerca de 5 minutos.
+- A lista separa sinais contínuos, passageiros e largos, junta grupos de sinais curtos e deixa à parte o que parece interferência. Clique em um sinal para sintonizar, ou exporte tudo em .csv.
+- Um gráfico mostra a faixa inteira. Se o ganho estiver alto demais, o aplicativo avisa, porque isso cria sinais falsos.
+- Durante a varredura não há som nem decodificação. No fim, o rádio volta à frequência e à taxa de antes.
+- Conferido com sinais simulados e com gravações reais de um HackRF. Falta usar ao vivo: [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).
+
 ## Versão 46
 
 - **VDL2:** o cartão agora avisa enquanto nada foi percebido e conta, em cada canal, as transmissões que o rádio percebeu mas não conseguiu ler. Assim dá para saber se não há sinal ou se ele chega fraco demais.

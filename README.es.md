@@ -87,6 +87,7 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 - **Banco de memorias:** incluye frecuencias predefinidas de aviación, FM comercial, APRS, radioaficionados y satélites. Guarda, edita, busca y filtra canales por grupo; sobre el espectro aparecen marcadores en los que puedes hacer clic. Las memorias se guardan en `localStorage` y las nuevas frecuencias predefinidas se añaden automáticamente. El volumen, el silenciador, los ajustes visuales y el último canal también se recuerdan entre visitas.
 - **Importación y exportación:** intercambia memorias en JSON o CSV (RFC 4180), con detección de duplicados.
 - **Escaneo de memorias y de rangos:** recorre los canales guardados (opcionalmente solo los de un grupo) o barre un rango de frecuencias en pasos de 12,5, 25, 50 o 100 kHz, con tiempos de comprobación y de espera configurables.
+- **Barrido de rango amplio:** recorre un rango grande (de 25 a 1800 MHz en unos 5 minutos con el HackRF) y muestra las señales encontradas, con frecuencia, ancho e intensidad. Distingue señales continuas, pasajeras y anchas, separa la probable interferencia y exporta en CSV. Comprobado con señales simuladas y grabaciones reales, todavía no en vivo.
 - **Eliminación del efecto del pico DC:** el escáner, y la sintonía manual en el HackRF, ajustan el hardware **+200 kHz** por encima del canal objetivo y desplazan la señal digitalmente de vuelta, dejando el pico DC central del HackRF fuera del canal.
 - **Detección por SNR normalizada:** utiliza un umbral de SNR normalizado según el ancho de banda del canal (12 dB por defecto), independiente del silenciador de escucha. Al cambiar de frecuencia, el detector se reinicia y se descartan los datos antiguos del Worker.
 - **Límites y control de ruido:** tiempo máximo por canal (15 segundos por defecto, ajustable hasta 60 segundos o sin límite), **pausa temporal de 60 segundos** para los canales que alcanzan ese límite y botón **Pular (Saltar)** para ignorar canales ruidosos durante la sesión.
@@ -249,6 +250,7 @@ sdr-web/
 | [`js/wav.js`](js/wav.js) | Codificación y grabación WAV PCM de 16 bits con metadatos `LIST/INFO` |
 | [`js/memories.js`](js/memories.js) | Banco de memorias persistente, frecuencias predefinidas e importación y exportación JSON/CSV |
 | [`js/scanner.js`](js/scanner.js) | Escáner de memorias y de rangos, confirmación por SNR, pausas temporales e historial de señales |
+| [`js/sweep.js`](js/sweep.js) | Barrido de rango: análisis del espectro de cada tramo, lista de señales y probable interferencia |
 | [`js/decoders.js`](js/decoders.js) | Decodificadores de CW Morse, APRS/AX.25 y RDS de FM |
 | [`js/aprs-position.js`](js/aprs-position.js) | Formatos de posición APRS |
 | [`js/adsb.js`](js/adsb.js) | Decodificador ADS-B Mode-S, decodificación de posiciones y seguimiento de aeronaves |

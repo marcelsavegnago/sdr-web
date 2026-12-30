@@ -87,6 +87,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 - **Banco de memórias:** inclui predefinições de aviação, FM comercial, APRS, radioamadorismo e satélites. Salve, edite, pesquise e filtre canais por grupo; marcadores clicáveis aparecem acima do espectro. As memórias ficam salvas no `localStorage`, e novas predefinições do aplicativo são adicionadas automaticamente. Volume, squelch, visual e o último canal também são lembrados entre visitas.
 - **Importação e exportação:** troque memórias em JSON ou CSV (RFC 4180), com detecção de duplicatas.
 - **Varredura de memórias e de faixa:** percorra os canais salvos (opcionalmente apenas de um grupo) ou faça a varredura de uma faixa em passos de 12,5, 25, 50 ou 100 kHz, com tempos de verificação e de espera configuráveis.
+- **Varredura de faixa larga:** percorre uma faixa grande (de 25 a 1800 MHz em cerca de 5 minutos no HackRF) e lista os sinais encontrados, com frequência, largura e força. Separa sinais contínuos, passageiros e largos, deixa à parte a provável interferência e exporta em CSV. Conferida com sinais simulados e gravações reais, ainda não ao vivo.
 - **Proteção contra o pico DC:** o Scanner, e a sintonia manual no HackRF, ajustam o hardware **+200 kHz** acima do canal alvo e deslocam o sinal de volta digitalmente, mantendo o pico DC central do HackRF fora do canal.
 - **Detecção por SNR normalizado:** usa um limiar de SNR normalizado pela largura do canal (padrão de 12 dB), independente do squelch de áudio. Ao mudar de frequência, o detector é reiniciado e os dados antigos do Worker são descartados.
 - **Limites e controle de ruído:** permanência máxima por canal (padrão de 15 segundos, ajustável até 60 segundos ou sem limite), **pausa temporária de 60 segundos** para canais que atingem esse limite e botão **Pular** para ignorar canais ruidosos durante a sessão.
@@ -249,6 +250,7 @@ sdr-web/
 | [`js/wav.js`](js/wav.js) | Codificação e gravação WAV PCM de 16 bits com metadados `LIST/INFO` |
 | [`js/memories.js`](js/memories.js) | Banco persistente de memórias, predefinições e importação e exportação JSON/CSV |
 | [`js/scanner.js`](js/scanner.js) | Scanner de memórias e de faixa, confirmação por SNR, pausas temporárias e histórico de sinais |
+| [`js/sweep.js`](js/sweep.js) | Varredura de faixa: análise do espectro de cada trecho, lista de sinais e provável interferência |
 | [`js/decoders.js`](js/decoders.js) | Decodificadores de CW Morse, APRS/AX.25 e RDS de FM |
 | [`js/aprs-position.js`](js/aprs-position.js) | Formatos de posição do APRS |
 | [`js/adsb.js`](js/adsb.js) | Decodificador ADS-B Mode-S, decodificação de posição e acompanhamento de aeronaves |

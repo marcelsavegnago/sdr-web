@@ -87,6 +87,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 - **Memory bank:** comes with presets for aviation, broadcast FM, APRS, amateur radio, and satellites. Save, edit, search, and filter channels by group; clickable markers appear above the spectrum. Memories persist in `localStorage`, and new built-in presets are merged automatically. Volume, squelch, display settings, and the last channel are also remembered between visits.
 - **Import and export:** exchange memories as JSON or RFC 4180 CSV, with duplicate detection.
 - **Memory and range scanning:** scan saved channels (optionally within a single group) or sweep a frequency range in 12.5, 25, 50, or 100 kHz steps, with configurable dwell and hold times.
+- **Band sweep:** hops through a wide range (25 to 1800 MHz in about 5 minutes on the HackRF) and lists the signals found, with frequency, width, and strength. It tells steady signals from brief and broad ones, sets probable interference apart, and exports to CSV. Checked with simulated signals and real recordings, not yet live.
 - **DC spike avoidance:** the scanner, and manual tuning on the HackRF, set the hardware **+200 kHz** above the target channel and shifts the signal back digitally, keeping the HackRF's center DC spike out of the channel.
 - **Normalized SNR detection:** uses a channel-bandwidth-normalized SNR threshold (default 12 dB), independent of the listening squelch. Retuning resets the detector and discards stale Worker data.
 - **Limits and noise control:** maximum time per channel (default 15 seconds, adjustable up to 60 seconds or unlimited), a **60-second cooldown** for channels that reach that limit, and a **Pular (Skip)** button to ignore noisy channels for the session.
@@ -249,6 +250,7 @@ sdr-web/
 | [`js/wav.js`](js/wav.js) | 16-bit PCM WAV encoding and recording with `LIST/INFO` metadata |
 | [`js/memories.js`](js/memories.js) | Persistent memory bank, default presets, and JSON/CSV import and export |
 | [`js/scanner.js`](js/scanner.js) | Memory and range scanner, SNR confirmation, cooldowns, and hit history |
+| [`js/sweep.js`](js/sweep.js) | Band sweep: spectrum analysis of each step, signal list, and interference hints |
 | [`js/decoders.js`](js/decoders.js) | CW Morse, APRS/AX.25, and FM RDS decoders |
 | [`js/aprs-position.js`](js/aprs-position.js) | APRS position formats |
 | [`js/adsb.js`](js/adsb.js) | ADS-B Mode-S decoder, position decoding, and aircraft tracker |
