@@ -188,8 +188,9 @@ Alguns sinais são raros. A Estação Espacial só envia imagens em [eventos anu
 
 **Rádio digital (DMR):** usado por empresas, serviços e radioamadores. No alto-falante, soa como um zumbido áspero. Quando você achar um sinal assim, deixe em NFM, com 12,5 kHz de largura, e abra a aba **Decodif.**, no cartão **DMR (rádio digital)**:
 
-- **Código de cor:** um número de 0 a 15 que separa sistemas na mesma frequência.
+- **Cor:** o código de cor, um número de 0 a 15 que separa sistemas na mesma frequência.
 - **Rede:** o número da rede e do local, que só alguns sistemas maiores anunciam. Na maioria das repetidoras aparece **não informada**, e isso é normal.
+- **Origem:** se o sinal vem de uma repetidora ou direto de um rádio.
 - **Canal 1** e **Canal 2:** o DMR leva duas conversas na mesma frequência, alternando entre elas. Cada linha diz se o canal está livre, com dados ou com alguém falando.
 
 A lista embaixo mostra quando e por quanto tempo alguém falou. O SDR Web não abre a voz nem guarda os números de quem fala: veja a [seção 16](#16-privacidade-e-lei). Se o cartão não reconhecer o sinal, centralize melhor a sintonia ou aumente o ganho; ele também pode ser de outro sistema digital. Para experimentar, use 438,500 MHz no Demo. O código de cor já foi lido de uma repetidora real, mas a detecção de fala só foi testada com sinal simulado: conte se funcionou.
