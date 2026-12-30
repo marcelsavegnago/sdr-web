@@ -1100,6 +1100,11 @@
         <span>Permitir mudar a frequência, o modo, os filtros e o ganho</span>
       </label>
       <p class="ism-note">O pré-amplificador e a alimentação de antena só podem ser ligados aqui, nunca à distância.</p>
+      <label class="toggle-row">
+        <input type="checkbox" id="remoteWanToggle" aria-describedby="remoteWanHelp" />
+        <span>Os aparelhos estão em redes diferentes</span>
+      </label>
+      <p class="ism-note" id="remoteWanHelp">Ao marcar, os dois navegadores consultam um servidor público da Cloudflare para descobrir o próprio endereço de internet. O som e os controles não passam por ele. Algumas redes, principalmente de celular, bloqueiam esse tipo de conexão.</p>
       <button type="button" class="btn btn-primary btn-full" id="btnRemoteInvite">Criar convite</button>
       <div class="remote-exchange hidden" id="remoteExchange">
         <div class="ctrl-header"><label for="remoteInvite">1. Envie este link a quem vai ouvir</label><button type="button" class="btn btn-ghost btn-xs" id="btnRemoteCopyInvite">Copiar</button></div>
@@ -1115,14 +1120,15 @@
       <p>Peça o convite ao dono do rádio e aceite só de quem você conhece: ele pode descobrir o seu endereço de internet (IP). Se um rádio estiver ligado nesta página, ele para quando a conexão abrir.</p>
       <div class="ctrl-header"><label for="remoteInviteIn">Link do convite</label></div>
       <textarea id="remoteInviteIn" rows="3" spellcheck="false" autocomplete="off"></textarea>
+      <p class="ism-note hidden" id="remoteWanNote">Este convite é para redes diferentes: ao aceitar, o seu navegador consulta um servidor público da Cloudflare para descobrir o próprio endereço de internet. O som não passa por ele.</p>
       <button type="button" class="btn btn-primary btn-full" id="btnRemoteJoin">Aceitar convite</button>
       <div class="remote-exchange hidden" id="remoteAnswerWrap">
         <div class="ctrl-header"><label for="remoteAnswer">Envie esta resposta ao dono e deixe esta janela aberta</label><button type="button" class="btn btn-ghost btn-xs" id="btnRemoteCopyAnswer">Copiar</button></div>
         <textarea id="remoteAnswer" rows="3" readonly></textarea>
+        <p class="ism-note">Faça isso em até um minuto ou dois: depois, a resposta pode deixar de funcionar.</p>
       </div>
     </div>
 
-    <p class="ism-note">Nesta versão, os dois aparelhos precisam estar na mesma rede.</p>
     <p class="remote-status" id="remoteStatus" role="status"></p>
   </dialog>
 

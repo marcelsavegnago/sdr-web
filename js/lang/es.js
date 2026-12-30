@@ -751,7 +751,6 @@ export default {
   "Link do convite": "Enlace de la invitación",
   "Aceitar convite": "Aceptar invitación",
   "Envie esta resposta ao dono e deixe esta janela aberta": "Envía esta respuesta al dueño y deja esta ventana abierta",
-  "Nesta versão, os dois aparelhos precisam estar na mesma rede.": "En esta versión, los dos aparatos deben estar en la misma red.",
   "Rádio remoto parado": "Radio remota detenida",
   "Remoto · {radio}": "Remoto · {radio}",
   "Remoto · {radio} · só ouvir": "Remoto · {radio} · solo escuchar",
@@ -778,4 +777,9 @@ export default {
   "Este navegador não tem os recursos do acesso remoto. Use uma versão atual do Chrome, Edge, Firefox ou Safari.": "Este navegador no tiene lo que necesita el acceso remoto. Usa una versión actual de Chrome, Edge, Firefox o Safari.",
   "Não foi possível copiar sozinho. O texto está selecionado: copie com Ctrl+C.": "No se pudo copiar automáticamente. El texto está seleccionado: cópialo con Ctrl+C.",
   "Copiado": "Copiado",
+  "Os aparelhos estão em redes diferentes": "Los aparatos están en redes diferentes",
+  "Ao marcar, os dois navegadores consultam um servidor público da Cloudflare para descobrir o próprio endereço de internet. O som e os controles não passam por ele. Algumas redes, principalmente de celular, bloqueiam esse tipo de conexão.": "Al marcarlo, los dos navegadores consultan un servidor público de Cloudflare para descubrir su propia dirección de internet. El sonido y los controles no pasan por él. Algunas redes, sobre todo las móviles, bloquean este tipo de conexión.",
+  "Este convite é para redes diferentes: ao aceitar, o seu navegador consulta um servidor público da Cloudflare para descobrir o próprio endereço de internet. O som não passa por ele.": "Esta invitación es para redes diferentes: al aceptarla, tu navegador consulta un servidor público de Cloudflare para descubrir su propia dirección de internet. El sonido no pasa por él.",
+  "Não foi possível conectar. Se os aparelhos estão em redes diferentes, marque a opção acima e crie outro convite.": "No se pudo conectar. Si los aparatos están en redes diferentes, marca la opción de arriba y crea otra invitación.",
+  "Faça isso em até um minuto ou dois: depois, a resposta pode deixar de funcionar.": "Hazlo en uno o dos minutos: después, la respuesta puede dejar de funcionar.",
 };

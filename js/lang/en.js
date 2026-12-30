@@ -751,7 +751,6 @@ export default {
   "Link do convite": "Invitation link",
   "Aceitar convite": "Accept invitation",
   "Envie esta resposta ao dono e deixe esta janela aberta": "Send this reply to the owner and keep this window open",
-  "Nesta versão, os dois aparelhos precisam estar na mesma rede.": "In this version, both devices must be on the same network.",
   "Rádio remoto parado": "Remote radio stopped",
   "Remoto · {radio}": "Remote · {radio}",
   "Remoto · {radio} · só ouvir": "Remote · {radio} · listen only",
@@ -778,4 +777,9 @@ export default {
   "Este navegador não tem os recursos do acesso remoto. Use uma versão atual do Chrome, Edge, Firefox ou Safari.": "This browser lacks what remote access needs. Use a current version of Chrome, Edge, Firefox or Safari.",
   "Não foi possível copiar sozinho. O texto está selecionado: copie com Ctrl+C.": "Could not copy by itself. The text is selected: copy it with Ctrl+C.",
   "Copiado": "Copied",
+  "Os aparelhos estão em redes diferentes": "The devices are on different networks",
+  "Ao marcar, os dois navegadores consultam um servidor público da Cloudflare para descobrir o próprio endereço de internet. O som e os controles não passam por ele. Algumas redes, principalmente de celular, bloqueiam esse tipo de conexão.": "When ticked, both browsers ask a public Cloudflare server for their own internet address. The sound and the controls do not go through it. Some networks, mostly mobile ones, block this kind of connection.",
+  "Este convite é para redes diferentes: ao aceitar, o seu navegador consulta um servidor público da Cloudflare para descobrir o próprio endereço de internet. O som não passa por ele.": "This invitation is for different networks: when you accept it, your browser asks a public Cloudflare server for its own internet address. The sound does not go through it.",
+  "Não foi possível conectar. Se os aparelhos estão em redes diferentes, marque a opção acima e crie outro convite.": "Could not connect. If the devices are on different networks, tick the option above and create another invitation.",
+  "Faça isso em até um minuto ou dois: depois, a resposta pode deixar de funcionar.": "Do this within a minute or two: after that, the reply may stop working.",
 };

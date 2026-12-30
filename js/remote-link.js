@@ -3,8 +3,9 @@
 // invitation, and whose answer the owner accepted, can connect.
 import { decodeCode, encodeCode } from "./remote-protocol.js";
 
-// No outside service yet: only addresses of the local network are offered.
-const ICE_SERVERS = [];
+// Tells each browser its own internet address, and sees nothing else. Only used when the owner
+// chooses to share outside the local network; otherwise no outside service is contacted.
+export const ADDRESS_SERVER = "stun:stun.cloudflare.com:3478";
 const GATHER_MS = 4_000;
 const CONNECT_MS = 30_000;
 const LIVE_QUEUE_BYTES = 32_000; // on a slow network, skip spectrum lines instead of delaying them
@@ -37,13 +38,14 @@ function gathered(pc) {
  * reason: "failed" when it never connected, "ended" when it was open, "closed" by this side.
  */
 export class RemoteLink {
-  constructor({ onOpen, onEnd, onMessage, onLive }) {
+  constructor({ wan = false, onOpen, onEnd, onMessage, onLive }) {
+    this.wan = wan;
     this.onEnd = onEnd;
     this.open = false;
     this.ended = false;
     this.id = null;
     this._timer = null;
-    const pc = (this.pc = new RTCPeerConnection({ iceServers: ICE_SERVERS }));
+    const pc = (this.pc = new RTCPeerConnection({ iceServers: wan ? [{ urls: ADDRESS_SERVER }] : [] }));
     this.control = pc.createDataChannel("control", { negotiated: true, id: 0 });
     this.live = pc.createDataChannel("live", { negotiated: true, id: 1, ordered: false, maxRetransmits: 0 });
     this.live.binaryType = "arraybuffer";
@@ -93,7 +95,7 @@ export class RemoteLink {
   async _describe(type, description) {
     await this.pc.setLocalDescription({ type, sdp: tuneOpus(description.sdp) });
     await gathered(this.pc);
-    return encodeCode({ type, id: this.id, sdp: this.pc.localDescription.sdp });
+    return encodeCode({ type, id: this.id, sdp: this.pc.localDescription.sdp, wan: this.wan });
   }
 
   _waitOpen() {

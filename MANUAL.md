@@ -317,12 +317,13 @@ O funcionamento por dias seguidos sem ninguém por perto ainda não foi comprova
 
 ### Ouvir de outro aparelho (acesso remoto)
 
-O computador com o rádio pode mandar o som e o espectro para outro navegador, como o do celular. O recurso vem desligado e atende uma pessoa por vez. **Nesta versão, os dois aparelhos precisam estar na mesma rede.**
+O computador com o rádio pode mandar o som e o espectro para outro navegador, como o do celular. O recurso vem desligado e atende uma pessoa por vez. Alguém precisa estar no computador do rádio para fazer a conexão.
 
-1. No computador do rádio, abra **Rádio → Compartilhar este rádio…**, escolha se quem ouve também pode mudar os ajustes e clique em **Criar convite**.
+1. No computador do rádio, abra **Rádio → Compartilhar este rádio…**, escolha se quem ouve também pode mudar os ajustes, marque **Os aparelhos estão em redes diferentes** se for ouvir de fora de casa, e clique em **Criar convite**.
 2. Envie o link para o outro aparelho. Nele, abra o link e toque em **Aceitar convite**.
-3. Envie a resposta que aparecer de volta ao computador do rádio, cole no campo 2 e clique em **Conectar**.
+3. Envie a resposta que aparecer de volta ao computador do rádio, cole no campo 2 e clique em **Conectar**. Faça isso em um ou dois minutos.
 
+- Algumas redes, principalmente de celular e de empresas, bloqueiam a conexão direta. Se não conectar, tente por outra rede.
 - Cada convite serve para uma conexão. Se ela cair, crie outro.
 - Enquanto alguém ouve, uma faixa amarela aparece no computador do rádio, com o botão **Encerrar acesso**. As entradas e saídas ficam no Registro.
 - Quem ouve pode mudar a frequência, o modo, os filtros e o ganho, se você permitir. O pré-amplificador e a alimentação de antena só podem ser ligados no computador do rádio.
@@ -359,7 +360,7 @@ O computador com o rádio pode mandar o som e o espectro para outro navegador, c
 
 O SDR Web não tem servidor nem conta. O sinal, as gravações, o registro, a sua posição e o gráfico de alcance ficam no seu navegador. A página é carregada do GitHub, e o mapa de ruas busca imagens em servidores externos, que assim ficam sabendo a região que você está vendo. Se você usar o cartão **Satélites**, as órbitas são buscadas no site [CelesTrak](https://celestrak.org), que fica sabendo quais satélites você escolheu, mas não a sua posição.
 
-A exceção é o [acesso remoto](#ouvir-de-outro-aparelho-acesso-remoto), se você o usar: o som, o espectro, os ajustes do rádio e o nome da emissora vão, cifrados, direto para o navegador de quem você convidou. Isso pode revelar a sua região, e cada lado pode descobrir o endereço de internet (IP) do outro. A posição de referência e a lista de aviões não são enviadas.
+A exceção é o [acesso remoto](#ouvir-de-outro-aparelho-acesso-remoto), se você o usar: o som, o espectro, os ajustes do rádio e o nome da emissora vão, cifrados, direto para o navegador de quem você convidou. Isso pode revelar a sua região, e cada lado pode descobrir o endereço de internet (IP) do outro. Se você marcar que os aparelhos estão em redes diferentes, os dois navegadores também consultam um servidor público da Cloudflare, que vê o endereço IP de cada um, mas não o som nem os controles. A posição de referência e a lista de aviões não são enviadas.
 
 Receber não é o mesmo que poder divulgar. No Brasil, a [Lei 4.117/1962](https://www.planalto.gov.br/ccivil_03/leis/L4117Compilada.htm), nos artigos 55 a 57, protege as comunicações dirigidas a terceiros. Conheça a regra do seu país antes de ouvir, gravar ou compartilhar. Este manual não é orientação jurídica.
 
