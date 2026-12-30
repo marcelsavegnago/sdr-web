@@ -110,7 +110,7 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 | **NOAA APT** | Demodula la subportadora AM de 2400 Hz y se sincroniza con Sync A/B. Alterna entre las paletas de blanco y negro, falso color MSA e infrarrojo térmico, y descarga la imagen en PNG. La NOAA apagó sus satélites APT (15, 18 y 19) en 2025, por lo que funciona con la señal simulada del modo Demo. | 137,100 MHz NFM ancho (Demo) |
 
 - **Mapa radar interactivo:** alterna entre las vistas **Espectro**, **Mapa Radar** y **Dividido**. Los marcadores de aeronaves giran según su rumbo y dejan trayectorias de vuelo; la tabla adjunta muestra altitud, velocidad, rumbo y distancia, y las estaciones APRS aparecen en el mismo mapa.
-- **Dos motores de mapa:** un mapa oscuro en línea con **Leaflet** y CARTO Dark Matter, o un **radar vectorial sin conexión** integrado que no necesita internet. Usa el botón **Referencia** para definir la posición de tu receptor, que se guarda solo en tu navegador; la predeterminada es la ubicación pública del aeropuerto de Ribeirão Preto (SBRP).
+- **Dos motores de mapa:** un mapa oscuro en línea con **Leaflet** y OpenStreetMap, o un **radar vectorial sin conexión** integrado que no necesita internet. Usa el botón **Referencia** para definir la posición de tu receptor, que se guarda solo en tu navegador; la predeterminada es la ubicación pública del aeropuerto de Ribeirão Preto (SBRP).
 - **ADS-B con un clic:** el botón **✈ Radar ADS-B** sintoniza 1090 MHz, configura 2 MSPS, aplica una ganancia de recepción alta, activa el decodificador y abre el radar (vista dividida en pantallas grandes).
 - **Exportación de decodificadores:** exporta los mensajes decodificados en TXT o JSON.
 
@@ -311,4 +311,4 @@ Para añadir un idioma, copia [`js/lang/en.js`](js/lang/en.js), traduce los valo
 
 Publicado bajo la [Licencia MIT](LICENSE). Copyright (c) 2026 Marcel Savegnago.
 
-El mapa en línea opcional utiliza [Leaflet](https://leafletjs.com/) y datos de mapa de los colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright), con teselas de [CARTO](https://carto.com/attributions).
+El mapa en línea opcional utiliza [Leaflet](https://leafletjs.com/) y datos de mapa de los colaboradores de [OpenStreetMap](https://www.openstreetmap.org/copyright), con teselas del [servidor estándar de OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/).
