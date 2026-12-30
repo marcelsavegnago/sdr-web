@@ -102,6 +102,7 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 | **AIS** | Recibe los dos canales a la vez (GMSK de 9600 baudios), comprueba el CRC-16 y muestra barcos en el mapa con nombre, velocidad, rumbo, tipo y destino, además de estaciones costeras y boyas. Exporta en NMEA 0183. Probado solo con señal simulada. | 161,975 y 162,025 MHz NFM |
 | **POCSAG** | Lee buscapersonas a 512, 1200 y 2400 baudios, con corrección BCH de hasta dos bits por palabra: dirección, función y mensaje de texto o numérico. Probado solo con señal simulada. | 439,9875 MHz NFM (Demo y red de radioaficionados DAPNET) |
 | **RS41** | Recibe radiosondas Vaisala RS41, de globos meteorológicos (GFSK de 4800 baudios), corrige errores con Reed-Solomon, comprueba el CRC-16 de cada bloque y muestra número de serie, posición, altitud, velocidad de ascenso y trayecto en el mapa. Probado solo con señal simulada. | 400 a 406 MHz NFM (403,000 MHz en el Demo) |
+| **FT8** | Lee decenas de radioaficionados de todo el mundo en un solo canal de voz, hasta cerca de -20 dB, sin necesitar un reloj exacto: indicativo, señal, mensaje y distancia, con las estaciones en el mapa. En 60 grabaciones reales, leyó el 90 % de los mensajes que leyó WSJT-X. Todavía no se ha probado con un HackRF. | 14,074 MHz USB (Demo), 7,074 MHz de noche y otras bandas |
 | **RDS** | Extrae la subportadora de 57 kHz de WFM y decodifica los datos de la emisora FM: PI, nombre de la estación (PS) y RadioText (RT). | 99,500 MHz WFM |
 | **CW Morse** | Usa un filtro Goertzel de 700 Hz y un umbral adaptativo, estimando automáticamente la velocidad entre 8 y 35 PPM. | 144,100 MHz CW |
 | **ISM 433,92 MHz** | Decodifica telemetría meteorológica OOK/PPM de sensores **Nexus/Rubicson** y **Prologue**: ID, canal, temperatura, humedad y estado de la batería. Exporta en JSON o CSV. | 433,920 MHz AM |
@@ -249,6 +250,8 @@ sdr-web/
 | [`js/ais.js`](js/ais.js) | Receptor AIS, intérprete de mensajes y seguimiento de barcos |
 | [`js/pocsag.js`](js/pocsag.js) | Decodificador de buscapersonas POCSAG |
 | [`js/rs41.js`](js/rs41.js) | Decodificador y seguimiento de radiosondas RS41 |
+| [`js/ft8.js`](js/ft8.js) | Receptor FT8 y seguimiento de las estaciones |
+| [`js/ft8-message.js`](js/ft8-message.js) | Mensajes, CRC y código corrector de errores de FT8 |
 | [`js/fsk.js`](js/fsk.js) | Búsqueda del inicio de las transmisiones, usada por AIS y POCSAG |
 | [`js/map.js`](js/map.js) | Radar vectorial sin conexión y mapa oscuro con Leaflet |
 | [`vendor/leaflet/`](vendor/leaflet/) | Leaflet 1.9.4 sin modificaciones, con su propia [licencia BSD de 2 cláusulas](vendor/leaflet/LICENSE) |

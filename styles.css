@@ -1790,6 +1790,19 @@ button.hit-item:focus-visible {
   line-height: 1.35;
 }
 
+.ft8-band {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
+.ft8-band select {
+  flex: 1;
+  min-width: 0;
+}
+
 .subtone-history,
 .ism-sensor-list {
   display: flex;

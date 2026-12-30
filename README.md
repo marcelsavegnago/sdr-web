@@ -102,6 +102,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 | **AIS** | Receives both channels at once (9600-baud GMSK), checks CRC-16, and shows ships on the map with name, speed, course, type, and destination, plus base stations and buoys. Exports NMEA 0183. Tested with simulated signals only. | 161.975 and 162.025 MHz NFM |
 | **POCSAG** | Reads pagers at 512, 1200, and 2400 baud, correcting up to two bits per codeword (BCH): address, function, and text or numeric message. Tested with simulated signals only. | 439.9875 MHz NFM (Demo and the DAPNET amateur network) |
 | **RS41** | Receives Vaisala RS41 weather balloon radiosondes (4800-baud GFSK), corrects errors with Reed-Solomon, checks the CRC-16 of each block, and shows serial number, position, altitude, climb rate, and track on the map. Tested with simulated signals only. | 400 to 406 MHz NFM (403.000 MHz in the Demo) |
+| **FT8** | Reads dozens of amateur stations from around the world in one voice channel, down to about -20 dB, without needing an exact clock: callsign, signal, message, and distance, with the stations on the map. In 60 real recordings, it read 90% of the messages that WSJT-X read. Not yet tested with a HackRF. | 14.074 MHz USB (Demo), 7.074 MHz at night, and other bands |
 | **RDS** | Extracts the 57 kHz subcarrier from WFM and decodes FM station data: PI, station name (PS), and RadioText (RT). | 99.500 MHz WFM |
 | **CW Morse** | Uses a 700 Hz Goertzel filter and an adaptive threshold, automatically estimating speed from 8 to 35 WPM. | 144.100 MHz CW |
 | **ISM 433.92 MHz** | Decodes OOK/PPM weather telemetry from **Nexus/Rubicson** and **Prologue** sensors: ID, channel, temperature, humidity, and battery status. Export as JSON or CSV. | 433.920 MHz AM |
@@ -249,6 +250,8 @@ sdr-web/
 | [`js/ais.js`](js/ais.js) | AIS receiver, message parser, and ship tracking |
 | [`js/pocsag.js`](js/pocsag.js) | POCSAG pager decoder |
 | [`js/rs41.js`](js/rs41.js) | RS41 radiosonde decoder and tracking |
+| [`js/ft8.js`](js/ft8.js) | FT8 receiver and station tracking |
+| [`js/ft8-message.js`](js/ft8-message.js) | FT8 messages, CRC, and error correcting code |
 | [`js/fsk.js`](js/fsk.js) | Finds the start of transmissions for AIS and POCSAG |
 | [`js/map.js`](js/map.js) | Offline vector radar and Leaflet dark map |
 | [`vendor/leaflet/`](vendor/leaflet/) | Unmodified Leaflet 1.9.4, under its own [BSD 2-Clause license](vendor/leaflet/LICENSE) |

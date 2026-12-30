@@ -4,6 +4,14 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 39
+
+- **FT8, para ouvir radioamadores do mundo todo.** O SDR Web lê ao mesmo tempo as dezenas de estações que dividem um canal e mostra indicativo, força do sinal, mensagem e distância, com as estações no mapa. Só recepção.
+- Na aba **Decodif.**, escolha a frequência no cartão **FT8 (radioamadores)** e clique em **Sintonizar**. No Demo, use 14,074 MHz. É preciso uma antena para ondas curtas.
+- O relógio do computador não precisa estar certo: se estiver errado, o aplicativo ainda lê as mensagens e avisa.
+- O radar agora se afasta até o outro lado do mundo, com a direção de cada estação FT8 na tabela.
+- Medido com 60 gravações reais de outros receptores: leu 90% das mensagens que o programa WSJT-X leu nelas. Ainda falta confirmar com um HackRF: [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).
+
 ## Versão 37
 
 - O Mapa Dark volta a mostrar as ruas. O serviço que fornecia as imagens (CARTO) passou a exigir uma chave, e o mapa mostrava só o aviso "API KEY REQUIRED". Agora elas vêm do OpenStreetMap, escurecidas pelo aplicativo.

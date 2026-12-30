@@ -42,6 +42,8 @@ export const state = {
   amp: false,
   acarsMessages: [],
   pocsagMessages: [],
+  ft8Messages: [],
+  ft8Status: null,
   viewMode: "spectrum",
   ism433Mode: "auto",
   ismSensors: new Map(),
