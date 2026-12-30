@@ -111,6 +111,8 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 
 - **Mapa Radar interativo:** alterne entre as visões **Espectro**, **Mapa Radar** e **Dividido**. Os marcadores de aeronaves giram conforme a proa e deixam trilhas de voo; a tabela ao lado mostra altitude, velocidade, proa e distância, e navios e estações APRS aparecem no mesmo mapa.
 - **Dois mecanismos de mapa:** um mapa escuro online com **Leaflet** e OpenStreetMap, ou um **radar vetorial offline** integrado que não precisa de internet. Use o botão **Referência** para definir a posição do seu receptor, salva apenas no seu navegador; o padrão é a localização pública do Aeroporto de Ribeirão Preto (SBRP).
+- **Alcance por direção:** um gráfico polar, também desenhado no mapa, guarda o avião mais distante recebido em cada direção. Fica só no seu navegador, e a exportação avisa que o formato pode ajudar a localizar a antena.
+- **Comparação de antenas:** mede duas antenas alternadamente pelas mensagens ADS-B recebidas e diz se o resultado é confiável ou se pode vir só dos aviões que passaram.
 - **ADS-B em um clique:** o botão **✈ Radar ADS-B** sintoniza 1090 MHz, configura 2 MSPS, aplica ganho alto de recepção, ativa o decodificador e abre o radar (visão dividida em telas maiores).
 - **Exportação dos decodificadores:** exporte as mensagens decodificadas em TXT ou JSON.
 
@@ -253,6 +255,8 @@ sdr-web/
 | [`js/map.js`](js/map.js) | Radar vetorial offline e mapa escuro com Leaflet |
 | [`vendor/leaflet/`](vendor/leaflet/) | Leaflet 1.9.4 sem alterações, com a própria [licença BSD de 2 cláusulas](vendor/leaflet/LICENSE) |
 | [`js/radar-ref.js`](js/radar-ref.js) | Posição de referência do radar |
+| [`js/coverage.js`](js/coverage.js) | Alcance por direção, em cada lugar |
+| [`js/antenna-compare.js`](js/antenna-compare.js) | Estatística da comparação de antenas |
 | [`js/settings.js`](js/settings.js) | Ajustes e último canal, guardados no navegador |
 | [`js/version.js`](js/version.js) | Número da versão do aplicativo |
 | [`js/recordings.js`](js/recordings.js) | Lista de gravações e limite de espaço |

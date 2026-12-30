@@ -17,7 +17,9 @@ import { state } from "./state.js";
 import { ADSB_FREQ_HZ, isAdsbFrequency, planTuning } from "./tuning.js";
 import { Reconnector } from "./reconnect.js";
 import { WakeLock } from "./wake-lock.js";
+import { createAntennasPanel } from "./ui-antennas.js";
 import { createChannelsPanel } from "./ui-channels.js";
+import { createCoveragePanel } from "./ui-coverage.js";
 import { createDecodersPanel } from "./ui-decoders.js";
 import { createDiagnosticsPanel } from "./ui-diagnostics.js";
 import { createEventsPanel } from "./ui-events.js";
@@ -1528,8 +1530,33 @@ const { scanner, renderScannerUi, releaseRecording } = createScannerPanel({
   showError,
   hideError,
 });
-const radar = createRadarPanel({ spectrumView, updateDecoderBadgeCount });
+const radar = createRadarPanel({
+  spectrumView,
+  updateDecoderBadgeCount,
+  onAircraftFrame: (ac, frame) => antennas.add(frame.icao, coverage.add(ac)),
+  onReferenceChange: (ref) => coverage.referenceChanged(ref),
+});
 const { adsbTracker, radarMap, setViewMode } = radar;
+const coverage = createCoveragePanel({
+  radarMap,
+  getReference: radar.getReference,
+  openReference: () => {
+    if (isMobileLayout()) toggleSidebar(false);
+    radar.openReferenceForm();
+  },
+});
+const antennas = createAntennasPanel({
+  isReady: () => Boolean(state.device) && state.deviceType !== "replay" && isAdsbTuned(),
+  radioKey: () =>
+    JSON.stringify([
+      state.deviceType,
+      state.sampleRate,
+      state.deviceType === "rtlsdr" ? [rtlAgcToggle.checked, rtlGainSlider.value] : [state.lnaGain, state.vgaGain, state.amp],
+      Boolean(state.device?.antennaPower),
+    ]),
+  receivedSeconds: () => (monitor.receivedPairs - monitor.droppedPairs) / state.sampleRate,
+  onResult: (detail) => events.add({ type: "radio", text: t("Comparação de antenas"), detail }),
+});
 const signals = createSignalsPanel({ getTunedFreqHz, syncDspConfig, resetDecoders, updateDecoderBadgeCount });
 const setBandwidth = (bwHz) => {
   state.bandwidthHz = bwHz;
@@ -1577,6 +1604,7 @@ window.__sdrApp.tuneToFrequency = tuneToFrequency;
 window.__sdrApp.setMode = setMode;
 window.__sdrApp.adsbTracker = adsbTracker;
 window.__sdrApp.radarMap = radarMap;
+window.__sdrApp.radar = radar;
 window.__sdrApp.setViewMode = setViewMode;
 window.__sdrApp.setSampleRate = setSampleRateValue;
 

@@ -570,6 +570,7 @@ export class AdsbTracker {
         headingDeg: null,
         vrateFpm: null,
         frames: 0,
+        fixes: 0, // positions received
         lastSeen: now,
         trail: [],
         _cprEven: null,
@@ -608,6 +609,7 @@ export class AdsbTracker {
       if (pos) {
         ac.lat = pos.lat;
         ac.lon = pos.lon;
+        ac.fixes += 1;
         const lastPt = ac.trail[ac.trail.length - 1];
         if (
           !lastPt ||

@@ -111,6 +111,8 @@ All screenshots below were captured from the running app in **Demo** mode, using
 
 - **Interactive radar map:** switch between **Spectrum**, **Radar Map**, and **Split** views. Aircraft markers rotate with their heading and leave flight trails; the accompanying table lists altitude, speed, heading, and distance, and ships and APRS stations appear on the same map.
 - **Two map engines:** an online dark map powered by **Leaflet** and OpenStreetMap, or a built-in **offline vector radar** that needs no internet connection. Use the **Reference** button to set your receiver position, which is stored only in your browser; the default is the public location of Ribeirão Preto Airport (SBRP).
+- **Range by direction:** a polar chart, also drawn on the map, keeps the farthest aircraft received in each direction. It is stored only in your browser, and exporting it warns that the shape can help to locate the antenna.
+- **Antenna comparison:** measures two antennas in turns by the ADS-B messages received, and says whether the result is reliable or could come only from the aircraft that flew by.
 - **One-click ADS-B:** the **✈ ADS-B Radar** button tunes to 1090 MHz, sets 2 MSPS, applies high receiver gain, enables the decoder, and opens the radar (split view on larger screens).
 - **Decoder exports:** export decoded messages as TXT or JSON.
 
@@ -253,6 +255,8 @@ sdr-web/
 | [`js/map.js`](js/map.js) | Offline vector radar and Leaflet dark map |
 | [`vendor/leaflet/`](vendor/leaflet/) | Unmodified Leaflet 1.9.4, under its own [BSD 2-Clause license](vendor/leaflet/LICENSE) |
 | [`js/radar-ref.js`](js/radar-ref.js) | Radar reference position |
+| [`js/coverage.js`](js/coverage.js) | Range by direction, by place |
+| [`js/antenna-compare.js`](js/antenna-compare.js) | Statistics of the antenna comparison |
 | [`js/settings.js`](js/settings.js) | Settings and last channel, stored in the browser |
 | [`js/version.js`](js/version.js) | App version number |
 | [`js/recordings.js`](js/recordings.js) | Recordings list and space limit |

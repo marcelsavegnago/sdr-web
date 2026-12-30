@@ -11,6 +11,8 @@ import { state } from "./state.js";
 export function createRadarPanel({
   spectrumView,
   updateDecoderBadgeCount,
+  onAircraftFrame, // (aircraft, frame), for each ADS-B message
+  onReferenceChange,
 }) {
   const stageContent = $("stageContent");
   const radarPanel = $("radarPanel");
@@ -89,9 +91,10 @@ export function createRadarPanel({
     reference = ref;
     radarMap.setReference(ref.lat, ref.lon, ref.label);
     radarMap.centerOn();
+    onReferenceChange(ref);
   }
 
-  applyReference(reference);
+  radarMap.setReference(reference.lat, reference.lon, reference.label);
 
   function fillReferenceForm() {
     refLat.value = String(reference.lat);
@@ -145,6 +148,21 @@ export function createRadarPanel({
   // The table, the reference form and the toolbar change the space left for the map,
   // not only the window. While the panel is hidden the size is zero and resize() does nothing.
   new ResizeObserver(() => radarMap.resize()).observe($("radarCanvas").parentElement);
+
+  function openReferenceForm() {
+    setViewMode(window.innerWidth >= 768 ? "split" : "map");
+    fillReferenceForm();
+    refForm.classList.remove("hidden");
+    refLat.focus();
+  }
+
+  function handleAdsbFrames(frames) {
+    for (const frame of frames) {
+      const ac = adsbTracker.update(frame);
+      if (ac) onAircraftFrame(ac, frame);
+    }
+    refreshAdsbUi();
+  }
 
   function refreshAdsbUi() {
     const list = adsbTracker.getAircraft();
@@ -337,5 +355,5 @@ export function createRadarPanel({
     refMsg.textContent = "";
   });
 
-  return { adsbTracker, vesselTracker, radarMap, setViewMode, refreshAdsbUi, refreshAisUi, handleAisMessages, sondeTracker, refreshSondeUi, handleSondeFrames, renderAcarsFeed };
+  return { adsbTracker, vesselTracker, radarMap, setViewMode, getReference: () => reference, openReferenceForm, handleAdsbFrames, refreshAdsbUi, refreshAisUi, handleAisMessages, sondeTracker, refreshSondeUi, handleSondeFrames, renderAcarsFeed };
 }

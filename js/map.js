@@ -86,6 +86,8 @@ export class RadarMapView {
     this.aircraft = [];
     this.vessels = []; // from VesselTracker
     this.sondes = []; // from SondeTracker
+    this.coverage = []; // outline of the range by direction
+    this._leafletCoverage = null;
     this.aprsStations = new Map(); // src -> { src, lat, lon, info, path, symbol, timestamp }
     this.selected = null; // { kind: "ac"|"ship"|"sonde"|"aprs", id }
 
@@ -260,6 +262,7 @@ export class RadarMapView {
   _syncLeaflet() {
     if (!this._leafletMap || !window.L) return;
     const L = window.L;
+    this._syncLeafletCoverage();
     const activeIcaos = new Set();
 
     for (const ac of this.aircraft) {
@@ -449,6 +452,23 @@ export class RadarMapView {
     this._renderInfoPanel();
     if (this.engine === "leaflet") this._syncLeaflet();
     else this.render();
+  }
+
+  /** points: [{ lat, lon }], closed outline; empty hides it. */
+  setCoverage(points) {
+    this.coverage = points;
+    if (this.engine === "leaflet") this._syncLeafletCoverage();
+    else this.render();
+  }
+
+  _syncLeafletCoverage() {
+    this._leafletCoverage ??= window.L.polygon([], {
+      color: "#a78bfa",
+      weight: 1.5,
+      fillOpacity: 0.08,
+      interactive: false,
+    }).addTo(this._leafletMap);
+    this._leafletCoverage.setLatLngs(this.coverage.map((p) => [p.lat, p.lon]));
   }
 
   addAprsStation(pkt) {
@@ -739,6 +759,20 @@ export class RadarMapView {
     ctx.fillText("S", cx - 4, h - 6);
     ctx.fillText("W", 6, cy + 4);
     ctx.fillText("E", w - 16, cy + 4);
+
+    if (this.coverage.length) {
+      ctx.beginPath();
+      for (const p of this.coverage) {
+        const pt = this._latLonToXY(p.lat, p.lon, w, h);
+        ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = "rgba(167, 139, 250, 0.08)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(167, 139, 250, 0.7)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
 
     // Reference position marker
     ctx.strokeStyle = "#38bdf8";
