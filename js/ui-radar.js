@@ -1,9 +1,10 @@
-// ADS-B and AIS lists, ACARS feed and radar map
-import { formatTime, onLanguageChange, t } from "./i18n.js";
+// ADS-B, AIS and radiosonde lists, ACARS feed and radar map
+import { formatNumber, formatTime, onLanguageChange, t } from "./i18n.js";
 import { AdsbTracker } from "./adsb.js";
 import { NAV_STATUS, VesselTracker, shipTypeName } from "./ais.js";
 import { $, escapeHtml, setActive } from "./dom.js";
 import { RadarMapView } from "./map.js";
+import { SondeTracker } from "./rs41.js";
 import { loadRadarReference, parseRadarReference, saveRadarReference } from "./radar-ref.js";
 import { state } from "./state.js";
 
@@ -21,6 +22,8 @@ export function createRadarPanel({
   const btnOpenRadarFromDec = $("btnOpenRadarFromDec");
   const aisCountBadge = $("aisCountBadge");
   const aisList = $("aisList");
+  const sondeCountBadge = $("sondeCountBadge");
+  const sondeList = $("sondeList");
   const acarsCountBadge = $("acarsCountBadge");
   const acarsFeed = $("acarsFeed");
   const btnRadarEngine = $("btnRadarEngine");
@@ -31,6 +34,7 @@ export function createRadarPanel({
 
   const adsbTracker = new AdsbTracker({ ttlMs: 90_000 });
   const vesselTracker = new VesselTracker();
+  const sondeTracker = new SondeTracker();
 
   const radarMap = new RadarMapView({
     canvasEl: $("radarCanvas"),
@@ -67,9 +71,11 @@ export function createRadarPanel({
   btnRadarClearTrails.addEventListener("click", () => {
     adsbTracker.clearTrails();
     vesselTracker.clearTrails();
+    sondeTracker.clearTrails();
     radarMap.clearTrails();
     refreshAdsbUi();
     refreshAisUi();
+    refreshSondeUi();
   });
 
   // Reference position: receiver location typed by the user or read from the device
@@ -237,6 +243,59 @@ export function createRadarPanel({
     }, 500);
   }
 
+  function showSonde(s) {
+    setViewMode("map");
+    if (s.lat === null) return;
+    radarMap.selected = { kind: "sonde", id: s.serial };
+    radarMap.centerOn(s.lat, s.lon, 80);
+    radarMap.setSondes(sondeTracker.getSondes());
+  }
+
+  $("btnOpenMapFromSonde").addEventListener("click", () => {
+    const located = sondeTracker.getSondes().find((s) => s.lat !== null);
+    if (located) showSonde(located);
+    else setViewMode("map");
+  });
+
+  function refreshSondeUi() {
+    const list = sondeTracker.getSondes();
+    radarMap.setSondes(list);
+    sondeCountBadge.textContent = list.length === 1 ? t("1 sonda") : t("{n} sondas", { n: list.length });
+    if (list.length === 0) {
+      sondeList.innerHTML = `<p class="empty-msg">${t("Nenhuma radiossonda. Procure um sinal contínuo entre 400 e 406 MHz e sintonize em NFM (no Demo, 403.000 MHz).")}</p>`;
+    } else {
+      sondeList.innerHTML = "";
+      for (const s of list) {
+        const el = document.createElement("div");
+        el.className = "adsb-mini-item";
+        const located = s.lat !== null;
+        const details = [
+          `${(s.freqHz / 1e6).toFixed(3)} MHz`,
+          located ? (s.descending ? t("descendo") : s.climbMs > 1 ? t("subindo") : "") : t("sem posição"),
+          located && `${formatNumber(s.climbMs, 1, 1)} m/s`,
+          located && t("máxima {m} m", { m: formatNumber(Math.round(s.maxAltitudeM)) }),
+          t("bateria {v} V", { v: formatNumber(s.batteryV, 1, 1) }),
+          t("ouvida às {time}", { time: formatTime(s.lastSeen) }),
+        ];
+        el.innerHTML = `
+          <div class="aprs-top">
+            <span>${escapeHtml(s.serial)}</span>
+            <span>${located ? `${formatNumber(Math.round(s.altitudeM))} m` : "—"}</span>
+          </div>
+          <div class="aprs-path">${escapeHtml(details.filter(Boolean).join(" · "))}</div>
+        `;
+        el.addEventListener("click", () => showSonde(s));
+        sondeList.appendChild(el);
+      }
+    }
+    updateDecoderBadgeCount();
+  }
+
+  function handleSondeFrames(frames) {
+    for (const f of frames) sondeTracker.update(f);
+    refreshSondeUi();
+  }
+
   function renderAcarsFeed() {
     acarsCountBadge.textContent = `${state.acarsMessages.length} msg`;
     if (state.acarsMessages.length === 0) {
@@ -266,15 +325,17 @@ export function createRadarPanel({
   }, 2500);
   setInterval(() => {
     if (vesselTracker.size > 0) refreshAisUi(); // drops the ones not heard for long
+    if (sondeTracker.size > 0) refreshSondeUi();
   }, 30_000);
 
   onLanguageChange(() => {
     radarMap.updateLanguage();
     refreshAdsbUi();
     refreshAisUi();
+    refreshSondeUi();
     renderAcarsFeed();
     refMsg.textContent = "";
   });
 
-  return { adsbTracker, vesselTracker, radarMap, setViewMode, refreshAdsbUi, refreshAisUi, handleAisMessages, renderAcarsFeed };
+  return { adsbTracker, vesselTracker, radarMap, setViewMode, refreshAdsbUi, refreshAisUi, handleAisMessages, sondeTracker, refreshSondeUi, handleSondeFrames, renderAcarsFeed };
 }

@@ -1,4 +1,4 @@
-// Interactive Radar & Map View (ADS-B Aircraft + AIS Ships + APRS Stations)
+// Interactive Radar & Map View (ADS-B Aircraft + AIS Ships + Radiosondes + APRS Stations)
 // Dual Engine:
 //   1) Built-in HiDPI Vector Radar Canvas (works 100% offline / PWA, zero CDN dependency)
 //   2) Leaflet + CartoDB Dark Matter (when online & window.L loaded gracefully)
@@ -33,6 +33,13 @@ function haversineKm(lat1, lon1, lat2, lon2) {
     Math.cos(lat1 * DEG_TO_RAD) * Math.cos(lat2 * DEG_TO_RAD) * Math.sin(dLon / 2) ** 2;
   return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
 }
+
+/** Radiosondes: meters, and km/h across the ground. */
+const sondeText = (s) => ({
+  altitude: s.altitudeM === null ? "—" : `${formatNumber(Math.round(s.altitudeM))} m`,
+  speed: s.speedMs === null ? "—" : `${Math.round(s.speedMs * 3.6)} km/h`,
+  climb: s.climbMs === null ? "—" : `${s.climbMs >= 0 ? "+" : ""}${formatNumber(s.climbMs, 1, 1)} m/s`,
+});
 
 const vesselHeading = (v) => v.headingDeg ?? v.courseDeg ?? 0;
 
@@ -73,12 +80,14 @@ export class RadarMapView {
     this._leafletAcTrails = new Map();
     this._leafletAprsMarkers = new Map();
     this._leafletShips = new Map(); // mmsi -> { marker, trail }
+    this._leafletSondes = new Map(); // serial -> { marker, trail }
     this._leafletRefMarker = null;
 
     this.aircraft = [];
     this.vessels = []; // from VesselTracker
+    this.sondes = []; // from SondeTracker
     this.aprsStations = new Map(); // src -> { src, lat, lon, info, path, symbol, timestamp }
-    this.selected = null; // { kind: "ac"|"ship"|"aprs", id }
+    this.selected = null; // { kind: "ac"|"ship"|"sonde"|"aprs", id }
 
     this._dragging = false;
     this._dragMoved = false;
@@ -339,6 +348,39 @@ export class RadarMapView {
       this._leafletShips.delete(mmsi);
     }
 
+    const flying = new Set();
+    for (const s of this.sondes) {
+      if (s.lat === null) continue;
+      flying.add(s.serial);
+      const text = sondeText(s);
+      const icon = L.divIcon({
+        className: "leaflet-plane-div",
+        html: `<div class="leaflet-plane-wrap"><span class="leaflet-sonde-icon">●</span><span class="leaflet-plane-lbl">${escapeHtml(s.serial)}</span></div>`,
+        iconSize: [28, 28],
+        iconAnchor: [14, 14],
+      });
+      const popup = `<strong>${escapeHtml(s.serial)}</strong> (RS41)<br/>Alt: ${text.altitude} · ${text.climb}<br/>${t("Vel")}: ${text.speed}<br/>Pos: ${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}`;
+      const points = s.trail.map((p) => [p.lat, p.lon]);
+      const shownSonde = this._leafletSondes.get(s.serial);
+      if (!shownSonde) {
+        this._leafletSondes.set(s.serial, {
+          marker: L.marker([s.lat, s.lon], { icon }).bindPopup(popup).addTo(this._leafletMap),
+          trail: L.polyline(points, { color: "#f472b6", weight: 2, opacity: 0.7 }).addTo(this._leafletMap),
+        });
+      } else {
+        shownSonde.marker.setLatLng([s.lat, s.lon]);
+        shownSonde.marker.setIcon(icon);
+        shownSonde.marker.setPopupContent(popup);
+        shownSonde.trail.setLatLngs(points);
+      }
+    }
+    for (const [serial, { marker, trail }] of this._leafletSondes) {
+      if (flying.has(serial)) continue;
+      marker.remove();
+      trail.remove();
+      this._leafletSondes.delete(serial);
+    }
+
     // APRS markers
     for (const st of this.aprsStations.values()) {
       const popup = `<strong>APRS: ${escapeHtml(st.src)}</strong><br/>${escapeHtml(st.comment || st.info)}<br/>${st.lat.toFixed(4)}, ${st.lon.toFixed(4)}`;
@@ -400,6 +442,14 @@ export class RadarMapView {
     else this.render();
   }
 
+  setSondes(list) {
+    this.sondes = list;
+    this._renderTable();
+    this._renderInfoPanel();
+    if (this.engine === "leaflet") this._syncLeaflet();
+    else this.render();
+  }
+
   addAprsStation(pkt) {
     if (!pkt || !pkt.position) return;
     this.aprsStations.set(pkt.src, {
@@ -444,6 +494,7 @@ export class RadarMapView {
       this.countBadgeEl.textContent = [
         this.aircraft.length === 1 ? t("1 avião") : t("{n} aviões", { n: this.aircraft.length }),
         this.vessels.length === 1 ? t("1 navio") : t("{n} navios", { n: this.vessels.length }),
+        ...(this.sondes.length ? [this.sondes.length === 1 ? t("1 sonda") : t("{n} sondas", { n: this.sondes.length })] : []),
         `${this.aprsStations.size} APRS`,
       ].join(" · ");
     }
@@ -452,7 +503,7 @@ export class RadarMapView {
   _renderTable() {
     this._updateCounts();
     if (!this.tableBodyEl) return;
-    if (this.aircraft.length === 0 && this.vessels.length === 0) {
+    if (this.aircraft.length === 0 && this.vessels.length === 0 && this.sondes.length === 0) {
       this.tableBodyEl.innerHTML =
         `<tr><td colspan="5" class="empty-msg">${t("Nenhuma aeronave ADS-B (sintonize 1090.000 MHz @ 2 MSPS).")}</td></tr>`;
       return;
@@ -485,6 +536,7 @@ export class RadarMapView {
       });
       this.tableBodyEl.appendChild(tr);
     }
+    for (const s of this.sondes) this.tableBodyEl.appendChild(this._sondeRow(s));
     for (const v of this.vessels.slice(0, 200)) {
       const tr = document.createElement("tr");
       tr.className = "radar-ac-row";
@@ -505,6 +557,27 @@ export class RadarMapView {
       });
       this.tableBodyEl.appendChild(tr);
     }
+  }
+
+  _sondeRow(s) {
+    const text = sondeText(s);
+    const tr = document.createElement("tr");
+    tr.className = "radar-ac-row";
+    tr.classList.toggle("selected", this.selected?.kind === "sonde" && this.selected.id === s.serial);
+    tr.innerHTML = `
+      <td><strong>${escapeHtml(s.serial)}</strong><span class="sub-icao">RS41</span></td>
+      <td>${text.altitude}</td>
+      <td>${text.speed}</td>
+      <td>${s.courseDeg === null ? "—" : `${String(Math.round(s.courseDeg) % 360).padStart(3, "0")}°`}</td>
+      <td>${s.lat === null ? "—" : `${Math.round(haversineKm(this.refLat, this.refLon, s.lat, s.lon))} km`}</td>
+    `;
+    tr.addEventListener("click", () => {
+      this.selected = { kind: "sonde", id: s.serial };
+      if (s.lat !== null) this.centerOn(s.lat, s.lon, Math.min(this.rangeKm, 80));
+      this._renderTable();
+      this._renderInfoPanel();
+    });
+    return tr;
   }
 
   _renderInfoPanel() {
@@ -538,6 +611,16 @@ export class RadarMapView {
       }
       const pos = v.lat === null ? t("sem posição") : `${v.lat.toFixed(4)}, ${v.lon.toFixed(4)}`;
       this.infoEl.innerHTML = `<span>▲ <strong>${escapeHtml(v.name || v.mmsi)}</strong> (MMSI ${escapeHtml(v.mmsi)}) · ${v.speedKt ?? "—"} kt · ${v.courseDeg ?? "—"}°${v.destination ? ` · ${escapeHtml(t("para {place}", { place: v.destination }))}` : ""} · ${pos}</span>`;
+    } else if (this.selected.kind === "sonde") {
+      const s = this.sondes.find((x) => x.serial === this.selected.id);
+      if (!s) {
+        this.selected = null;
+        this._renderInfoPanel();
+        return;
+      }
+      const text = sondeText(s);
+      const pos = s.lat === null ? t("sem posição") : `${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}`;
+      this.infoEl.innerHTML = `<span>● <strong>${escapeHtml(s.serial)}</strong> (RS41) · ${text.altitude} · ${text.climb} · ${text.speed} · ${pos}</span>`;
     } else if (this.selected.kind === "aprs") {
       const st = this.aprsStations.get(this.selected.id);
       if (!st) {
@@ -740,6 +823,44 @@ export class RadarMapView {
       ctx.font = "bold 10px ui-monospace, monospace";
       ctx.fillText(v.name || v.mmsi, pt.x + 11, pt.y + 3);
       this._hitTargets.push({ kind: "ship", id: v.mmsi, x: pt.x, y: pt.y, data: v });
+    }
+
+    // Draw radiosondes: a balloon over its load
+    for (const s of this.sondes) {
+      if (s.lat === null) continue;
+      const color = this.selected?.kind === "sonde" && this.selected.id === s.serial ? "#fbbf24" : "#f472b6";
+      ctx.save();
+      ctx.strokeStyle = color;
+      ctx.globalAlpha = 0.6;
+      ctx.beginPath();
+      s.trail.forEach((p, i) => {
+        const tp = this._latLonToXY(p.lat, p.lon, w, h);
+        if (i === 0) ctx.moveTo(tp.x, tp.y);
+        else ctx.lineTo(tp.x, tp.y);
+      });
+      ctx.stroke();
+      ctx.restore();
+
+      const pt = this._latLonToXY(s.lat, s.lon, w, h);
+      if (pt.x < -40 || pt.x > w + 40 || pt.y < -40 || pt.y > h + 40) continue;
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      ctx.fillStyle = color;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.arc(0, -5, 5, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.beginPath();
+      ctx.moveTo(0, 0);
+      ctx.lineTo(0, 6);
+      ctx.stroke();
+      ctx.fillRect(-2, 6, 4, 3);
+      ctx.fillStyle = "#fbcfe8";
+      ctx.font = "bold 10px ui-monospace, monospace";
+      ctx.fillText(s.serial, 10, 0);
+      ctx.restore();
+      this._hitTargets.push({ kind: "sonde", id: s.serial, x: pt.x, y: pt.y, data: s });
     }
 
     // Draw ADS-B aircraft trails + rotated airplane icons + labels

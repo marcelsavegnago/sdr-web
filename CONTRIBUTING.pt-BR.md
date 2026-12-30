@@ -13,6 +13,7 @@ Estas partes nunca foram confirmadas com um aparelho ou sinal real:
 | **RTL-SDR** com sintonizador R820T ou R820T2 | O receptor. Sintonizar uma emissora FM já é um teste útil. O RTL-SDR Blog V4 e o V4L ainda não funcionam |
 | **Navios (AIS)** | Um HackRF ou RTL-SDR perto do mar ou de um rio com navegação comercial |
 | **Pagers (POCSAG)** | Uma rede de pagers ao alcance, como a DAPNET, de radioamadores, em 439,9875 MHz |
+| **Balões meteorológicos (RS41)** | Um HackRF ou RTL-SDR com antena para 400 MHz, ao alcance de uma estação que lance radiossondas Vaisala RS41 |
 
 Conte como foi no [formulário de teste com rádio](https://github.com/marcelsavegnago/sdr-web/issues/new?template=2-radio-test.yml), mesmo que tudo tenha funcionado ou que nada tenha aparecido.
 

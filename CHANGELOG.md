@@ -4,6 +4,12 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 36
+
+- **Radiossondas no mapa (RS41):** recebe os balões meteorológicos que transmitem entre 400 e 406 MHz e mostra posição, altitude, velocidade de subida ou descida, trajeto e bateria, com correção de erros.
+- Canal pronto "Radiossondas (RS41)", em 403 MHz, que também funciona no Demo. Cada balão real usa a sua frequência: procure o sinal nessa faixa.
+- Testado só com sinais simulados. Se você receber um balão real, [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).
+
 ## Versão 35
 
 - O componente do mapa de ruas (Leaflet) agora vem junto com o aplicativo, e não mais de um site externo. Só as imagens do mapa continuam vindo de fora.
