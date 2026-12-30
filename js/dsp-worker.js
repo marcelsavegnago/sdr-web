@@ -36,7 +36,7 @@ self.onmessage = (event) => {
 
   if (msg.type === "sweep") {
     // Always answered: the page counts the blocks still waiting here
-    const result = sweep.push(msg.iq, msg.sampleRate, msg.clipRatio || 0, msg.step);
+    const result = sweep.push(msg.iq, msg.sampleRate, msg.clipRatio || 0, msg.step, msg.busy);
     self.postMessage({ type: "sweep", result }, result ? [result.spectrumDb.buffer] : []);
     return;
   }

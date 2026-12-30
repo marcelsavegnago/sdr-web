@@ -4,6 +4,13 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 50
+
+- **Varredura mais limpa:** o primeiro uso com um HackRF, de 30 a 1000 MHz, funcionou, mas a lista trazia sinais falsos. Agora ela exige mais força dos sinais passageiros, ou que apareçam duas vezes, e ignora estalos que enchem o espectro inteiro.
+- Ruído que sobe aos poucos deixa de aparecer como sinal largo, e mais linhas com espaçamento regular vão para a provável interferência.
+- Se o computador não acompanhar, a varredura analisa menos espectros em vez de perder trechos do sinal.
+- Falta conferir essas correções no rádio.
+
 ## Versão 49
 
 - **O identificador de DMR foi confirmado com um HackRF e fala real**, em duas redes. O número da rede ainda só foi testado com sinal simulado: [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).

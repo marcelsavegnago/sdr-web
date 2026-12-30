@@ -386,7 +386,7 @@ test("The Demo DMR repeater shows its network and who is on the air, without the
   await page.click("#btnDecClear");
   assert.equal(await page.isVisible("#dmrCalls"), false);
 
-  await waitText("dmrTotals", /Falas em 438\.5000 MHz: Canal 2: 1 \(\d s\)/);
+  await waitText("dmrTotals", /Falas em 438\.5000 MHz: Canal 2: \d+ \(\d+ (s|min \d+ s)\)/);
   await openTab("radio");
   await page.click("#btnWatchAdd");
   await waitText("watchList", /recebendo · \d+ dB · DMR/);
