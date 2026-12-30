@@ -1,8 +1,10 @@
 // Reception diagnostics: loss indicator, live report and copy button
 import { $, triggerDownload } from "./dom.js";
+import { summaryText } from "./diagnostics.js";
 import { state } from "./state.js";
 
 const POLL_MS = 1000;
+const CHECKPOINT_SEC = 3600;
 
 function duration(sec) {
   const s = Math.floor(sec);
@@ -49,7 +51,7 @@ export function reportRows(s, info) {
   return rows;
 }
 
-export function createDiagnosticsPanel({ monitor, reconnector, onTick }) {
+export function createDiagnosticsPanel({ monitor, reconnector, onTick, onCheckpoint }) {
   const badge = $("metricLoss");
   const details = $("rxDiagnostics");
   const table = $("rxDiagTable");
@@ -57,6 +59,7 @@ export function createDiagnosticsPanel({ monitor, reconnector, onTick }) {
   const copyStatus = $("diagCopyStatus");
   let info = null;
   let polling = false;
+  let nextCheckpoint = CHECKPOINT_SEC;
 
   function render() {
     const s = monitor.snapshot();
@@ -101,6 +104,10 @@ export function createDiagnosticsPanel({ monitor, reconnector, onTick }) {
       info.reconnections = reconnector.last && { count: reconnector.count, last: reconnector.last };
       monitor.tick();
       await pollFirmware();
+      if (info.timed && monitor.snapshot().elapsedSec >= nextCheckpoint) {
+        nextCheckpoint += CHECKPOINT_SEC;
+        onCheckpoint(summary()); // a crash or a power cut must not erase a whole day
+      }
     }
     render();
   }, POLL_MS);
@@ -110,6 +117,7 @@ export function createDiagnosticsPanel({ monitor, reconnector, onTick }) {
     const timed = dev.type === "hackrf" || dev.type === "rtlsdr";
     info = { source, timed, firmware: dev.version || "", firmwareCounter: typeof dev.readRxHealth === "function" };
     monitor.reset(state.sampleRate, timed);
+    nextCheckpoint = CHECKPOINT_SEC;
     copyStatus.textContent = "";
     render();
   }
@@ -140,5 +148,8 @@ export function createDiagnosticsPanel({ monitor, reconnector, onTick }) {
     }
   });
 
-  return { begin, end };
+  /** The counters start over at each connection: this is what goes to the log. */
+  const summary = () => (info?.timed ? summaryText(monitor.snapshot()) : "");
+
+  return { begin, end, summary };
 }

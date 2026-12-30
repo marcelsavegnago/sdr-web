@@ -72,7 +72,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 - **Audio recording:** manual or squelch-triggered 16-bit PCM WAV recording. Audio recordings and I/Q captures are kept by the browser, on your disk, until you delete them; past 1 GB, the oldest automatic audio clips are removed.
 - **Raw I/Q recording and playback:** save everything the radio receives as a [SigMF](https://sigmf.org) capture (up to 1 GB) and play it back later as if it were a radio. Captures from other programs also open (`ci8`, `cu8`, `ci16_le`, and `cf32_le`).
 - **Watched channels:** up to 4 voice channels (NFM or AM) in the same band are received along with the tuned one. Each transmission is recorded and logged, and they can be heard at the same time.
-- **Event log:** aircraft, ACARS and APRS messages, sensors, stations, subtones, scanner hits, recordings and radio dropouts are kept in the browser (up to 50,000), with search, filters and CSV export.
+- **Event log:** aircraft, ACARS and APRS messages, sensors, stations, subtones, scanner hits, recordings, radio dropouts and an hourly reception summary are kept in the browser (up to 50,000), with search, filters and CSV export.
 - **Automatic reconnection:** if the USB cable comes loose, reception resumes by itself when the radio is back, with the same tuning, rate and scanner. Antenna power comes back off.
 - **Stays awake:** while the radio is receiving and the page is visible, the computer does not go to sleep. It can be turned off in the Radio tab.
 - **Reception diagnostics:** the **PERDAS** indicator counts lost samples: blocks discarded by the computer, gaps in USB delivery, and overruns reported by the HackRF firmware (USB API 1.06 or later).

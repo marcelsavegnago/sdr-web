@@ -133,3 +133,18 @@ export class RxMonitor {
     };
   }
 }
+
+const pt = (n, digits = 0) => n.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+
+/** One line about a stretch of reception, from RxMonitor.snapshot(). */
+export function summaryText(s) {
+  const min = Math.floor(s.elapsedSec / 60);
+  const time = min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : min ? `${min} min` : `${Math.floor(s.elapsedSec)} s`;
+  const ms = (pairs) => pt((1000 * pairs) / s.sampleRate);
+  const losses = [];
+  if (s.dropEvents) losses.push(`${ms(s.droppedPairs)} ms descartados no computador em ${s.dropEvents} falha(s)`);
+  if (s.lateEvents) losses.push(`cerca de ${ms(s.latePairs)} ms perdidos no USB em ${s.lateEvents} falha(s)`);
+  if (s.overruns) losses.push(`${s.overruns} estouro(s) no HackRF`);
+  const rate = s.measuredRate ? `, a ${pt(s.measuredRate / 1e6, 3)} MSPS` : "";
+  return `${time} de recepção${rate}, ${losses.join(", ") || "sem perdas"}`;
+}

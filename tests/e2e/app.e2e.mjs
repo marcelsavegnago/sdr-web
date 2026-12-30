@@ -333,6 +333,9 @@ test("An unplugged radio is waited for and reconnected with the same settings", 
   await openTab("log");
   await page.fill("#eventSearch", "radio reconectado hackrf");
   await waitText("eventSummary", /^1 de /);
+  await waitText("eventList", /s sem sinal, o rádio não saiu do USB/);
+  await page.fill("#eventSearch", "radio desconectado recepcao");
+  await waitText("eventList", /\d+ s de recepção.*The device was disconnected/);
   await page.evaluate(() => window.__plug("A"));
   await page.waitForTimeout(2500);
   assert.equal(await text("statusText"), "Desconectado");
@@ -483,6 +486,24 @@ test("The squelch is automatic until a threshold is chosen", async () => {
   assert.equal(await page.locator("#squelchAutoToggle").isChecked(), false);
   await page.check("#squelchAutoToggle");
   assert.equal(await page.textContent("#squelchValue"), "Automático");
+});
+
+test("Closing the page while receiving leaves a summary in the log", async () => {
+  await page.evaluate(() => {
+    const ok = () => ({ status: "ok", data: new DataView(new ArrayBuffer(1)) });
+    const usb = {
+      opened: false, configuration: { interfaces: [{ claimed: true }] }, open: async () => (usb.opened = true),
+      controlTransferOut: async () => ok(), controlTransferIn: async () => ok(), transferIn: () => new Promise(() => {}),
+      claimInterface: async () => {}, releaseInterface: async () => {}, clearHalt: async () => {}, close: async () => {},
+    };
+    navigator.usb.requestDevice = async () => usb;
+  });
+  await page.click("#btnHackrf");
+  await waitText("statusText", /HackRF One/);
+  await page.reload();
+  await openTab("log");
+  await waitText("eventList", /Página fechada durante a recepção/);
+  await waitText("eventList", /s de recepção/);
 });
 
 test("Settings and the last channel survive a reload", async () => {

@@ -757,7 +757,7 @@ function hideError() {
 async function handleDeviceLost(dev, detail) {
   if (state.device !== dev) return;
   const name = recordingSource();
-  events.add({ type: "radio", text: "Rádio desconectado", detail });
+  events.add({ type: "radio", text: "Rádio desconectado", detail: [monitorPanel.summary(), detail].filter(Boolean).join(" · ") });
   const lost = { type: state.deviceType, device: dev.device, name, scanning: scanner.running, antennaPower: dev.antennaPower };
   await disconnectCurrent();
   if (state.device || isConnecting) return; // the user already connected something else
@@ -784,7 +784,9 @@ const reconnector = new Reconnector({
       state.sampleRate = sampleRate; // the next attempt still wants the user's rate
       return false;
     }
-    events.add({ type: "radio", text: "Rádio reconectado" });
+    const downSec = Math.round((Date.now() - lost.since) / 1000);
+    const cause = lost.replugged ? "o rádio saiu do USB e voltou" : "o rádio não saiu do USB";
+    events.add({ type: "radio", text: "Rádio reconectado", detail: `${downSec} s sem sinal, ${cause}` });
     if (lost.scanning) scanner.start(memoryStore.getAll());
     if (lost.antennaPower) {
       showError(`${lost.name} reconectado. A alimentação de antena voltou desligada: ligue de novo se precisar.`);
@@ -1093,7 +1095,7 @@ btnDemo.addEventListener("click", () => connectDevice("demo"));
 btnDisconnect.addEventListener("click", () => {
   reconnector.cancel();
   hideError();
-  if (state.device) events.add({ type: "radio", text: "Recepção encerrada" });
+  if (state.device) events.add({ type: "radio", text: "Recepção encerrada", detail: monitorPanel.summary() });
   return disconnectCurrent();
 });
 btnCloseError.addEventListener("click", hideError);
@@ -1399,7 +1401,10 @@ window.addEventListener("resize", () => {
 });
 window.addEventListener("pagehide", () => settingsTimer !== null && persistSettings());
 window.addEventListener("pagehide", () => {
-  if (state.device) state.device.close();
+  if (!state.device) return;
+  const detail = monitorPanel.summary();
+  if (detail) events.add({ type: "radio", text: "Página fechada durante a recepção", detail });
+  state.device.close();
 });
 
 
@@ -1466,7 +1471,12 @@ const iq = createIqPanel({
   showError,
   hideError,
 });
-const monitorPanel = createDiagnosticsPanel({ monitor, reconnector, onTick: iq.tick });
+const monitorPanel = createDiagnosticsPanel({
+  monitor,
+  reconnector,
+  onTick: iq.tick,
+  onCheckpoint: (detail) => events.add({ type: "radio", text: "Resumo da recepção", detail }),
+});
 const memories = createMemoriesPanel({ memoryStore, spectrumView, tuneToMemory, getTunedFreqHz });
 const channels = createChannelsPanel({
   audioRate: AUDIO_RATE,
