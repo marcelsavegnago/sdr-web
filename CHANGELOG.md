@@ -4,7 +4,7 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
-## Versão 48
+## Versão 47
 
 - **Identificador de rádio digital (DMR):** sintonize em NFM um canal de DMR, comum em empresas e serviços, e o novo cartão **DMR**, na aba **Decodif.**, mostra o código de cor, a rede (quando ela se anuncia), se quem transmite é uma repetidora ou um rádio, e se há alguém falando em cada um dos dois canais.
 - Lista quando e por quanto tempo houve fala, e anota no **Registro** cada DMR encontrado.
