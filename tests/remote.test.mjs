@@ -15,7 +15,8 @@ test("A code survives the trip inside a link, even with line breaks", async () =
   assert.ok(link.startsWith("https://example.org/sdr-web/?x=1#remote="));
   assert.ok(hasInvite(new URL(link).hash));
   const broken = ` ${link.slice(0, 80)}\n${link.slice(80)} `;
-  assert.deepEqual(await decodeCode(broken, "offer"), { type: "offer", id: "abc", sdp, compatible: true });
+  assert.deepEqual(await decodeCode(broken, "offer"), { type: "offer", id: "abc", sdp, wan: false, compatible: true });
+  assert.equal((await decodeCode(await encodeCode({ type: "offer", id: "abc", sdp, wan: true }), "offer")).wan, true);
   assert.equal(await decodeCode(code, "answer"), null);
 });
 

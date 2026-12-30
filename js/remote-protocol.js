@@ -28,9 +28,9 @@ async function pipe(bytes, transform, limit = Infinity) {
   return new Uint8Array(await new Blob(chunks).arrayBuffer());
 }
 
-/** type: "offer" (the invitation) or "answer". The id ties an answer to its invitation. */
-export async function encodeCode({ type, id, sdp }) {
-  const json = new TextEncoder().encode(JSON.stringify({ v: REMOTE_PROTOCOL, type, id, sdp }));
+/** type: "offer" (the invitation) or "answer". The id ties an answer to its invitation. wan: not only the local network. */
+export async function encodeCode({ type, id, sdp, wan = false }) {
+  const json = new TextEncoder().encode(JSON.stringify({ v: REMOTE_PROTOCOL, type, id, sdp, wan }));
   const bytes = await pipe(json, new CompressionStream("deflate-raw"));
   return btoa(String.fromCharCode(...bytes)).replaceAll("+", "-").replaceAll("/", "_").replace(/=+$/, "");
 }
@@ -45,7 +45,7 @@ export async function decodeCode(text, type) {
     const json = await pipe(bytes, new DecompressionStream("deflate-raw"), MAX_CODE_BYTES);
     const msg = JSON.parse(new TextDecoder().decode(json));
     if (msg?.type !== type || typeof msg.id !== "string" || typeof msg.sdp !== "string") return null;
-    return { type, id: msg.id, sdp: msg.sdp, compatible: msg.v === REMOTE_PROTOCOL };
+    return { type, id: msg.id, sdp: msg.sdp, wan: msg.wan === true, compatible: msg.v === REMOTE_PROTOCOL };
   } catch {
     return null;
   }
