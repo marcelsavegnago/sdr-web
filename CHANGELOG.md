@@ -4,6 +4,13 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 51
+
+- **Lista da varredura mais curta:** linhas fixas em MHz inteiros e em múltiplos de 6,144 MHz, comuns perto de computadores e aparelhos digitais, vão para a provável interferência. A faixa da aviação fica de fora dessa regra.
+- Nova opção **Só sinais com largura de canal (5 kHz ou mais)**, útil para quem procura voz ou dados.
+- Sinais passageiros muito estreitos precisam ser fortes ou aparecer duas vezes.
+- As correções da versão 50 foram conferidas em um HackRF: sumiram os falsos sinais largos e os grupos de milhares de sinais.
+
 ## Versão 50
 
 - **Varredura mais limpa:** o primeiro uso com um HackRF, de 30 a 1000 MHz, funcionou, mas a lista trazia sinais falsos. Agora ela exige mais força dos sinais passageiros, ou que apareçam duas vezes, e ignora estalos que enchem o espectro inteiro.

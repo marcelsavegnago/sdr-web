@@ -18,9 +18,11 @@ const SPLATTER_HZ = 1_200_000;
 const SEGMENTS = 8; // of each spectrum, to notice what fills all of it
 const CLICK_RISE = 1.6; // over the usual power
 const BRIEF_ROOM_DB = 3.5; // over the highest point that noise alone reaches
+const LONE_POINT_DB = 6; // more, for something brief and as narrow as a peak of noise
 const TRACE_COLUMNS = 48; // per step, for the drawing of the whole range
 
 const FM = [87_500_000, 108_000_000];
+const inAviation = (hz) => hz >= 118_000_000 && hz < 137_000_000;
 const inFm = (hz) => hz >= FM[0] && hz <= FM[1];
 
 export const SWEEP_RATES = Object.freeze({ hackrf: 8_000_000, rtlsdr: 2_400_000, demo: 2_400_000 });
@@ -290,7 +292,7 @@ export function analyzeSpectra({ meanDb, maxDb, frames, sampleRate, step }) {
         (s.lowHz <= o.highHz + 10_000 && s.highHz >= o.lowHz - 10_000) ||
         (Math.abs(s.freqHz - o.freqHz) < 200_000 && o.topDb > s.levelDb + 25) // splatter of a strong one
     );
-    if (!known) signals.push({ ...s, brief: true, topDb: s.levelDb, level: maxDb, peak: region.peak, weak: maxDb[region.peak] - local[region.peak] < briefDb });
+    if (!known) signals.push({ ...s, brief: true, topDb: s.levelDb, level: maxDb, peak: region.peak, weak: maxDb[region.peak] - local[region.peak] < briefDb + (s.line ? LONE_POINT_DB : 0) });
   }
 
   // A strong transmitter that switches on and off, or is overmodulated, leaves weaker traces
@@ -333,6 +335,7 @@ const WIDE_DB = 5; // over the usual floor of the surroundings
 const WIDE_MIN_HZ = 1_400_000;
 const AROUND_HZ = 40_000_000;
 const COMB_MIN = 5; // evenly spaced lines
+const HOUSE_CLOCKS_HZ = [1_000_000, 6_144_000]; // computers, USB and digital audio: their harmonics are everywhere
 const GROUP_MIN = 6; // brief signals
 const GROUP_GAP_HZ = 1_000_000;
 const WIDE_EDGE_DB = 4; // broad signals start and end at once; uneven noise rises little by little
@@ -446,7 +449,7 @@ const loudest = (list) => list.reduce((a, b) => (b.aboveDb > a.aboveDb ? b : a))
 
 /**
  * Final list, by frequency: { kind, freqHz, lowHz, highHz, aboveDb, levelDb, brief, count?, spacingHz? }.
- * kind: "signal" | "wide" | "group" (many brief ones) | "line" (a multiple of clockHz) | "comb".
+ * kind: "signal" | "wide" | "group" (many brief ones) | "line" (a multiple of a usual clock) | "comb".
  * The last two are probably interference made by the radio itself or by devices near the antenna.
  */
 export function buildSignalList(steps, { clockHz = 0 } = {}) {
@@ -483,8 +486,9 @@ export function buildSignalList(steps, { clockHz = 0 } = {}) {
   }
 
   for (const s of signals) {
-    const off = clockHz ? Math.abs(s.freqHz - clockHz * Math.round(s.freqHz / clockHz)) : Infinity;
-    const clock = isLine(s) && off <= Math.max(3_000, s.freqHz * 20e-6);
+    const isMultiple = (hz) => Math.abs(s.freqHz - hz * Math.round(s.freqHz / hz)) <= Math.max(1_500, s.freqHz * 10e-6);
+    // Between transmissions of voice, aviation is a bare carrier, and it uses whole MHz too
+    const clock = isLine(s) && !inAviation(s.freqHz) && [clockHz, ...HOUSE_CLOCKS_HZ].some((hz) => hz && isMultiple(hz));
     out.push({ ...s, kind: clock ? "line" : "signal" });
   }
   return out.sort((a, b) => a.freqHz - b.freqHz);
@@ -493,7 +497,7 @@ export function buildSignalList(steps, { clockHz = 0 } = {}) {
 /** Mode to listen to a signal found by the sweep. */
 export function suggestMode({ freqHz, lowHz, highHz }) {
   if (inFm(freqHz) || (highHz - lowHz >= 90_000 && freqHz < 1_000_000_000)) return "WFM";
-  if (freqHz < 30_000_000 || (freqHz >= 118_000_000 && freqHz < 137_000_000)) return "AM";
+  if (freqHz < 30_000_000 || inAviation(freqHz)) return "AM";
   return "NFM";
 }
 

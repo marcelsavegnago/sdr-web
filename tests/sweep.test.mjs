@@ -181,6 +181,20 @@ test("Evenly spaced lines and multiples of the radio's clock are told apart", ()
   assert.ok(Math.abs(list[0].spacingHz - 66_300) < 200);
 });
 
+test("Fixed lines at whole MHz and multiples of 6.144 MHz are probable interference, except in aviation", () => {
+  const line = (hz, more) => ({ freqHz: hz, lowHz: hz - 600, highHz: hz + 600, aboveDb: 20, levelDb: -60, line: true, brief: false, ...more });
+  const signals = [
+    line(55_000_300),
+    line(61_440_200),
+    line(125_000_000),
+    line(145_312_500),
+    line(150_000_000, { line: false, lowHz: 149_995_000, highHz: 150_005_000 }),
+    line(170_000_000, { brief: true }),
+  ];
+  const kinds = buildSignalList([{ signals, chunks: [] }]).map((s) => s.kind);
+  assert.deepEqual(kinds, ["line", "line", "signal", "signal", "signal", "signal"]);
+});
+
 test("The suggested mode follows the band and the width", () => {
   const at = (mhz, khz) => suggestMode({ freqHz: mhz * 1e6, lowHz: mhz * 1e6 - khz * 500, highHz: mhz * 1e6 + khz * 500 });
   assert.equal(at(99.5, 150), "WFM");
