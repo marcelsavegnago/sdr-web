@@ -628,6 +628,8 @@ export default {
   "emergência": "emergencia",
   "alguém falando ({kind})": "alguien hablando ({kind})",
   "alguém falando": "alguien hablando",
+  "Falas em {freq} MHz: {list}": "Transmisiones de voz en {freq} MHz: {list}",
+  "Canal {n}": "Canal {n}",
   "livre": "libre",
   "dados": "datos",
   "controle da rede": "control de la red",

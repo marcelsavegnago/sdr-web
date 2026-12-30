@@ -193,7 +193,7 @@ Alguns sinais são raros. A Estação Espacial só envia imagens em [eventos anu
 - **Origem:** se o sinal vem de uma repetidora ou direto de um rádio.
 - **Canal 1** e **Canal 2:** o DMR leva duas conversas na mesma frequência, alternando entre elas. Cada linha diz se o canal está livre, com dados ou com alguém falando.
 
-A lista embaixo mostra quando e por quanto tempo alguém falou. O SDR Web não abre a voz nem guarda os números de quem fala: veja a [seção 16](#16-privacidade-e-lei). Se o cartão não reconhecer o sinal, centralize melhor a sintonia ou aumente o ganho; ele também pode ser de outro sistema digital. Para experimentar, use 438,500 MHz no Demo. O código de cor já foi lido de uma repetidora real, mas a detecção de fala só foi testada com sinal simulado: conte se funcionou.
+A lista embaixo mostra as falas mais recentes, com a duração, e acima dela fica o total de cada canal desde a última limpeza. O SDR Web não abre a voz nem guarda os números de quem fala: veja a [seção 16](#16-privacidade-e-lei). Se o cartão não reconhecer o sinal, centralize melhor a sintonia ou aumente o ganho; ele também pode ser de outro sistema digital. Para experimentar, use 438,500 MHz no Demo. O código de cor e a detecção de fala já funcionaram com redes reais, em um HackRF. Falta confirmar o número da rede: conte se apareceu no seu.
 
 **Aviação digital (VDL2):** é a rede que vem substituindo o ACARS. Na aba **Decodif.**, no cartão **VDL2 (aviação, 136 MHz)**, clique em **Sintonizar**. O canal de 136,975 MHz é o mesmo no mundo todo; os outros mudam de país para país, por isso o SDR Web procura sozinho em todos os canais de 136,600 a 136,975 MHz que couberem na faixa recebida, e o cartão mostra em quais chegou alguma coisa. Se aparecer **Percebidas, mas sem leitura**, o sinal chega, mas fraco ou com interferência: mude a antena de lugar ou ajuste o ganho. Se continuar **nenhuma transmissão VDL2 percebida**, o rádio não captou nenhum sinal desse tipo forte o bastante para ser reconhecido. Cada transmissão dura uma fração de segundo e, no alto-falante, soa como um chiado curto. A antena pode ser a mesma da faixa aérea; perto de um aeroporto, ou com aviões à vista, a chance é maior. Muitas mensagens são só dados da rede, sem texto. O decodificador já leu uma gravação pública de tráfego real, mas ainda falta confirmar ao vivo: conte se funcionou com o seu rádio.
 
@@ -236,7 +236,7 @@ O sinal soa como chiado, mesmo quando está bom: guie-se pelo cartão. **SINAL F
 
 O FT8 foi testado com gravações reais de outros receptores e já recebeu uma estação real com um HackRF, em 7,074 MHz. Os decodificadores de navios, de pagers e de radiossondas foram testados só com sinais simulados, e a recepção de satélites ainda não foi confirmada com um de verdade. Conte se funcionou com o seu rádio.
 
-O SDR Web não decodifica rádios digitais de voz, como DMR e P25, nem comunicações cifradas.
+O SDR Web não abre a voz de rádios digitais, como DMR e P25, nem comunicações cifradas. Do DMR, mostra só os dados técnicos.
 
 ## 8. Aviões no mapa (ADS-B)
 
@@ -326,7 +326,7 @@ Dá para receber até 4 canais de voz, além do que você está ouvindo.
 
 Todos precisam caber na faixa que o rádio recebe de uma vez: cerca de 1,7 MHz na taxa de 2 MSPS. A lista avisa quando um canal está *fora da faixa recebida*. No HackRF, uma **Taxa de amostragem** maior alarga a faixa, mas exige mais do computador.
 
-Cada transmissão é gravada e vai para o Registro. **OUVIR** soma aquele canal ao som.
+Cada transmissão é gravada e vai para o Registro. As de rádio digital DMR vão só para o Registro, porque a gravação seria apenas ruído. **OUVIR** soma aquele canal ao som.
 
 ## 11. Gravações
 

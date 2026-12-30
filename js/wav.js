@@ -159,6 +159,14 @@ export class WavRecorder {
     return this._totalSamples / this.sampleRate;
   }
 
+  /** Gives up the recording in progress. */
+  discard() {
+    this.recording = false;
+    this._chunks = [];
+    this._totalSamples = 0;
+    this._meta = null;
+  }
+
   stop() {
     if (!this.recording) return null;
     this.recording = false;

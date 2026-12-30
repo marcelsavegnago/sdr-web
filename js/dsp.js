@@ -1044,7 +1044,7 @@ export class DspEngine {
     this.fft = new FFT(fftSize);
     this.noiseMeter = new NoiseMeter();
     this.demod = new SdrDemodulator(audioSampleRate);
-    this.channels = new ChannelBank(() => ({ demod: new SdrDemodulator(audioSampleRate), resampler: new LinearResampler() }));
+    this.channels = new ChannelBank(() => ({ demod: new SdrDemodulator(audioSampleRate), resampler: new LinearResampler(), tapResampler: new LinearResampler(), dmr: new DmrDecoder() }));
     this.averaging = 0.62;
     this.peakHold = false;
     this.decoderMode = "auto"; // "auto" | "off" | one decoder: "cw", "aprs", "ais"...

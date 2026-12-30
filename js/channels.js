@@ -21,7 +21,7 @@ export function sanitizeChannels(raw) {
 /** Runs in the DSP worker: one demodulator per watched channel. */
 export class ChannelBank {
   constructor(createReceiver) {
-    this.createReceiver = createReceiver; // () => { demod, resampler }
+    this.createReceiver = createReceiver; // () => { demod, resampler, tapResampler, dmr }
     this.receivers = new Map(); // freqHz -> receiver
   }
 
@@ -39,7 +39,9 @@ export class ChannelBank {
 
   /** The radio moved, or another one was connected. */
   reset() {
-    for (const { demod, resampler } of this.receivers.values()) {
+    for (const rx of this.receivers.values()) {
+      const { demod, resampler } = rx;
+      this._closed(rx);
       demod.reset();
       demod._squelchOpen = false;
       demod._squelchHoldRemaining = 0;
@@ -47,23 +49,50 @@ export class ChannelBank {
     }
   }
 
+  _closed(rx) {
+    rx.tapResampler.reset();
+    rx.dmr.reset();
+    rx.digital = false;
+  }
+
+  /** Whether the transmission is DMR, which is only noise to the ear. Known after a fraction of a second. */
+  _isDigital(rx, audioRate, open) {
+    const { demod, tapResampler, dmr } = rx;
+    const tap = demod._subBuf?.subarray(0, demod._subIdx);
+    demod._subBuf = null;
+    if (!open || !tap) {
+      if (rx.open) this._closed(rx);
+    } else if (!rx.digital) {
+      dmr.process(tapResampler.process(tap, audioRate, demod.audioSampleRate));
+      rx.digital = dmr.getStatus().receiving;
+    }
+    rx.open = open;
+    return rx.digital === true;
+  }
+
   /** noiseDensity: noise power per Hz. Returns one result per channel; audio is null when closed. */
   process(iq, sampleRate, centerFreqHz, noiseDensity) {
     const results = [];
-    for (const [freqHz, { demod, resampler }] of this.receivers) {
+    for (const [freqHz, rx] of this.receivers) {
+      const { demod, resampler } = rx;
       const offsetHz = freqHz - centerFreqHz;
       if (Math.abs(offsetHz) + demod.bandwidthHz / 2 > sampleRate * USABLE_BAND || noiseDensity === null) {
-        results.push({ freqHz, inBand: false, open: false, snrDb: 0, audio: null });
+        results.push({ freqHz, inBand: false, open: false, dmr: false, snrDb: 0, audio: null });
         continue;
       }
       demod.setOffsetHz(offsetHz);
       demod.noiseDb = 10 * Math.log10(noiseDensity * demod.bandwidthHz + 1e-12);
+      if (demod.mode === "NFM") {
+        demod._subBuf = new Float32Array((iq.length >>> 1) + 16);
+        demod._subIdx = 0;
+      }
       const res = demod.process(iq, sampleRate);
       const audio = resampler.process(res.audio, res.audioRate, demod.audioSampleRate);
       results.push({
         freqHz,
         inBand: true,
         open: res.squelchOpen,
+        dmr: this._isDigital(rx, res.audioRate, res.squelchOpen),
         snrDb: Math.max(0, res.signalDb - demod.noiseDb),
         audio: res.squelchOpen ? audio : null,
       });
