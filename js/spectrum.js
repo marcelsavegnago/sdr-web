@@ -584,6 +584,7 @@ export class SpectrumView {
     const firstDb = Math.ceil(this.minDb / dbStep) * dbStep;
     ctx.font = "11px ui-monospace, SFMono-Regular, Menlo, monospace";
     ctx.textBaseline = "middle";
+    let lastLabelY = Infinity;
 
     for (let db = firstDb; db <= this.maxDb; db += dbStep) {
       const y = this.dbToY(db, plotH);
@@ -594,8 +595,11 @@ export class SpectrumView {
       ctx.lineTo(w, y);
       ctx.stroke();
 
+      const labelY = Math.max(8, Math.min(plotH - 8, y - 6));
+      if (lastLabelY - labelY < 13) continue; // no room on a short screen
+      lastLabelY = labelY;
       ctx.fillStyle = "rgba(148, 163, 184, 0.68)";
-      ctx.fillText(`${db} dB`, 6, Math.max(8, Math.min(plotH - 8, y - 6)));
+      ctx.fillText(`${db} dB`, 6, labelY);
     }
 
     // Vertical frequency grid & ruler

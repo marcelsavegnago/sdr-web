@@ -433,7 +433,12 @@ export class RadarMapView {
 
   _updateCounts() {
     if (this.countBadgeEl) {
-      this.countBadgeEl.textContent = `${this.aircraft.length} aviões · ${this.vessels.length} navios · ${this.aprsStations.size} APRS`;
+      const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
+      this.countBadgeEl.textContent = [
+        count(this.aircraft.length, "avião", "aviões"),
+        count(this.vessels.length, "navio", "navios"),
+        `${this.aprsStations.size} APRS`,
+      ].join(" · ");
     }
   }
 
