@@ -5,7 +5,7 @@ import { NAV_STATUS, VesselTracker, shipTypeName } from "./ais.js";
 import { $, escapeHtml, setActive } from "./dom.js";
 import { RadarMapView, haversineKm } from "./map.js";
 import { SondeTracker } from "./rs41.js";
-import { Ft8Tracker, PERIOD_SEC } from "./ft8.js";
+import { FT8_DIALS_HZ, Ft8Tracker, PERIOD_SEC } from "./ft8.js";
 import { loadRadarReference, parseRadarReference, saveRadarReference } from "./radar-ref.js";
 import { state } from "./state.js";
 
@@ -379,9 +379,15 @@ export function createRadarPanel({
     if (ft8Status.textContent !== text) ft8Status.textContent = text;
   }
 
+  let shownFt8Dial;
   function updateFt8Status(status) {
     const last = state.ft8Status;
     state.ft8Status = status;
+    // The selector follows the radio, until the user picks another frequency in it
+    const tunedHz = state.centerFreqHz + state.offsetHz;
+    const dial = status.active ? FT8_DIALS_HZ.find((hz) => Math.abs(hz - tunedHz) <= 100) : undefined;
+    if (dial && dial !== shownFt8Dial) $("ft8DialSelect").value = String(dial);
+    shownFt8Dial = dial;
     if (last?.active !== status.active || last.periods !== status.periods) showFt8Status();
   }
 

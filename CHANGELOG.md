@@ -4,6 +4,11 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 44
+
+- **O FT8 já recebeu uma estação real com um HackRF**, em 7,074 MHz, à noite. Falta confirmar outras faixas e distâncias maiores: [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).
+- O seletor de frequência do cartão FT8 acompanha o rádio. Antes, ele mostrava 14,074 MHz mesmo com o rádio em outra frequência, e **Sintonizar** podia tirar você da faixa certa.
+
 ## Versão 43
 
 - **Mensagens digitais de aviões (VDL2):** decodifica a rede que vem substituindo o ACARS, perto de 136 MHz. Mostra matrícula, voo e texto das mensagens, o endereço de quem fala com quem e os aeroportos que cada estação de solo atende.
