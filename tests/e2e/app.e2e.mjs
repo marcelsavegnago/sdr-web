@@ -796,6 +796,20 @@ test("HackRF: losses are counted, and the ppm correction is applied and remember
   assert.equal(await page.locator("#metricLoss").textContent(), "—");
 });
 
+test("In a short window, the map buttons stay reachable in split view and the header keeps its height", async () => {
+  await page.setViewportSize({ width: 1060, height: 658 });
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  const headerHeight = () => page.evaluate(() => document.querySelector(".topbar").offsetHeight);
+  const before = await headerHeight();
+  await page.click("#btnDirectFreq");
+  assert.equal(await headerHeight(), before);
+  await page.click("#btnCancelFreq");
+  await page.click("#btnQuickAdsb");
+  await page.click("#btnRadarRef", { timeout: 3000 }); // fails if something covers it
+  assert.equal(await page.locator("#radarRefForm").isVisible(), true);
+});
+
 test("After an update, the service worker delivers the new version at once, and the app still opens offline", async () => {
   let version = 1;
   const site = createServer(async (req, res) => {

@@ -152,6 +152,7 @@ html, body {
 
 /* Interactive Digital VFO */
 .vfo-cluster {
+  min-height: 38px;
   display: flex;
   align-items: center;
   gap: 6px;
@@ -1220,6 +1221,7 @@ button.hit-item:focus-visible {
 
 .dec-card-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: 6px;
@@ -1378,13 +1380,11 @@ button.hit-item:focus-visible {
 
 .stage-content[data-view="split"] .canvas-stack {
   flex: 0.95;
-  min-height: 170px;
   border-bottom: 1px solid var(--border);
 }
 
 .stage-content[data-view="split"] .radar-panel {
   flex: 1.05;
-  min-height: 210px;
 }
 
 .radar-panel {
@@ -1916,17 +1916,21 @@ button.hit-item:focus-visible {
   border-color: var(--danger);
 }
 
-@media (max-width: 960px) {
-  .stage-content[data-view="split"] .canvas-stack,
-  .stage-content[data-view="split"] .radar-panel {
-    min-height: 0;
-  }
+/* Split view: both halves shrink with the window, so neither covers the other */
+.stage-content[data-view="split"] .canvas-stack,
+.stage-content[data-view="split"] .radar-panel {
+  min-height: 0;
+}
 
-  .stage-content[data-view="split"] .spectrum-wrap,
-  .stage-content[data-view="split"] .waterfall-wrap,
-  .stage-content[data-view="split"] .radar-viewport {
-    min-height: 60px;
-  }
+.stage-content[data-view="split"] .spectrum-wrap,
+.stage-content[data-view="split"] .waterfall-wrap,
+.stage-content[data-view="split"] .radar-viewport {
+  min-height: 60px;
+}
+
+/* While typing a frequency, the field takes the place of the digits */
+.vfo-cluster:has(.direct-freq-form:not(.hidden)) :is(.vfo-digits, .vfo-unit) {
+  display: none;
 }
 
 @media (max-width: 640px) {

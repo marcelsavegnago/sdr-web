@@ -11,6 +11,11 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 - Canais prontos "AIS (navios)" e "POCSAG DAPNET", que também funcionam no Demo.
 - Os dois decodificadores foram testados só com sinais simulados. Se você receber um sinal real, [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).
 
+## Versão 31
+
+- Em janelas baixas, o waterfall não cobre mais os botões do mapa no modo Dividido, como Referência e Mapa Dark.
+- Digitar uma frequência não quebra mais o cabeçalho em duas linhas.
+
 ## Versão 30
 
 - **Manual em português**, da instalação aos aviões no mapa: [MANUAL.md](https://github.com/marcelsavegnago/sdr-web/blob/main/MANUAL.md).
