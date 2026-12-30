@@ -42,6 +42,8 @@ export const state = {
   amp: false,
   acarsMessages: [],
   pocsagMessages: [],
+  vdl2Messages: [],
+  vdl2Channels: new Map(), // frequency -> frames received
   ft8Messages: [],
   ft8Status: null,
   viewMode: "spectrum",

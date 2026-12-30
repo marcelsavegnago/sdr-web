@@ -267,6 +267,19 @@ test("Demo ships reach the map, and pager messages their panel", async () => {
   assert.match(await text("pocsagCountBadge"), /^0 msg/);
 });
 
+test("Demo VDL2 messages reach their panel, with the channel they came from", async () => {
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  await openTab("decoders");
+  await page.click("#btnQuickVdl2");
+  await waitText("vdl2Feed", /PR-GXA · GL1420[\s\S]*SDR WEB DEMO POS FL145/);
+  await waitText("vdl2Feed", /solo 2A0001[\s\S]*Estação de solo que atende SBRP, SBSR/);
+  await waitText("vdl2Channels", /136\.975: [1-9]/);
+  await page.click("#btnDecClear");
+  assert.match(await text("vdl2CountBadge"), /^0 msg/);
+  assert.equal(await page.locator("#vdl2Channels").isVisible(), false);
+});
+
 test("The Demo radiosonde reaches its panel and the map", async () => {
   await page.click("#btnDemo");
   await waitText("statusText", /Demo/);

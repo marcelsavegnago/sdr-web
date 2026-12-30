@@ -7,6 +7,7 @@ import { AcarsDecoder } from "./acars.js";
 import { AisDecoder, AIS_CENTER_HZ } from "./ais.js";
 import { PocsagDecoder } from "./pocsag.js";
 import { Rs41Decoder, RS41_BAND_HZ } from "./rs41.js";
+import { Vdl2Decoder, VDL2_CHANNELS_HZ, VDL2_SPACING_HZ } from "./vdl2.js";
 import { Ft8Decoder, isFt8Dial } from "./ft8.js";
 import { Ism433Decoder, EnvelopeDecimator, ISM_433_FREQ_HZ } from "./ism433.js";
 import { SubtoneDetector } from "./ctcss.js";
@@ -1056,6 +1057,7 @@ export class DspEngine {
     this.aisDecoder = new AisDecoder(() => new ChannelTuner());
     this.pocsagDecoder = new PocsagDecoder();
     this.rs41Decoder = new Rs41Decoder();
+    this.vdl2Decoder = new Vdl2Decoder(() => new ChannelTuner());
     this.ft8Decoder = new Ft8Decoder(new ChannelTuner());
     this.ism433Decoder = new Ism433Decoder();
     this.ismEnvelope = new EnvelopeDecimator();
@@ -1236,6 +1238,7 @@ export class DspEngine {
     if (which === "all" || which === "ais") this.aisDecoder.reset();
     if (which === "all" || which === "pocsag") this.pocsagDecoder.reset();
     if (which === "all" || which === "rs41") this.rs41Decoder.reset();
+    if (which === "all" || which === "vdl2") this.vdl2Decoder.reset();
     if (which === "all" || which === "ft8") this.ft8Decoder.reset();
     if (which === "all" || which === "ism433") this.ism433Decoder.clear();
     if (which === "all" || which === "subtone") this.subtoneDetector.reset();
@@ -1262,6 +1265,14 @@ export class DspEngine {
     if (this.demod.mode !== "NFM") return false;
     const tuned = this.centerFreqHz + this.demod.offsetHz;
     return this.decoderMode === "rs41" || (this.decoderMode === "auto" && tuned >= RS41_BAND_HZ[0] && tuned <= RS41_BAND_HZ[1]);
+  }
+
+  /** VDL Mode 2: any of its channels inside the received band; in "auto", also one of them tuned. */
+  isVdl2Active(sampleRate) {
+    if (!Vdl2Decoder.channelsInside(this.centerFreqHz, sampleRate * USABLE_BAND).length) return false;
+    if (this.decoderMode === "vdl2") return true;
+    const tuned = this.centerFreqHz + this.demod.offsetHz;
+    return this.decoderMode === "auto" && tuned > VDL2_CHANNELS_HZ[0] - VDL2_SPACING_HZ / 2 && tuned < VDL2_CHANNELS_HZ.at(-1) + VDL2_SPACING_HZ / 2;
   }
 
   /** FT8: in "auto", on the frequencies set aside for it. The 3 kHz above the tuned one are read. */
@@ -1409,6 +1420,7 @@ export class DspEngine {
     let aisMessages = [];
     let pocsagMessages = [];
     let sondeFrames = [];
+    let vdl2Frames = [];
     let ft8Messages = [];
     const runFt8 = this.isFt8Active(sampleRate);
     let ismPackets = [];
@@ -1445,6 +1457,9 @@ export class DspEngine {
       }
       if (runAis) {
         aisMessages = this.aisDecoder.processIq(iqInterleaved, sampleRate, this.centerFreqHz);
+      }
+      if (this.isVdl2Active(sampleRate)) {
+        vdl2Frames = this.vdl2Decoder.processIq(iqInterleaved, sampleRate, this.centerFreqHz, sampleRate * USABLE_BAND);
       }
       if (runPocsag && subBuf && subBuf.length) {
         pocsagMessages = this.pocsagDecoder.process(subBuf, effAudioRate);
@@ -1508,6 +1523,7 @@ export class DspEngine {
         aisMessages,
         pocsagMessages,
         sondeFrames,
+        vdl2Frames,
         ft8Messages,
         ft8Status: { active: runFt8, ...this.ft8Decoder.getStatus() },
         ismPackets,

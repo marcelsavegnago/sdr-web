@@ -10,7 +10,7 @@ import { IqRecorder } from "../js/iq-recorder.js";
 import { DATATYPES, openCapture } from "../js/sigmf.js";
 
 const BLOCK_PAIRS = 32768;
-const LISTS = ["adsbFrames", "acarsMessages", "aprsPackets", "ismPackets", "aisMessages", "pocsagMessages", "sstvRows", "noaaLines"];
+const LISTS = ["adsbFrames", "acarsMessages", "aprsPackets", "ismPackets", "aisMessages", "pocsagMessages", "vdl2Frames", "sstvRows", "noaaLines"];
 
 async function decode(file, config = {}) {
   const cap = await openCapture([file]);

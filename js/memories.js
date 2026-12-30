@@ -98,6 +98,16 @@ export const DEFAULT_MEMORIES = Object.freeze([
     notes: "Rede de pagers de radioamadores. No Demo, sinal simulado",
   },
   {
+    id: "mem-vdl2",
+    name: "VDL2 (aviação)",
+    freqHz: 136_975_000,
+    mode: "AM",
+    bandwidthHz: 20_000,
+    group: "Digital",
+    scan: false,
+    notes: "Mensagens digitais entre aviões e solo. No Demo, sinal simulado",
+  },
+  {
     id: "mem-rs41",
     name: "Radiossondas (RS41)",
     freqHz: 403_000_000,

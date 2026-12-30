@@ -99,6 +99,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 | --- | --- | --- |
 | **ADS-B** | Detecta preâmbulos Mode-S e quadros PPM, verifica o CRC-24 e decodifica mensagens **DF17** com indicativo de chamada, altitude, posição CPR, velocidade, proa e razão vertical. As aeronaves expiram após 90 segundos sem atividade. | 1090 MHz, 2 MSPS |
 | **ACARS** | Demodula MSK de 2400 baud, verifica a paridade e o CRC-16 e extrai matrícula da aeronave, voo, rótulo e texto da mensagem. | 131,550 MHz AM |
+| **VDL2** | Recebe o VDL Modo 2, a rede digital mais nova entre aviões e solo (D8PSK de 31,5 kbit/s). Decodifica ao mesmo tempo os 16 canais de 136,600 a 136,975 MHz que couberem na faixa recebida, corrige erros com Reed-Solomon, verifica o CRC-16 e mostra endereços, mensagens ACARS e os aeroportos que as estações de solo atendem. Conferido com uma gravação pública de tráfego real; ainda não confirmado ao vivo. | 136,975 MHz |
 | **APRS** | Demodula AFSK de 1200 baud (Bell 202), valida HDLC e CRC-16, interpreta pacotes AX.25 e exibe as estações no mapa (posições sem compressão, comprimidas e Mic-E). | 144,390 MHz NFM (Demo), 145,570 MHz no Brasil |
 | **AIS** | Recebe os dois canais ao mesmo tempo (GMSK de 9600 baud), verifica o CRC-16 e mostra navios no mapa com nome, velocidade, rumo, tipo e destino, além de estações costeiras e boias. Exporta em NMEA 0183. Testado só com sinal simulado. | 161,975 e 162,025 MHz NFM |
 | **POCSAG** | Lê pagers a 512, 1200 e 2400 baud, com correção BCH de até dois bits por palavra: endereço, função e mensagem de texto ou de números. Testado só com sinal simulado. | 439,9875 MHz NFM (Demo e rede de radioamadores DAPNET) |
@@ -251,9 +252,11 @@ sdr-web/
 | [`js/aprs-position.js`](js/aprs-position.js) | Formatos de posição do APRS |
 | [`js/adsb.js`](js/adsb.js) | Decodificador ADS-B Mode-S, decodificação de posição e acompanhamento de aeronaves |
 | [`js/acars.js`](js/acars.js) | Demodulador ACARS MSK e interpretador de mensagens |
+| [`js/vdl2.js`](js/vdl2.js) | Decodificador de VDL Modo 2 (aviação) |
 | [`js/ais.js`](js/ais.js) | Receptor AIS, interpretador de mensagens e acompanhamento de navios |
 | [`js/pocsag.js`](js/pocsag.js) | Decodificador de pagers POCSAG |
 | [`js/rs41.js`](js/rs41.js) | Decodificador e acompanhamento de radiossondas RS41 |
+| [`js/reed-solomon.js`](js/reed-solomon.js) | Correção de erros Reed-Solomon, usada por RS41 e VDL2 |
 | [`js/ft8.js`](js/ft8.js) | Receptor FT8 e acompanhamento das estações |
 | [`js/ft8-message.js`](js/ft8-message.js) | Mensagens, CRC e código corretor de erros do FT8 |
 | [`js/fsk.js`](js/fsk.js) | Procura do início das transmissões, usada por AIS e POCSAG |

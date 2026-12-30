@@ -99,6 +99,7 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 | --- | --- | --- |
 | **ADS-B** | Detecta preámbulos Mode-S y tramas PPM, verifica el CRC-24 y decodifica mensajes **DF17** con indicativo, altitud, posición CPR, velocidad, rumbo y velocidad vertical. Las aeronaves desaparecen tras 90 segundos de inactividad. | 1090 MHz, 2 MSPS |
 | **ACARS** | Demodula MSK de 2400 baudios, comprueba la paridad y el CRC-16, y extrae la matrícula de la aeronave, el vuelo, la etiqueta y el texto del mensaje. | 131,550 MHz AM |
+| **VDL2** | Recibe VDL Modo 2, la red digital más nueva entre aviones y tierra (D8PSK de 31,5 kbit/s). Decodifica a la vez los 16 canales de 136,600 a 136,975 MHz que quepan en la banda recibida, corrige errores con Reed-Solomon, comprueba el CRC-16 y muestra direcciones, mensajes ACARS y los aeropuertos que atienden las estaciones de tierra. Comprobado con una grabación pública de tráfico real; aún sin confirmar en vivo. | 136,975 MHz |
 | **APRS** | Demodula AFSK de 1200 baudios (Bell 202), valida HDLC y CRC-16, interpreta paquetes AX.25 y muestra las estaciones en el mapa (posiciones sin comprimir, comprimidas y Mic-E). | 144,390 MHz NFM (Demo), 145,570 MHz en Brasil |
 | **AIS** | Recibe los dos canales a la vez (GMSK de 9600 baudios), comprueba el CRC-16 y muestra barcos en el mapa con nombre, velocidad, rumbo, tipo y destino, además de estaciones costeras y boyas. Exporta en NMEA 0183. Probado solo con señal simulada. | 161,975 y 162,025 MHz NFM |
 | **POCSAG** | Lee buscapersonas a 512, 1200 y 2400 baudios, con corrección BCH de hasta dos bits por palabra: dirección, función y mensaje de texto o numérico. Probado solo con señal simulada. | 439,9875 MHz NFM (Demo y red de radioaficionados DAPNET) |
@@ -251,9 +252,11 @@ sdr-web/
 | [`js/aprs-position.js`](js/aprs-position.js) | Formatos de posición APRS |
 | [`js/adsb.js`](js/adsb.js) | Decodificador ADS-B Mode-S, decodificación de posiciones y seguimiento de aeronaves |
 | [`js/acars.js`](js/acars.js) | Demodulador ACARS MSK e intérprete de mensajes |
+| [`js/vdl2.js`](js/vdl2.js) | Decodificador de VDL Modo 2 (aviación) |
 | [`js/ais.js`](js/ais.js) | Receptor AIS, intérprete de mensajes y seguimiento de barcos |
 | [`js/pocsag.js`](js/pocsag.js) | Decodificador de buscapersonas POCSAG |
 | [`js/rs41.js`](js/rs41.js) | Decodificador y seguimiento de radiosondas RS41 |
+| [`js/reed-solomon.js`](js/reed-solomon.js) | Corrección de errores Reed-Solomon, usada por RS41 y VDL2 |
 | [`js/ft8.js`](js/ft8.js) | Receptor FT8 y seguimiento de las estaciones |
 | [`js/ft8-message.js`](js/ft8-message.js) | Mensajes, CRC y código corrector de errores de FT8 |
 | [`js/fsk.js`](js/fsk.js) | Búsqueda del inicio de las transmisiones, usada por AIS y POCSAG |
