@@ -10,6 +10,10 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 - Canal pronto "Radiossondas (RS41)", em 403 MHz, que também funciona no Demo. Cada balão real usa a sua frequência: procure o sinal nessa faixa.
 - Testado só com sinais simulados. Se você receber um balão real, [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).
 
+## Versão 35
+
+- O componente do mapa de ruas (Leaflet) agora vem junto com o aplicativo, e não mais de um site externo. Só as imagens do mapa continuam vindo de fora.
+
 ## Versão 34
 
 - **Interface em português, inglês e espanhol.** O SDR Web abre no idioma do navegador, e em inglês quando esse idioma não está disponível. Para trocar, use **Idioma**, na aba Visual: a mudança vale na hora, sem parar a recepção, e fica guardada.

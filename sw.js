@@ -6,6 +6,8 @@ const ASSETS = [
   "./styles.css",
   "./manifest.webmanifest",
   "./icons/icon.svg",
+  "./vendor/leaflet/leaflet.css",
+  "./vendor/leaflet/leaflet.js",
   "./js/app.js",
   "./js/dsp.js",
   "./js/dsp-worker.js",

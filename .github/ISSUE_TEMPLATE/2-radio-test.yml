@@ -1,0 +1,90 @@
+name: Contar um teste com rádio / Report a radio test
+description: Funcionou ou não com o seu rádio? Os dois resultados ajudam. / Did it work with your radio? Either result helps.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **O que mais falta testar:** qualquer RTL-SDR, navios (AIS), pagers (POCSAG) e radiossondas (RS41). Até agora, só foram testados com sinais ou aparelhos simulados.
+        **Most needed:** any RTL-SDR, ships (AIS), pagers (POCSAG), and radiosondes (RS41). So far, they have only been tested with simulated signals or devices.
+
+        Escreva em português, inglês ou espanhol. / Write in Portuguese, English, or Spanish.
+
+        **Este relato é público.** Não inclua a sua localização nem o conteúdo de mensagens de pager, que podem ser particulares. Um arquivo anexado fica público assim que é enviado, antes mesmo de você publicar o relato.
+        **This report is public.** Do not include your location or the content of pager messages, which may be private. An attached file becomes public as soon as it uploads, even before you submit the report.
+  - type: dropdown
+    id: tested
+    attributes:
+      label: O que você testou? / What did you test?
+      multiple: true
+      options:
+        - RTL-SDR
+        - Navios / Ships (AIS)
+        - Pagers (POCSAG)
+        - Radiossondas / Radiosondes (RS41)
+        - Outro decodificador / Another decoder
+        - Outra coisa / Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: result
+    attributes:
+      label: Resultado / Result
+      options:
+        - Funcionou / It worked
+        - Funcionou em parte / It partly worked
+        - Não funcionou / It did not work
+        - Não sei se havia sinal / Not sure there was a signal
+    validations:
+      required: true
+  - type: input
+    id: radio
+    attributes:
+      label: Rádio e antena / Radio and antenna
+      description: No RTL-SDR, informe o modelo e, se souber, o sintonizador. / For an RTL-SDR, give the model and, if you know it, the tuner.
+      placeholder: RTL-SDR Blog V3 (R820T2), dipolo / dipole
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Versão do SDR Web / SDR Web version
+      description: Aparece na aba Ajuda. / Shown in the Ajuda (Help) tab.
+      placeholder: "33"
+    validations:
+      required: true
+  - type: input
+    id: system
+    attributes:
+      label: Sistema e navegador / System and browser
+      placeholder: Android 16, Chrome 143
+    validations:
+      required: true
+  - type: textarea
+    id: details
+    attributes:
+      label: Como foi? / How did it go?
+      description: |
+        Frequência, modo, ganho, tempo de recepção e o que apareceu. Para navios e pagers, basta a quantidade: sem posições, endereços ou textos. Se outro programa recebeu o mesmo sinal, conte também.
+        Frequency, mode, gain, how long you listened, and what appeared. For ships and pagers, a count is enough: no positions, addresses, or texts. If another program received the same signal, say so too.
+    validations:
+      required: true
+  - type: textarea
+    id: diagnostics
+    attributes:
+      label: Diagnóstico da recepção / Reception diagnostics
+      description: Com o rádio conectado, clique em Rádio → Diagnóstico da recepção → Copiar diagnóstico e cole aqui. / With the radio connected, click Rádio → Diagnóstico da recepção → Copiar diagnóstico and paste it here.
+      render: text
+  - type: textarea
+    id: files
+    attributes:
+      label: Imagens ou captura / Screenshots or capture
+      description: |
+        Opcional. Uma captura guarda tudo o que o rádio recebeu, com data e frequência, e pode revelar a sua região. Não anexe capturas de pagers. O GitHub não aceita `.sigmf`: compacte em `.zip`, com até 25 MB (cerca de 6 segundos a 2 MSPS).
+        Optional. A capture holds everything the radio received, with date and frequency, and may reveal your region. Do not attach pager captures. GitHub does not accept `.sigmf`: compress it as a `.zip` of up to 25 MB (about 6 seconds at 2 MSPS).
+  - type: checkboxes
+    id: privacy
+    attributes:
+      label: Privacidade / Privacy
+      options:
+        - label: Conferi o texto e os anexos, e aceito que fiquem públicos. / I checked the text and attachments, and accept that they will be public.
+          required: true

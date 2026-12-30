@@ -120,7 +120,7 @@ SDR Web es un receptor **100 % pasivo**.
 
 - Los controladores WebUSB de [HackRF One](js/hackrf.js) y [RTL-SDR](js/rtlsdr.js) **no contienen comandos de transmisión**. El controlador de HackRF implementa únicamente los modos **OFF (0)** y **RECEIVE (1)** y rechaza cualquier otro modo; las pruebas automatizadas verifican esta restricción.
 - El decodificador **ISM 433,92 MHz** se limita a **telemetría meteorológica** (temperatura, humedad, batería y canal). Las ráfagas OOK no reconocidas se muestran solo como estadísticas agregadas de RF, como el ancho de pulso y la SNR.
-- El procesamiento de señales se realiza localmente en tu navegador. El proyecto no tiene backend; el mapa en línea solicita Leaflet y las teselas del mapa a proveedores externos, mientras que el radar vectorial funciona sin conexión.
+- El procesamiento de señales se realiza localmente en tu navegador. El proyecto no tiene backend; el mapa en línea solicita las teselas del mapa a proveedores externos, mientras que el radar vectorial funciona sin conexión.
 - Los codificadores de señal existen únicamente para generar las señales simuladas del Modo Demo y para las pruebas. No transmiten nada.
 
 Usa SDR Web de acuerdo con las leyes de radiocomunicaciones y privacidad de tu país. Algunas frecuencias y comunicaciones están restringidas o protegidas; tú eres responsable de asegurarte de que la recepción, la grabación y la difusión de las señales sean legales.
@@ -200,7 +200,7 @@ Los atajos se ignoran mientras escribes en un campo o usas una lista desplegable
 
 ## Arquitectura del proyecto
 
-SDR Web es un sitio estático creado con **ES Modules puros**. No hay dependencias de npm, empaquetadores ni pasos de compilación; solo el mapa en línea opcional carga Leaflet desde una CDN.
+SDR Web es un sitio estático creado con **ES Modules puros**. No hay dependencias de npm, empaquetadores ni pasos de compilación; Leaflet, que usa el mapa en línea opcional, está incluido en [`vendor/leaflet/`](vendor/leaflet/).
 
 ```text
 HackRF One / RTL-SDR (WebUSB) ─┐
@@ -251,6 +251,7 @@ sdr-web/
 | [`js/rs41.js`](js/rs41.js) | Decodificador y seguimiento de radiosondas RS41 |
 | [`js/fsk.js`](js/fsk.js) | Búsqueda del inicio de las transmisiones, usada por AIS y POCSAG |
 | [`js/map.js`](js/map.js) | Radar vectorial sin conexión y mapa oscuro con Leaflet |
+| [`vendor/leaflet/`](vendor/leaflet/) | Leaflet 1.9.4 sin modificaciones, con su propia [licencia BSD de 2 cláusulas](vendor/leaflet/LICENSE) |
 | [`js/radar-ref.js`](js/radar-ref.js) | Posición de referencia del radar |
 | [`js/settings.js`](js/settings.js) | Ajustes y último canal, guardados en el navegador |
 | [`js/version.js`](js/version.js) | Número de versión de la aplicación |
@@ -302,7 +303,7 @@ Si modificas archivos de la aplicación para publicarla, aumenta en 1 la versió
 
 ## Contribuir
 
-Los informes de errores y las pull requests son bienvenidos en [GitHub Issues](https://github.com/marcelsavegnago/sdr-web/issues). Mantén el proyecto como solo recepción, sin dependencias y sin compilación, y ejecuta las pruebas antes de enviar cambios. Elimina cualquier dato de ubicación personal de grabaciones, exportaciones o capturas de pantalla antes de adjuntarlos a una incidencia pública.
+Los informes de errores, las pruebas con radio y las pull requests son bienvenidos: consulta la [guía para contribuir](CONTRIBUTING.md) (en inglés) o [abre un informe](https://github.com/marcelsavegnago/sdr-web/issues/new/choose). RTL-SDR, AIS y POCSAG aún necesitan pruebas con dispositivos y señales reales. Mantén el proyecto como solo recepción, sin dependencias y sin compilación, y ejecuta las pruebas antes de enviar cambios. Elimina cualquier dato de ubicación personal de grabaciones, exportaciones o capturas de pantalla antes de adjuntarlos a una incidencia pública.
 
 Para añadir un idioma, copia [`js/lang/en.js`](js/lang/en.js), traduce los valores (las claves son los textos en portugués del código) y registra el archivo en `LANGUAGES`, en [`js/i18n.js`](js/i18n.js), y en [`sw.js`](sw.js). El comando `node --test tests/i18n.test.mjs` muestra lo que falte.
 
