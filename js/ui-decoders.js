@@ -1,6 +1,7 @@
 // Decoders tab: CW, APRS, POCSAG and RDS panels, routing of decoded data and export
-import { formatTime, onLanguageChange, t } from "./i18n.js";
+import { formatNumber, formatTime, onLanguageChange, t } from "./i18n.js";
 import { AIS_CHANNELS } from "./ais.js";
+import { FT8_DIALS_HZ } from "./ft8.js";
 import { $, setActive, escapeHtml, triggerDownload } from "./dom.js";
 import { state } from "./state.js";
 
@@ -14,7 +15,7 @@ export function createDecodersPanel({
   tuneToFrequency,
   resetEngineDecoders,
 }) {
-  const { adsbTracker, vesselTracker, radarMap, refreshAdsbUi, refreshAisUi, handleAisMessages, sondeTracker, refreshSondeUi, handleSondeFrames, renderAcarsFeed } = radar;
+  const { adsbTracker, vesselTracker, radarMap, refreshAdsbUi, refreshAisUi, handleAisMessages, sondeTracker, refreshSondeUi, handleSondeFrames, ft8Tracker, refreshFt8Ui, handleFt8Messages, updateFt8Status, renderAcarsFeed } = radar;
   const { renderIsmUi, updateSubtoneUi } = signals;
   const {
     clearSstvCanvas,
@@ -79,6 +80,11 @@ export function createDecodersPanel({
       sondeTracker.clear();
       refreshSondeUi();
     }
+    if (which === "all" || which === "ft8") {
+      state.ft8Messages = [];
+      ft8Tracker.clear();
+      refreshFt8Ui();
+    }
     if (which === "all" || which === "ism433") {
       state.ismSensors.clear();
       if (state.ismStats) state.ismStats = { ...state.ismStats, otherBursts: 0, sensors: 0 };
@@ -106,6 +112,7 @@ export function createDecodersPanel({
       adsbTracker.size +
       vesselTracker.size +
       sondeTracker.size +
+      ft8Tracker.size +
       state.acarsMessages.length +
       state.pocsagMessages.length +
       state.aprsPackets.length +
@@ -231,6 +238,12 @@ export function createDecodersPanel({
       updateDecoderBadgeCount();
     }
     if (decoded.sondeFrames && decoded.sondeFrames.length > 0) handleSondeFrames(decoded.sondeFrames);
+    if (decoded.ft8Messages && decoded.ft8Messages.length > 0) {
+      state.ft8Messages.push(...decoded.ft8Messages);
+      if (state.ft8Messages.length > 5000) state.ft8Messages.splice(0, state.ft8Messages.length - 5000);
+      handleFt8Messages(decoded.ft8Messages);
+    }
+    if (decoded.ft8Status) updateFt8Status(decoded.ft8Status);
     if (decoded.ismPackets && decoded.ismPackets.length > 0) {
       for (const p of decoded.ismPackets) {
         state.ismSensors.set(p.key, p);
@@ -289,6 +302,20 @@ export function createDecodersPanel({
     await tuneToFrequency(403_000_000);
   });
 
+  const ft8DialSelect = $("ft8DialSelect");
+  for (const dial of FT8_DIALS_HZ) ft8DialSelect.append(new Option("", String(dial)));
+  function nameFt8Dials() {
+    for (const option of ft8DialSelect.options) option.textContent = `${formatNumber(Number(option.value) / 1e6, 3, 3)} MHz`;
+  }
+  nameFt8Dials();
+  ft8DialSelect.value = "14074000";
+
+  $("btnQuickFt8").addEventListener("click", async () => {
+    setMode("USB");
+    setBandwidth(3_000);
+    await tuneToFrequency(Number(ft8DialSelect.value));
+  });
+
   btnDecExportJson.addEventListener("click", () => {
     const payload = {
       exportedAt: new Date().toISOString(),
@@ -300,6 +327,7 @@ export function createDecodersPanel({
       ais: { vessels: vesselTracker.getVessels(), nmea: nmeaLines },
       pocsag: state.pocsagMessages,
       sondes: sondeTracker.getSondes(),
+      ft8: { stations: ft8Tracker.getStations(), messages: state.ft8Messages },
     };
     triggerDownload("sdr-web-decoders.json", JSON.stringify(payload, null, 2), "application/json");
   });
@@ -336,6 +364,9 @@ export function createDecodersPanel({
       "",
       `--- RS41 (${t("{n} sondas", { n: sondeTracker.size })}) ---`,
       ...sondeTracker.getSondes().map((s) => `[${new Date(s.lastSeen).toISOString()}] ${s.serial} ${(s.freqHz / 1e6).toFixed(3)}MHz alt=${s.altitudeM?.toFixed(0) ?? "-"}m climb=${s.climbMs?.toFixed(1) ?? "-"}m/s spd=${s.speedMs?.toFixed(1) ?? "-"}m/s hdg=${s.courseDeg?.toFixed(0) ?? "-"} pos=${s.lat?.toFixed(5) ?? "-"},${s.lon?.toFixed(5) ?? "-"}`),
+      "",
+      `--- FT8 (${t("{n} mensagens", { n: state.ft8Messages.length })}) ---`,
+      ...state.ft8Messages.map((m) => `[${new Date(m.timestamp).toISOString()}] ${(m.dialHz / 1e6).toFixed(3)}MHz ${m.snrDb}dB dt=${m.delaySec.toFixed(1)} ${m.audioHz}Hz ${m.text}`),
     ];
     triggerDownload("sdr-web-decoders.txt", lines.join("\n"), "text/plain;charset=utf-8");
   });
@@ -345,6 +376,7 @@ export function createDecodersPanel({
     renderRdsUi();
     renderAprsFeed();
     renderPocsagFeed();
+    nameFt8Dials();
   });
 
   return { resetDecoders, updateDecoderBadgeCount, renderRdsUi, renderAprsFeed, handleDecodedOutput, setDecoderMode };

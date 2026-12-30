@@ -8,6 +8,7 @@ import { encodeAdsbDf17, generateAdsbIqBurst, DEFAULT_RADAR_REF } from "./adsb.j
 import { encodeAcarsFrame, generateAcarsAudio } from "./acars.js";
 import { AIS_CHANNELS, encodeAisPosition, encodeAisStatic, generateAisSignal } from "./ais.js";
 import { encodeRs41Frame, generateRs41Signal } from "./rs41.js";
+import { generateFt8Phase, PERIOD_SEC } from "./ft8.js";
 import { encodePocsag, generatePocsagSignal } from "./pocsag.js";
 import { encodeNexusFrame, encodePrologueFrame } from "./ism433.js";
 import { encodeSstvImage, generateSstvTestPattern } from "./sstv.js";
@@ -165,6 +166,24 @@ function sondeDemoFrame(number) {
   });
 }
 
+// Simulated FT8 stations: no country uses callsigns that start with Q
+const FT8_RATE = 12_000;
+const FT8_START_SEC = 0.5;
+const FT8_DEMO_PERIODS = [
+  [
+    { text: "CQ Q1SDR GG66", audioHz: 620, amp: 0.004 },
+    { text: "CQ Q2WEB JN58", audioHz: 1105, amp: 0.0012 },
+    { text: "Q1SDR Q3ABC FN31", audioHz: 1560, amp: 0.002 },
+    { text: "CQ DX Q4XYZ PM95", audioHz: 2210, amp: 0.0007 },
+  ],
+  [
+    { text: "Q2WEB Q5RIO GF05", audioHz: 840, amp: 0.003 },
+    { text: "CQ Q6OZ QF56", audioHz: 1330, amp: 0.0006 },
+    { text: "Q3ABC Q1SDR -07", audioHz: 1880, amp: 0.004 },
+    { text: "CQ Q7AF KG33", audioHz: 2480, amp: 0.001 },
+  ],
+];
+
 // Simulated ADS-B aircraft flying around SBRP (-21.1364, -47.7767)
 const DEMO_ADSB_AIRCRAFT = [
   {
@@ -309,6 +328,12 @@ const DEMO_SIGNALS = [
     burstDelay: 0.1,
     burst: (n) => generateRs41Signal(sondeDemoFrame(n), FSK_RATE),
   },
+  // FT8 on 14.074 MHz: several stations in one voice channel, in periods of 15 seconds
+  {
+    id: "ft8",
+    freqHz: 14_074_000,
+    kind: "ft8",
+  },
   // HAM VHF 146.520 MHz (NFM)
   {
     id: "ham-vhf",
@@ -436,6 +461,7 @@ export class DemoSDRDevice {
     this._running = false;
     this._timer = null;
     this._sampleIndex = 0;
+    this._clockSec = 0; // time of day of the first sample
     this._fmPhases = new Map();
     this._bursts = new Map(); // "fsk" signals: the burst being sent
     this._rng = 0x12345678;
@@ -647,6 +673,24 @@ export class DemoSDRDevice {
           iq[i * 2 + 1] += amp * Math.sin(ph);
         }
         this._fmPhases.set(sig.id, fmPhase);
+      } else if (sig.kind === "ft8") {
+        for (let i = 0; i < numSamples; i++) {
+          const n = startIdx + i;
+          const t = n / fs + this._clockSec; // the stations follow the clock
+          const number = Math.floor(t / PERIOD_SEC);
+          if (this._ft8Period?.number !== number) {
+            const stations = FT8_DEMO_PERIODS[number % FT8_DEMO_PERIODS.length];
+            this._ft8Period = { number, stations: stations.map((s) => ({ ...s, phase: generateFt8Phase(s.text, s.audioHz, FT8_RATE) })) };
+          }
+          const at = (t - number * PERIOD_SEC - FT8_START_SEC) * FT8_RATE;
+          const k = Math.floor(at);
+          for (const { amp: level, phase } of this._ft8Period.stations) {
+            if (k < 0 || k + 1 >= phase.length) break;
+            const ph = omega * n + phase[k] + (at - k) * (phase[k + 1] - phase[k]);
+            iq[i * 2] += level * Math.cos(ph);
+            iq[i * 2 + 1] += level * Math.sin(ph);
+          }
+        }
       } else if (sig.kind === "nfm-voice") {
         let fmPhase = this._fmPhases.get(sig.id) || 0;
         const devRad = (twoPi * sig.devHz) / fs;
@@ -796,6 +840,7 @@ export class DemoSDRDevice {
     if (this._running) return;
     this._onSamples = onSamples;
     this._running = true;
+    this._clockSec = Date.now() / 1000 - this._sampleIndex / this.sampleRate;
     const blockSamples = 32768;
     const tickMs = Math.max(16, Math.round((blockSamples / this.sampleRate) * 1000));
 

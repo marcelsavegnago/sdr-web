@@ -171,6 +171,7 @@ Os ajustes de som, o visual e o último canal ficam salvos no navegador. Os ganh
 | Navios (AIS) | 161,975 MHz (162,025 MHz vem junto) | NFM | Mapa e Decodif. |
 | Pagers (POCSAG) | Varia. No Brasil, foram reservados canais em 929 e 931 MHz | NFM | Decodif. |
 | Balões meteorológicos (radiossondas RS41) | 400 a 406 MHz, varia | NFM | Mapa e Decodif. |
+| Radioamadores do mundo todo (FT8) | 14,074 MHz de dia, 7,074 MHz à noite e outras | USB | Mapa e Decodif. |
 | Imagens da Estação Espacial (SSTV) | 437,550 MHz | NFM | Decodif., cartão **Satélites** |
 | Voz por satélite (radioamadores) | 435 a 438 MHz | NFM | Decodif., cartão **Satélites** |
 | Radioamador VHF e UHF | 144 a 148 e 430 a 440 MHz | NFM | Som |
@@ -190,6 +191,18 @@ Alguns sinais são raros. A Estação Espacial só envia imagens em [eventos anu
 
 Quanto mais alto o balão, mais longe ele é ouvido. Uma antena para 400 MHz, em lugar aberto, ajuda muito. A altitude é a do GPS, que pode diferir alguns metros da altitude acima do mar.
 
+**Radioamadores do mundo todo (FT8):** modo digital feito para sinais fracos. Cada estação transmite por cerca de 13 segundos, em períodos de 15, uma mensagem curta como `CQ PY2ABC GG66`: "chamada geral, aqui é PY2ABC, no quadrado GG66". Dezenas delas cabem no mesmo canal, e o SDR Web lê todas juntas.
+
+1. Na aba **Decodif.**, no cartão **FT8 (radioamadores)**, escolha a frequência e clique em **Sintonizar**. De dia, comece por 14,074 MHz; à noite, por 7,074 MHz.
+2. Espere até 30 segundos. Depois, as mensagens chegam a cada 15 segundos, com a força do sinal em dB. Números negativos são normais: o FT8 é lido até perto de -20 dB.
+3. Clique em **Mapa** para ver de onde vêm. Cada estação aparece no centro do quadrado que informou, que tem cerca de 100 por 200 km. Quem ainda não informou o seu quadrado fica só na lista.
+
+As distâncias contam a partir da **Referência** do mapa (veja a [seção 8](#8-aviões-no-mapa-ads-b)). Em **Proa**, a tabela mostra a direção da estação.
+
+- **Antena:** precisa ser para ondas curtas. Um fio de uns 10 metros, esticado do lado de fora ou junto a uma janela, já serve para tentar. Antenas de VHF, UHF ou de aviões recebem muito pouco. Em 50,313 MHz, uma telescópica longa serve, mas essa faixa só abre de vez em quando.
+- **Receptor:** o HackRF alcança todas as frequências da lista. Um RTL-SDR com R820T só recebe a partir de 24 MHz: use 24,915, 28,074 ou 50,313 MHz.
+- **Nada aparece?** Confira o modo USB, afaste o fio de carregadores e computadores e tente outra faixa ou outro horário.
+
 **Satélites:** eles só são ouvidos enquanto passam sobre você, por até uns 10 minutos.
 
 1. Na aba **Decodif.**, no cartão **Satélites**, clique em **Mudar posição** e informe onde você está. Basta a cidade.
@@ -199,7 +212,7 @@ Quanto mais alto o balão, mais longe ele é ouvido. Uma antena para 400 MHz, em
 
 Em **Satélites e canais**, escolha o que acompanhar. A antena precisa ver o céu: use a janela voltada para o caminho do satélite, ou um lugar aberto. Para 437 MHz, uma antena telescópica rende mais com cerca de 17 cm, e para 145 MHz, com 49 cm. Se a frequência do seu rádio for deslocada, corrija antes com **Medir com uma FM** ([seção 6](#6-sintonize-e-ajuste-o-som)).
 
-Os decodificadores de navios, de pagers e de radiossondas foram testados só com sinais simulados, e a recepção de satélites ainda não foi confirmada com um de verdade. Conte se funcionou com o seu rádio.
+O FT8 foi testado com gravações reais de outros receptores, mas ainda não com um HackRF. Os decodificadores de navios, de pagers e de radiossondas foram testados só com sinais simulados, e a recepção de satélites ainda não foi confirmada com um de verdade. Conte se funcionou com o seu rádio.
 
 O SDR Web não decodifica rádios digitais de voz, como DMR e P25, nem comunicações cifradas.
 

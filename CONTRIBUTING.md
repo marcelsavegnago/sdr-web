@@ -15,6 +15,7 @@ These parts have never been confirmed with a real device or signal:
 | **Pagers (POCSAG)** | A pager network in range, such as DAPNET, the amateur radio network on 439.9875 MHz |
 | **Weather balloons (RS41)** | A HackRF or RTL-SDR with an antenna for 400 MHz, in range of a weather station that launches Vaisala RS41 radiosondes |
 | **Satellites** | A HackRF or RTL-SDR with an antenna for 437 MHz and a view of the sky, during a pass shown in the Satellites card |
+| **Amateur radio (FT8)** | A HackRF with a shortwave antenna, such as 10 meters of wire. It already works with recordings from other receivers |
 
 Tell us how it went with the [radio test form](https://github.com/marcelsavegnago/sdr-web/issues/new?template=2-radio-test.yml), even if everything worked or nothing appeared.
 

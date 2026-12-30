@@ -572,6 +572,7 @@
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="ais">AIS</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="pocsag">POCSAG</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="rs41">RS41</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="ft8">FT8</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="cw">CW</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="aprs">APRS</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="rds">RDS</button>
@@ -646,6 +647,27 @@
               <div class="adsb-side-list" id="sondeList">
                 <p class="empty-msg">Nenhuma radiossonda. Procure um sinal contínuo entre 400 e 406 MHz e sintonize em NFM (no Demo, 403.000 MHz).</p>
               </div>
+            </div>
+
+            <!-- FT8 Card -->
+            <div class="dec-card" id="ft8Card">
+              <div class="dec-card-head">
+                <strong>FT8 (radioamadores)</strong>
+                <div class="btn-row-tight">
+                  <span class="dec-badge" id="ft8CountBadge">0 estações</span>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnQuickFt8" title="Sintonizar em USB a frequência escolhida">Sintonizar</button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnOpenMapFromFt8" title="Ver as estações no mapa">Mapa</button>
+                </div>
+              </div>
+              <label class="ft8-band">
+                <span>Frequência</span>
+                <select id="ft8DialSelect"></select>
+              </label>
+              <p class="ism-note" id="ft8Status" role="status">Sintonize em USB uma das frequências do FT8.</p>
+              <div class="adsb-side-list" id="ft8List">
+                <p class="empty-msg">Nenhuma estação ainda. É preciso uma antena para ondas curtas (no Demo, use 14,074 MHz).</p>
+              </div>
+              <p class="ism-note">Só recepção. A distância conta a partir da Referência do mapa.</p>
             </div>
 
             <!-- FM RDS Card -->
