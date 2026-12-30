@@ -42,6 +42,8 @@ export const state = {
   amp: false,
   acarsMessages: [],
   pocsagMessages: [],
+  dmr: null, // what was last identified, kept when the signal goes away
+  dmrCalls: [],
   vdl2Messages: [],
   vdl2Channels: new Map(), // frequency -> frames received
   vdl2Unread: new Map(), // frequency -> transmissions noticed that could not be read

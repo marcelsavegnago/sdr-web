@@ -1,4 +1,4 @@
-// Decoders tab: CW, APRS, POCSAG and RDS panels, routing of decoded data and export
+// Decoders tab: CW, APRS, POCSAG, DMR and RDS panels, routing of decoded data and export
 import { formatNumber, formatTime, onLanguageChange, t } from "./i18n.js";
 import { AIS_CHANNELS } from "./ais.js";
 import { FT8_DIALS_HZ } from "./ft8.js";
@@ -46,6 +46,12 @@ export function createDecodersPanel({
   const aprsFeed = $("aprsFeed");
   const pocsagCountBadge = $("pocsagCountBadge");
   const pocsagFeed = $("pocsagFeed");
+  const dmrBadge = $("dmrBadge");
+  const dmrColor = $("dmrColor");
+  const dmrNetwork = $("dmrNetwork");
+  const dmrSource = $("dmrSource");
+  const dmrSlots = $("dmrSlots");
+  const dmrCalls = $("dmrCalls");
   const vdl2CountBadge = $("vdl2CountBadge");
   const vdl2Channels = $("vdl2Channels");
   const vdl2Feed = $("vdl2Feed");
@@ -80,6 +86,11 @@ export function createDecodersPanel({
     if (which === "all" || which === "pocsag") {
       state.pocsagMessages = [];
       renderPocsagFeed();
+    }
+    if (which === "all" || which === "dmr") {
+      state.dmr = null;
+      state.dmrCalls = [];
+      renderDmrUi();
     }
     if (which === "all" || which === "vdl2") {
       state.vdl2Messages = [];
@@ -128,6 +139,7 @@ export function createDecodersPanel({
       state.acarsMessages.length +
       state.pocsagMessages.length +
       state.vdl2Messages.length +
+      (state.dmr?.receiving ? 1 : 0) +
       state.aprsPackets.length +
       state.ismSensors.size +
       (state.rds && state.rds.synced ? 1 : 0);
@@ -203,6 +215,74 @@ export function createDecodersPanel({
       `;
       pocsagFeed.appendChild(el);
     }
+  }
+
+  const DMR_SOURCES = {
+    repeater: () => t("Repetidora"),
+    mobile: () => t("Rádio móvel ou portátil"),
+    direct: () => t("Rádio, sem repetidora"),
+  };
+
+  function dmrNetworkText({ network, maker }) {
+    const parts = [];
+    if (network) parts.push(t("Rede {net}, local {site}", { net: network.net, site: network.site }));
+    if (maker) parts.push(maker);
+    return parts.join(" · ") || t("não informada");
+  }
+
+  const dmrCallText = ({ call, emergency }) =>
+    [call === "group" ? t("em grupo") : call === "individual" ? t("individual") : "", emergency ? t("emergência") : ""].filter(Boolean).join(", ");
+
+  function dmrSlotText(slot) {
+    if (slot.activity === "voice") {
+      const kind = dmrCallText(slot);
+      return kind ? t("alguém falando ({kind})", { kind }) : t("alguém falando");
+    }
+    return { idle: t("livre"), data: t("dados"), control: t("controle da rede") }[slot.activity];
+  }
+
+  function renderDmrUi() {
+    const d = state.dmr;
+    dmrBadge.dataset.sync = String(Boolean(d?.receiving));
+    dmrBadge.textContent = d?.receiving ? t("RECEBENDO") : t("SEM SINAL");
+    dmrColor.textContent = d ? String(d.colorCode) : "—";
+    dmrNetwork.textContent = d ? dmrNetworkText(d) : "—";
+    dmrSource.textContent = d ? DMR_SOURCES[d.source]() : "—";
+    const lines = [];
+    if (!d) lines.push(t("Sintonize em NFM um canal de rádio digital (438.500 MHz no Demo)."));
+    else if (!d.receiving) lines.push(t("Sem sinal agora. Os dados acima são da última vez, em {freq} MHz.", { freq: (d.freqHz / 1e6).toFixed(4) }));
+    else if (d.source === "mobile") lines.push(t("Agora: {state}", { state: dmrSlotText(d.slots[0]) }));
+    else d.slots.forEach((slot, i) => lines.push(t("Canal {n}: {state}", { n: i + 1, state: dmrSlotText(slot) })));
+    dmrSlots.replaceChildren(...lines.map((line) => Object.assign(document.createElement("div"), { textContent: line })));
+
+    dmrCalls.classList.toggle("hidden", state.dmrCalls.length === 0);
+    dmrCalls.replaceChildren(
+      ...state.dmrCalls.slice(0, 20).map((c) => {
+        const el = document.createElement("div");
+        el.className = "aprs-item";
+        const slot = c.slot ? t("Canal {n}", { n: c.slot }) : "";
+        const duration = t("fala de {s} s", { s: formatNumber(c.seconds, 1, 1) });
+        const details = [`${(c.freqHz / 1e6).toFixed(4)} MHz`, slot, dmrCallText(c)].filter(Boolean).join(" · ");
+        el.innerHTML = `
+          <div class="aprs-top"><span>${escapeHtml(duration)}</span><span>${formatTime(c.timestamp)}</span></div>
+          <div class="aprs-path">${escapeHtml(details)}</div>
+        `;
+        return el;
+      })
+    );
+  }
+
+  /** status: null while DMR is not being looked for. */
+  function handleDmr(status, calls = []) {
+    let next = state.dmr;
+    if (status && status.colorCode !== null) next = status;
+    else if (next?.receiving) next = { ...next, receiving: false };
+    if (!calls.length && JSON.stringify(next) === JSON.stringify(state.dmr)) return;
+    state.dmr = next;
+    state.dmrCalls.unshift(...calls.slice().reverse());
+    if (state.dmrCalls.length > 100) state.dmrCalls.length = 100;
+    renderDmrUi();
+    updateDecoderBadgeCount();
   }
 
   const vdl2Station = (kind, address) =>
@@ -309,6 +389,7 @@ export function createDecodersPanel({
       renderPocsagFeed();
       updateDecoderBadgeCount();
     }
+    handleDmr(decoded.dmr, decoded.dmrCalls);
     const vdl2Listening = Boolean(decoded.vdl2Unread);
     const vdl2Changed = vdl2Listening !== state.vdl2Listening || decoded.vdl2Unread?.length > 0;
     state.vdl2Listening = vdl2Listening;
@@ -413,6 +494,7 @@ export function createDecodersPanel({
       vdl2: state.vdl2Messages,
       ais: { vessels: vesselTracker.getVessels(), nmea: nmeaLines },
       pocsag: state.pocsagMessages,
+      dmr: { channel: state.dmr, calls: state.dmrCalls },
       sondes: sondeTracker.getSondes(),
       ft8: { stations: ft8Tracker.getStations(), messages: state.ft8Messages },
     };
@@ -452,6 +534,10 @@ export function createDecodersPanel({
       `--- POCSAG (${t("{n} mensagens", { n: state.pocsagMessages.length })}) ---`,
       ...state.pocsagMessages.map((m) => `[${new Date(m.timestamp).toISOString()}] ${m.address} F${m.func} ${m.baud} ${m.text}`),
       "",
+      "--- DMR ---",
+      state.dmr ? `${(state.dmr.freqHz / 1e6).toFixed(4)}MHz CC${state.dmr.colorCode} ${state.dmr.source} ${dmrNetworkText(state.dmr)}` : t("(vazio)"),
+      ...state.dmrCalls.map((c) => `[${new Date(c.timestamp).toISOString()}] ${(c.freqHz / 1e6).toFixed(4)}MHz CC${c.colorCode} TS${c.slot ?? "-"} ${c.call ?? "-"} ${c.seconds.toFixed(1)}s`),
+      "",
       `--- RS41 (${t("{n} sondas", { n: sondeTracker.size })}) ---`,
       ...sondeTracker.getSondes().map((s) => `[${new Date(s.lastSeen).toISOString()}] ${s.serial} ${(s.freqHz / 1e6).toFixed(3)}MHz alt=${s.altitudeM?.toFixed(0) ?? "-"}m climb=${s.climbMs?.toFixed(1) ?? "-"}m/s spd=${s.speedMs?.toFixed(1) ?? "-"}m/s hdg=${s.courseDeg?.toFixed(0) ?? "-"} pos=${s.lat?.toFixed(5) ?? "-"},${s.lon?.toFixed(5) ?? "-"}`),
       "",
@@ -466,6 +552,7 @@ export function createDecodersPanel({
     renderRdsUi();
     renderAprsFeed();
     renderPocsagFeed();
+    renderDmrUi();
     renderVdl2Feed();
     nameFt8Dials();
   });

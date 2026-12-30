@@ -13,6 +13,7 @@ Estas partes nunca foram confirmadas com um aparelho ou sinal real:
 | **RTL-SDR** com sintonizador R820T ou R820T2 | O receptor. Sintonizar uma emissora FM já é um teste útil. O RTL-SDR Blog V4 e o V4L ainda não funcionam |
 | **Navios (AIS)** | Um HackRF ou RTL-SDR perto do mar ou de um rio com navegação comercial |
 | **Pagers (POCSAG)** | Uma rede de pagers ao alcance, como a DAPNET, de radioamadores, em 439,9875 MHz |
+| **Rádio digital (DMR)** | Uma repetidora DMR ao alcance, com alguém falando. O código de cor já foi lido de uma repetidora real: falta confirmar a detecção de fala e o número da rede. Não anexe a captura, que é comunicação de terceiros |
 | **Mensagens de aviões (VDL2)** | Um HackRF ou RTL-SDR com antena para a faixa aérea, perto de um aeroporto ou de uma rota movimentada, em 136,975 MHz |
 | **Balões meteorológicos (RS41)** | Um HackRF ou RTL-SDR com antena para 400 MHz, ao alcance de uma estação que lance radiossondas Vaisala RS41 |
 | **Satélites** | Um HackRF ou RTL-SDR com antena para 137 MHz (fotos do Meteor-M) ou 437 MHz e vista do céu, durante uma passagem mostrada no cartão Satélites |
