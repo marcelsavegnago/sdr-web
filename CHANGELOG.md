@@ -4,6 +4,10 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 35
+
+- O componente do mapa de ruas (Leaflet) agora vem junto com o aplicativo, e não mais de um site externo. Só as imagens do mapa continuam vindo de fora.
+
 ## Versão 33
 
 - O Registro não perde mais os últimos eventos quando a página fecha com o computador ocupado. Antes, o resumo "Página fechada durante a recepção" podia sumir.

@@ -118,7 +118,7 @@ O SDR Web é um receptor **100% passivo**.
 
 - Os drivers WebUSB do [HackRF One](js/hackrf.js) e do [RTL-SDR](js/rtlsdr.js) **não contêm comandos de transmissão**. O driver do HackRF implementa somente os modos **OFF (0)** e **RECEIVE (1)** e rejeita qualquer outro modo; testes automatizados verificam essa restrição.
 - O decodificador **ISM 433,92 MHz** é restrito à **telemetria meteorológica** (temperatura, umidade, bateria e canal). Rajadas OOK não reconhecidas aparecem apenas como estatísticas agregadas de RF, como largura de pulso e SNR.
-- O processamento de sinais acontece localmente no seu navegador. O projeto não tem backend; o mapa online busca o Leaflet e os blocos do mapa em provedores externos, enquanto o radar vetorial funciona offline.
+- O processamento de sinais acontece localmente no seu navegador. O projeto não tem backend; o mapa online busca os blocos do mapa em provedores externos, enquanto o radar vetorial funciona offline.
 - Os codificadores de sinal existem apenas para gerar os sinais simulados do Modo Demo e para os testes. Eles não transmitem nada.
 
 Use o SDR Web de acordo com a legislação de radiocomunicações e de privacidade do seu país. Algumas frequências e comunicações são restritas ou protegidas; você é responsável por garantir que a recepção, a gravação e o compartilhamento dos sinais sejam legais.
@@ -198,7 +198,7 @@ Os atalhos são ignorados enquanto você digita em um campo ou usa uma lista de 
 
 ## Arquitetura do projeto
 
-O SDR Web é um site estático feito com **ES Modules puros**. Não há dependências npm, empacotadores nem etapas de build; somente o mapa online opcional carrega o Leaflet de uma CDN.
+O SDR Web é um site estático feito com **ES Modules puros**. Não há dependências npm, empacotadores nem etapas de build; o Leaflet, usado pelo mapa online opcional, está incluído em [`vendor/leaflet/`](vendor/leaflet/).
 
 ```text
 HackRF One / RTL-SDR (WebUSB) ─┐
@@ -247,6 +247,7 @@ sdr-web/
 | [`js/pocsag.js`](js/pocsag.js) | Decodificador de pagers POCSAG |
 | [`js/fsk.js`](js/fsk.js) | Procura do início das transmissões, usada por AIS e POCSAG |
 | [`js/map.js`](js/map.js) | Radar vetorial offline e mapa escuro com Leaflet |
+| [`vendor/leaflet/`](vendor/leaflet/) | Leaflet 1.9.4 sem alterações, com a própria [licença BSD de 2 cláusulas](vendor/leaflet/LICENSE) |
 | [`js/radar-ref.js`](js/radar-ref.js) | Posição de referência do radar |
 | [`js/settings.js`](js/settings.js) | Ajustes e último canal, guardados no navegador |
 | [`js/version.js`](js/version.js) | Número da versão do aplicativo |

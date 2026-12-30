@@ -118,7 +118,7 @@ SDR Web is a **100% passive receiver**.
 
 - The WebUSB drivers for [HackRF One](js/hackrf.js) and [RTL-SDR](js/rtlsdr.js) contain **no transmission commands**. The HackRF driver implements only the **OFF (0)** and **RECEIVE (1)** transceiver modes and rejects any other mode; automated tests verify this restriction.
 - The **ISM 433.92 MHz** decoder is limited to **weather telemetry** (temperature, humidity, battery, and channel). Unrecognized OOK bursts are reported only as aggregate RF statistics, such as pulse width and SNR.
-- Signal processing happens locally in your browser. The project has no backend; the online map requests Leaflet and map tiles from external providers, while the vector radar works offline.
+- Signal processing happens locally in your browser. The project has no backend; the online map requests map tiles from external providers, while the vector radar works offline.
 - Signal encoders exist only to generate simulated Demo signals and to support testing. They do not transmit anything.
 
 Use SDR Web in accordance with the radio and privacy laws of your country. Some frequencies and communications are restricted or protected; you are responsible for ensuring that your reception, recording, and sharing of signals are lawful.
@@ -198,7 +198,7 @@ Shortcuts are ignored while you are typing in an input or using a dropdown, and 
 
 ## Project architecture
 
-SDR Web is a static site built with **pure ES Modules**. There are no npm dependencies, bundlers, or build steps; only the optional online map loads Leaflet from a CDN.
+SDR Web is a static site built with **pure ES Modules**. There are no npm dependencies, bundlers, or build steps; Leaflet, used by the optional online map, is included in [`vendor/leaflet/`](vendor/leaflet/).
 
 ```text
 HackRF One / RTL-SDR (WebUSB) ─┐
@@ -247,6 +247,7 @@ sdr-web/
 | [`js/pocsag.js`](js/pocsag.js) | POCSAG pager decoder |
 | [`js/fsk.js`](js/fsk.js) | Finds the start of transmissions for AIS and POCSAG |
 | [`js/map.js`](js/map.js) | Offline vector radar and Leaflet dark map |
+| [`vendor/leaflet/`](vendor/leaflet/) | Unmodified Leaflet 1.9.4, under its own [BSD 2-Clause license](vendor/leaflet/LICENSE) |
 | [`js/radar-ref.js`](js/radar-ref.js) | Radar reference position |
 | [`js/settings.js`](js/settings.js) | Settings and last channel, stored in the browser |
 | [`js/version.js`](js/version.js) | App version number |

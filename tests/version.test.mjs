@@ -1,5 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { APP_VERSION } from "../js/version.js";
 
@@ -19,5 +20,22 @@ test("Links inside the manual point to existing sections and files", async () =>
   for (const [, target] of manual.matchAll(/\]\((?!https?:)([^)]+)\)/g)) {
     if (target.startsWith("#")) assert.ok(anchors.has(target.slice(1)), target);
     else await read(target);
+  }
+});
+
+test("The page loads no code from other sites, and Leaflet is the published 1.9.4", async () => {
+  const html = await read("index.html");
+  for (const [tag] of html.matchAll(/<(?:script|link)\b[^>]*>/g)) assert.doesNotMatch(tag, /(?:src|href)="(?:https?:)?\/\//);
+  const sw = await read("sw.js");
+  // SHA-256 of the files in the npm package leaflet@1.9.4
+  const files = {
+    "leaflet.js": "20nQCchB9co0qIjJZRGuk2/Z9VM+kNiyxNV1lvTlZBo=",
+    "leaflet.css": "p4NxAoJBhIIN+hmNHrzRCf9tD/miZyoHS5obTRR9BMY=",
+  };
+  for (const [file, hash] of Object.entries(files)) {
+    const bytes = await readFile(new URL(`../vendor/leaflet/${file}`, import.meta.url));
+    assert.equal(createHash("sha256").update(bytes).digest("base64"), hash, file);
+    assert.ok(html.includes(`"./vendor/leaflet/${file}"`), `${file} missing from index.html`);
+    assert.ok(sw.includes(`"./vendor/leaflet/${file}"`), `${file} missing from sw.js`);
   }
 });

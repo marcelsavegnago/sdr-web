@@ -1,0 +1,2 @@
+# Third-party files: keep the exact published bytes, tests/version.test.mjs checks their hashes
+vendor/** -text

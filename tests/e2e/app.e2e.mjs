@@ -45,7 +45,7 @@ after(async () => {
 
 beforeEach(async () => {
   const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: "block" });
-  // The online map is optional: keep the tests independent of the CDN.
+  // Only the map tiles come from outside: keep the tests independent of them.
   await context.route(/^https?:\/\/(?!127\.0\.0\.1)/, (route) => route.abort());
   page = await context.newPage();
   page.setDefaultTimeout(15_000);
@@ -71,6 +71,16 @@ test("Demo connects through the worker, decodes RDS and disconnects", async () =
   await waitText("rdsPsValue", /SDR WEB/);
   await page.click("#btnDisconnect");
   await waitText("statusText", /Desconectado/);
+});
+
+test("The street map opens with the bundled Leaflet and goes back to the radar", async () => {
+  await page.click('.view-btn[data-view-mode="map"]');
+  await page.click("#btnRadarEngine");
+  await page.waitForSelector("#leafletMap .leaflet-control-zoom");
+  // leaflet.css is applied
+  assert.equal(await page.locator("#leafletMap .leaflet-tile-pane").evaluate((el) => getComputedStyle(el).position), "absolute");
+  await page.click("#btnRadarEngine");
+  assert.equal(await page.locator("#leafletMap").isVisible(), false);
 });
 
 test("Memories can be added, searched, tuned and removed", async () => {
@@ -842,6 +852,7 @@ test("After an update, the service worker delivers the new version at once, and 
     site.closeAllConnections();
     await new Promise((r) => site.close(r));
     assert.equal(await open(), 2);
+    assert.equal(await tab.evaluate(() => window.L?.version), "1.9.4"); // Leaflet works offline too
   } finally {
     await context.close();
     site.close();
