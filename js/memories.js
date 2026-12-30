@@ -98,6 +98,16 @@ export const DEFAULT_MEMORIES = Object.freeze([
     notes: "Rede de pagers de radioamadores. No Demo, sinal simulado",
   },
   {
+    id: "mem-rs41",
+    name: "Radiossondas (RS41)",
+    freqHz: 403_000_000,
+    mode: "NFM",
+    bandwidthHz: 12_500,
+    group: "Digital",
+    scan: false,
+    notes: "Balões meteorológicos, de 400 a 406 MHz. No Demo, sinal simulado",
+  },
+  {
     id: "mem-ham-vhf",
     name: "HAM VHF Simplex",
     freqHz: 146_520_000,

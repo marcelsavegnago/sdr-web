@@ -7,6 +7,7 @@ import {
 import { encodeAdsbDf17, generateAdsbIqBurst, DEFAULT_RADAR_REF } from "./adsb.js";
 import { encodeAcarsFrame, generateAcarsAudio } from "./acars.js";
 import { AIS_CHANNELS, encodeAisPosition, encodeAisStatic, generateAisSignal } from "./ais.js";
+import { encodeRs41Frame, generateRs41Signal } from "./rs41.js";
 import { encodePocsag, generatePocsagSignal } from "./pocsag.js";
 import { encodeNexusFrame, encodePrologueFrame } from "./ism433.js";
 import { encodeSstvImage, generateSstvTestPattern } from "./sstv.js";
@@ -137,6 +138,30 @@ function aisDemoMessage(slot, seconds) {
     lon: ship.lon0 + (km * Math.sin(course)) / (111.32 * Math.cos((ship.lat0 * Math.PI) / 180)),
     courseDeg,
     headingDeg: courseDeg,
+  });
+}
+
+// Simulated weather balloon: it rises, bursts and comes down, faster than a real one
+const SONDE_DEMO_SPEEDUP = 20;
+const SONDE_DEMO = { startM: 600, burstM: 30_000, climbMs: 5, fallMs: 12, windMs: 14, courseDeg: 110 };
+
+function sondeDemoFrame(number) {
+  const { startM, burstM, climbMs, fallMs, windMs, courseDeg } = SONDE_DEMO;
+  const riseTime = (burstM - startM) / climbMs;
+  const flown = (number * SONDE_DEMO_SPEEDUP) % (riseTime + (burstM - startM) / fallMs);
+  const falling = flown > riseTime;
+  const km = (windMs * flown) / 1000;
+  const course = (courseDeg * Math.PI) / 180;
+  const lat0 = DEFAULT_RADAR_REF.lat + 0.1;
+  return encodeRs41Frame({
+    serial: "X0000001",
+    frame: number & 0xffff,
+    lat: lat0 + (km * Math.cos(course)) / 111.32,
+    lon: DEFAULT_RADAR_REF.lon - 0.2 + (km * Math.sin(course)) / (111.32 * Math.cos((lat0 * Math.PI) / 180)),
+    altitudeM: falling ? burstM - (flown - riseTime) * fallMs : startM + flown * climbMs,
+    speedMs: windMs,
+    courseDeg,
+    climbMs: falling ? -fallMs : climbMs,
   });
 }
 
@@ -272,6 +297,17 @@ const DEMO_SIGNALS = [
     burstPeriod: 5,
     burstDelay: 0.2,
     burst: () => POCSAG_DEMO_SIGNAL,
+  },
+  // RS41 radiosonde, one frame per second
+  {
+    id: "rs41",
+    freqHz: 403_000_000,
+    kind: "fsk",
+    amp: 0.32,
+    devHz: 2_400,
+    burstPeriod: 1,
+    burstDelay: 0.1,
+    burst: (n) => generateRs41Signal(sondeDemoFrame(n), FSK_RATE),
   },
   // HAM VHF 146.520 MHz (NFM)
   {

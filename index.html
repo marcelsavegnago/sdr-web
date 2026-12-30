@@ -560,6 +560,7 @@
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="acars">ACARS</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="ais">AIS</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="pocsag">POCSAG</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="rs41">RS41</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="cw">CW</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="aprs">APRS</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="rds">RDS</button>
@@ -619,6 +620,21 @@
                 <p class="empty-msg">Nenhuma mensagem de pager (no Demo, tente 439.9875 MHz NFM).</p>
               </div>
               <p class="ism-note">Mensagens de pager podem ser particulares: não as divulgue. O Registro guarda só o endereço, sem o texto.</p>
+            </div>
+
+            <!-- RS41 Card -->
+            <div class="dec-card" id="sondeCard">
+              <div class="dec-card-head">
+                <strong>RS41 (radiossondas)</strong>
+                <div class="btn-row-tight">
+                  <span class="dec-badge" id="sondeCountBadge">0 sondas</span>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnQuickSonde" title="Sintonizar 403.000 MHz NFM, no meio da faixa dos balões">Sintonizar</button>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnOpenMapFromSonde" title="Ver as radiossondas no mapa">Mapa</button>
+                </div>
+              </div>
+              <div class="adsb-side-list" id="sondeList">
+                <p class="empty-msg">Nenhuma radiossonda. Procure um sinal contínuo entre 400 e 406 MHz e sintonize em NFM (no Demo, 403.000 MHz).</p>
+              </div>
             </div>
 
             <!-- FM RDS Card -->

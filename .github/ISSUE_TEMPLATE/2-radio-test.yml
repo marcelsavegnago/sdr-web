@@ -4,8 +4,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        **O que mais falta testar:** qualquer RTL-SDR, navios (AIS) e pagers (POCSAG). Até agora, só foram testados com sinais ou aparelhos simulados.
-        **Most needed:** any RTL-SDR, ships (AIS), and pagers (POCSAG). So far, they have only been tested with simulated signals or devices.
+        **O que mais falta testar:** qualquer RTL-SDR, navios (AIS), pagers (POCSAG) e radiossondas (RS41). Até agora, só foram testados com sinais ou aparelhos simulados.
+        **Most needed:** any RTL-SDR, ships (AIS), pagers (POCSAG), and radiosondes (RS41). So far, they have only been tested with simulated signals or devices.
 
         Escreva em português, inglês ou espanhol. / Write in Portuguese, English, or Spanish.
 
@@ -20,6 +20,7 @@ body:
         - RTL-SDR
         - Navios / Ships (AIS)
         - Pagers (POCSAG)
+        - Radiossondas / Radiosondes (RS41)
         - Outro decodificador / Another decoder
         - Outra coisa / Something else
     validations:
