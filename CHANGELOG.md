@@ -12,6 +12,13 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 - O radar agora se afasta até o outro lado do mundo, com a direção de cada estação FT8 na tabela.
 - Medido com 60 gravações reais de outros receptores: leu 90% das mensagens que o programa WSJT-X leu nelas. Ainda falta confirmar com um HackRF: [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).
 
+## Versão 38
+
+- **Acesso remoto:** ouça e controle o rádio de outro navegador, como o do celular, por um convite criado em **Rádio → Compartilhar este rádio…**. A conexão é direta e cifrada, sem servidor. Nesta versão, os dois aparelhos precisam estar na mesma rede.
+- Vem desligado. Quem é convidado só ouve, até você permitir mudar os ajustes, e uma faixa no alto da tela mostra que há alguém conectado, com o botão para encerrar.
+- O pré-amplificador e a alimentação de antena não podem ser ligados à distância, e a posição do receptor não é enviada.
+- Testado entre dois navegadores com o Demo. Falta testar com um rádio de verdade.
+
 ## Versão 37
 
 - O Mapa Dark volta a mostrar as ruas. O serviço que fornecia as imagens (CARTO) passou a exigir uma chave, e o mapa mostrava só o aviso "API KEY REQUIRED". Agora elas vêm do OpenStreetMap, escurecidas pelo aplicativo.

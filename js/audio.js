@@ -70,6 +70,7 @@ export class AudioPlayer {
     this.scriptNode = null;
     this.volume = 0.7;
     this.muted = false;
+    this.paused = false;
     this._fallbackRing = new StereoRing(CAPACITY);
   }
 
@@ -78,7 +79,7 @@ export class AudioPlayer {
       const AudioCtx = window.AudioContext || window.webkitAudioContext;
       this.ctx = new AudioCtx({ sampleRate: this.sampleRate });
       this.gainNode = this.ctx.createGain();
-      this.gainNode.gain.value = this.muted ? 0 : this.volume;
+      this._applyGain();
       this.gainNode.connect(this.ctx.destination);
 
       if (this.ctx.audioWorklet && typeof Blob !== "undefined") {
@@ -126,16 +127,45 @@ export class AudioPlayer {
 
   setVolume(vol) {
     this.volume = Math.max(0, Math.min(1, Number(vol)));
-    if (this.gainNode) {
-      this.gainNode.gain.value = this.muted ? 0 : this.volume;
-    }
+    this._applyGain();
   }
 
   setMuted(muted) {
     this.muted = Boolean(muted);
-    if (this.gainNode) {
-      this.gainNode.gain.value = this.muted ? 0 : this.volume;
-    }
+    this._applyGain();
+  }
+
+  /** Silences this computer only: whoever listens from afar goes on. */
+  setPaused(paused) {
+    this.paused = Boolean(paused);
+    this._applyGain();
+  }
+
+  _applyGain() {
+    if (this.gainNode) this.gainNode.gain.value = this.muted || this.paused ? 0 : this.volume;
+  }
+
+  /** The received audio as a stream, not affected by the volume. Call release() when done. */
+  capture() {
+    const source = this.workletNode || this.scriptNode;
+    const destination = this.ctx.createMediaStreamDestination();
+    source.connect(destination);
+    return { stream: destination.stream, release: () => source.disconnect(destination) };
+  }
+
+  /** Plays a stream with the volume of the app. Returns the function that stops it. */
+  playStream(stream) {
+    // Chrome only delivers a remote stream to Web Audio while a media element plays it too
+    const element = new Audio();
+    element.muted = true;
+    element.srcObject = stream;
+    element.play().catch(() => {});
+    const source = this.ctx.createMediaStreamSource(stream);
+    source.connect(this.gainNode);
+    return () => {
+      source.disconnect();
+      element.srcObject = null;
+    };
   }
 
   async stop() {
