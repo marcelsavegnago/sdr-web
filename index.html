@@ -47,7 +47,7 @@
         <button type="button" class="btn btn-demo btn-connect" id="btnDemo" title="Modo Demo sem hardware">Demo</button>
         <button type="button" class="btn btn-danger hidden" id="btnDisconnect" title="Desconectar dispositivo">Parar</button>
         <button type="button" class="btn btn-ghost" id="btnMute" title="Mudo (M)" aria-label="Mudo" aria-pressed="false">🔊</button>
-        <button type="button" class="btn btn-record" id="btnRecordTop" title="Gravar .wav (R)" aria-pressed="false">● REC</button>
+        <button type="button" class="btn btn-record" id="btnRecordTop" data-local-only title="Gravar .wav (R)" aria-pressed="false">● REC</button>
         <button type="button" class="btn btn-ghost" id="btnToggleSidebar" title="Abrir/recolher painel lateral" aria-label="Painel de controles" aria-controls="sidebar" aria-expanded="true">☰</button>
       </div>
     </header>
@@ -69,6 +69,11 @@
     <div class="banner banner-info hidden" id="adsbHint" role="status">
       <span>Radar ADS-B configurado: 1090 MHz, 2 MSPS e ganhos altos. Conecte seu HackRF ou RTL-SDR, ou clique em Demo para testar.</span>
       <button type="button" class="banner-close" id="btnCloseAdsbHint" aria-label="Fechar aviso">×</button>
+    </div>
+
+    <div class="banner banner-warn hidden" id="remoteBanner" role="status">
+      <span id="remoteBannerText"></span>
+      <button type="button" class="btn btn-danger btn-xs" id="btnRemoteBannerStop">Encerrar acesso</button>
     </div>
 
     <!-- Main Console Workspace -->
@@ -94,7 +99,7 @@
             <div class="t-item"><span class="t-lbl">SNR</span><strong id="metricSnr">0.0 dB</strong></div>
             <div class="t-item"><span class="t-lbl">SQ</span><strong id="metricSquelch" data-open="false">FECHADO</strong></div>
             <div class="t-item"><span class="t-lbl">CLIP</span><strong id="metricClip">0.0%</strong></div>
-            <div class="t-item" title="Falhas com perda de amostras desde a conexão. Detalhes em Rádio → Diagnóstico da recepção"><span class="t-lbl">PERDAS</span><strong id="metricLoss" data-loss="false">—</strong></div>
+            <div class="t-item" data-local-only title="Falhas com perda de amostras desde a conexão. Detalhes em Rádio → Diagnóstico da recepção"><span class="t-lbl">PERDAS</span><strong id="metricLoss" data-loss="false">—</strong></div>
             <div class="t-item"><span class="t-lbl">MODO</span><strong id="metricMode">WFM · 180 kHz</strong></div>
             <div class="t-item t-pill hidden" id="rdsTopBadge"><span class="t-lbl">RDS</span><strong id="rdsTopPs">—</strong></div>
             <div class="t-item t-pill hidden" id="adsbTopBadge" title="Aeronaves ADS-B ativas"><span class="t-lbl">ADS-B</span><strong id="adsbTopCount">0</strong></div>
@@ -103,12 +108,12 @@
           </div>
 
           <div class="view-toolbar">
-            <div class="view-mode-switch" id="viewModeSwitch" role="group" aria-label="Modo de visualização">
+            <div class="view-mode-switch" id="viewModeSwitch" data-local-only role="group" aria-label="Modo de visualização">
               <button type="button" class="view-btn active" aria-pressed="true" data-view-mode="spectrum" title="Mostrar Espectro e Waterfall">Espectro</button>
               <button type="button" class="view-btn" aria-pressed="false" data-view-mode="map" title="Mostrar Mapa Radar ADS-B / APRS">Mapa Radar</button>
               <button type="button" class="view-btn" aria-pressed="false" data-view-mode="split" title="Dividir Espectro + Mapa Radar">Dividido</button>
             </div>
-            <button type="button" class="btn btn-quick-adsb" id="btnQuickAdsb" title="Configurar 1090 MHz, 2 MSPS, ganhos altos e abrir Mapa Radar" aria-pressed="false">✈ Radar ADS-B</button>
+            <button type="button" class="btn btn-quick-adsb" id="btnQuickAdsb" data-local-only title="Configurar 1090 MHz, 2 MSPS, ganhos altos e abrir Mapa Radar" aria-pressed="false">✈ Radar ADS-B</button>
           </div>
 
           <div class="zoom-controls">
@@ -192,14 +197,14 @@
           <button type="button" class="tab-btn" data-tab="memories" id="tabbtn-memories" role="tab" aria-controls="tab-memories" aria-selected="false">
             Memórias <span class="tab-count" id="memCount">0</span>
           </button>
-          <button type="button" class="tab-btn" data-tab="scanner" id="tabbtn-scanner" role="tab" aria-controls="tab-scanner" aria-selected="false">Scanner</button>
-          <button type="button" class="tab-btn" data-tab="decoders" id="tabbtn-decoders" role="tab" aria-controls="tab-decoders" aria-selected="false">
+          <button type="button" class="tab-btn" data-tab="scanner" id="tabbtn-scanner" data-local-only role="tab" aria-controls="tab-scanner" aria-selected="false">Scanner</button>
+          <button type="button" class="tab-btn" data-tab="decoders" id="tabbtn-decoders" data-local-only role="tab" aria-controls="tab-decoders" aria-selected="false">
             Decodif. <span class="tab-count" id="decCount">0</span>
           </button>
-          <button type="button" class="tab-btn" data-tab="recordings" id="tabbtn-recordings" role="tab" aria-controls="tab-recordings" aria-selected="false">
+          <button type="button" class="tab-btn" data-tab="recordings" id="tabbtn-recordings" data-local-only role="tab" aria-controls="tab-recordings" aria-selected="false">
             REC <span class="tab-count" id="recCount">0</span>
           </button>
-          <button type="button" class="tab-btn" data-tab="log" id="tabbtn-log" role="tab" aria-controls="tab-log" aria-selected="false">Registro</button>
+          <button type="button" class="tab-btn" data-tab="log" id="tabbtn-log" data-local-only role="tab" aria-controls="tab-log" aria-selected="false">Registro</button>
           <button type="button" class="tab-btn" data-tab="visual" id="tabbtn-visual" role="tab" aria-controls="tab-visual" aria-selected="false">Visual</button>
           <button type="button" class="tab-btn" data-tab="help" id="tabbtn-help" role="tab" aria-controls="tab-help" aria-selected="false">Ajuda</button>
         </div>
@@ -227,7 +232,7 @@
               <input type="range" id="bwSlider" min="100000" max="250000" step="1000" value="180000" />
             </div>
 
-            <div class="ctrl-group" id="watchGroup">
+            <div class="ctrl-group" id="watchGroup" data-local-only>
               <div class="ctrl-header"><span>Canais vigiados</span><strong id="watchCount">0/4</strong></div>
               <p class="ism-note" id="watchEmpty">Recebe outros canais de voz (NFM ou AM) da mesma faixa enquanto você ouve este.</p>
               <div class="watch-list" id="watchList"></div>
@@ -246,7 +251,7 @@
               </label>
             </div>
 
-            <div class="ctrl-group">
+            <div class="ctrl-group" data-local-only>
               <div class="ctrl-header">
                 <label for="sampleRateSelect">Taxa de amostragem</label>
                 <span class="ctrl-hint" id="dspEngineLabel">Worker</span>
@@ -334,15 +339,15 @@
                 <div class="ctrl-header"><label for="vgaSlider">VGA (0–62 dB)</label><strong id="vgaValue">20 dB</strong></div>
                 <input type="range" id="vgaSlider" min="0" max="62" step="2" value="20" />
               </div>
-              <label class="toggle-row">
+              <label class="toggle-row" data-local-only>
                 <input type="checkbox" id="ampToggle" />
                 <span>Pré-amplificador RF (+14 dB) · <strong id="ampValue">OFF</strong></span>
               </label>
-              <label class="toggle-row">
+              <label class="toggle-row" data-local-only>
                 <input type="checkbox" id="antennaPowerToggle" aria-describedby="antennaPowerNote" />
                 <span>Alimentar a antena (3,3 V) · <strong id="antennaPowerValue">OFF</strong></span>
               </label>
-              <p class="ism-note" id="antennaPowerNote">Só para antena ativa ou amplificador que aceite 3,3 V e use até 50 mA. Desliga sozinho ao desconectar.</p>
+              <p class="ism-note" id="antennaPowerNote" data-local-only>Só para antena ativa ou amplificador que aceite 3,3 V e use até 50 mA. Desliga sozinho ao desconectar.</p>
             </div>
 
             <div class="ctrl-group hidden" id="gainRtlsdr">
@@ -366,12 +371,18 @@
               <p class="ism-note" id="ppmStatus" role="status"></p>
             </div>
 
-            <label class="toggle-row">
+            <label class="toggle-row" data-local-only>
               <input type="checkbox" id="keepAwakeToggle" checked />
               <span>Não deixar o computador dormir enquanto o rádio recebe</span>
             </label>
 
-            <details class="help-details" id="rxDiagnostics">
+            <div class="ctrl-group" data-local-only>
+              <div class="ctrl-header"><span>Acesso remoto</span><strong id="remoteState">Desligado</strong></div>
+              <button type="button" class="btn btn-ghost btn-full" id="btnRemoteShare">Compartilhar este rádio…</button>
+              <button type="button" class="btn btn-ghost btn-full" id="btnRemoteListen">Ouvir um rádio à distância…</button>
+            </div>
+
+            <details class="help-details" id="rxDiagnostics" data-local-only>
               <summary>Diagnóstico da recepção</summary>
               <div class="help-details-body">
                 <table class="diag-table"><tbody id="rxDiagTable"><tr><td>Conecte um rádio ou abra o Demo.</td></tr></tbody></table>
@@ -920,7 +931,7 @@
                   <tr><td><kbd>←</kbd> / <kbd>→</kbd></td><td>Sintonia fina (± passo do modo)</td></tr>
                   <tr><td><kbd>+</kbd> / <kbd>-</kbd></td><td>Zoom no espectro</td></tr>
                   <tr><td><kbd>M</kbd></td><td>Mudo / ativar áudio</td></tr>
-                  <tr><td><kbd>R</kbd></td><td>Iniciar / parar gravação .wav</td></tr>
+                  <tr data-local-only><td><kbd>R</kbd></td><td>Iniciar / parar gravação .wav</td></tr>
                   <tr><td><kbd>Space</kbd></td><td>Pausar / retomar áudio</td></tr>
                 </tbody>
               </table>
@@ -982,6 +993,43 @@
       </aside>
     </div>
   </div>
+
+  <dialog class="remote-dialog" id="remoteDialog" aria-labelledby="remoteTitle">
+    <div class="ctrl-header"><strong id="remoteTitle"></strong><button type="button" class="banner-close" id="btnRemoteClose" aria-label="Fechar">×</button></div>
+
+    <div id="remoteHostView">
+      <p>Uma pessoa por vez ouve este rádio pelo navegador, em uma conexão direta e cifrada. O acesso termina quando você encerra ou fecha esta página.</p>
+      <p>O som, as frequências e o nome da emissora podem revelar a sua região, e quem conecta pode descobrir o seu endereço de internet (IP). A posição do receptor e a lista de aviões não são enviadas.</p>
+      <label class="toggle-row">
+        <input type="checkbox" id="remoteControlToggle" />
+        <span>Permitir mudar a frequência, o modo, os filtros e o ganho</span>
+      </label>
+      <p class="ism-note">O pré-amplificador e a alimentação de antena só podem ser ligados aqui, nunca à distância.</p>
+      <button type="button" class="btn btn-primary btn-full" id="btnRemoteInvite">Criar convite</button>
+      <div class="remote-exchange hidden" id="remoteExchange">
+        <div class="ctrl-header"><label for="remoteInvite">1. Envie este link a quem vai ouvir</label><button type="button" class="btn btn-ghost btn-xs" id="btnRemoteCopyInvite">Copiar</button></div>
+        <textarea id="remoteInvite" rows="3" readonly></textarea>
+        <div class="ctrl-header"><label for="remoteAnswerIn">2. Cole aqui a resposta que você receber</label></div>
+        <textarea id="remoteAnswerIn" rows="3" spellcheck="false" autocomplete="off"></textarea>
+        <button type="button" class="btn btn-primary btn-full" id="btnRemoteAccept">Conectar</button>
+      </div>
+      <button type="button" class="btn btn-danger btn-full hidden" id="btnRemoteStop"></button>
+    </div>
+
+    <div id="remoteVisitorView">
+      <p>Peça o convite ao dono do rádio e aceite só de quem você conhece: ele pode descobrir o seu endereço de internet (IP). Se um rádio estiver ligado nesta página, ele para quando a conexão abrir.</p>
+      <div class="ctrl-header"><label for="remoteInviteIn">Link do convite</label></div>
+      <textarea id="remoteInviteIn" rows="3" spellcheck="false" autocomplete="off"></textarea>
+      <button type="button" class="btn btn-primary btn-full" id="btnRemoteJoin">Aceitar convite</button>
+      <div class="remote-exchange hidden" id="remoteAnswerWrap">
+        <div class="ctrl-header"><label for="remoteAnswer">Envie esta resposta ao dono e deixe esta janela aberta</label><button type="button" class="btn btn-ghost btn-xs" id="btnRemoteCopyAnswer">Copiar</button></div>
+        <textarea id="remoteAnswer" rows="3" readonly></textarea>
+      </div>
+    </div>
+
+    <p class="ism-note">Nesta versão, os dois aparelhos precisam estar na mesma rede.</p>
+    <p class="remote-status" id="remoteStatus" role="status"></p>
+  </dialog>
 
   <script type="module" src="./js/app.js"></script>
 </body>

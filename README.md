@@ -78,6 +78,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 - **Event log:** aircraft, ships, ACARS and APRS messages, pager calls (without their text), sensors, stations, subtones, scanner hits, recordings, radio dropouts and an hourly reception summary are kept in the browser (up to 50,000), with search, filters and CSV export.
 - **Automatic reconnection:** if the USB cable comes loose, reception resumes by itself when the radio is back, with the same tuning, rate and scanner. Antenna power comes back off.
 - **Stays awake:** while the radio is receiving and the page is visible, the computer does not go to sleep. It can be turned off in the Radio tab.
+- **Remote access (off by default):** another browser on the same network can listen to the radio and, if the owner allows it, tune it. The connection is direct and encrypted (WebRTC), opened by an invitation, for one visitor at a time. The RF preamplifier and the antenna power cannot be switched on remotely, and the receiver position is not sent. So far tested only with Demo mode.
 - **Reception diagnostics:** the **LOSS** indicator counts lost samples: blocks discarded by the computer, gaps in USB delivery, and overruns reported by the HackRF firmware (USB API 1.06 or later).
 - **Frequency correction:** adjust the crystal error in ppm, or measure it against a strong FM station. Each type of radio keeps its own value.
 
@@ -121,7 +122,7 @@ SDR Web is a **100% passive receiver**.
 
 - The WebUSB drivers for [HackRF One](js/hackrf.js) and [RTL-SDR](js/rtlsdr.js) contain **no transmission commands**. The HackRF driver implements only the **OFF (0)** and **RECEIVE (1)** transceiver modes and rejects any other mode; automated tests verify this restriction.
 - The **ISM 433.92 MHz** decoder is limited to **weather telemetry** (temperature, humidity, battery, and channel). Unrecognized OOK bursts are reported only as aggregate RF statistics, such as pulse width and SNR.
-- Signal processing happens locally in your browser. The project has no backend; the online map requests map tiles from external providers, while the vector radar works offline. The Satellites card gets orbital elements from CelesTrak, which receives the satellite number but not your position.
+- Signal processing happens locally in your browser. The project has no backend, and only the optional remote access sends reception to another browser, the one you invite; the online map requests map tiles from external providers, while the vector radar works offline. The Satellites card gets orbital elements from CelesTrak, which receives the satellite number but not your position.
 - Signal encoders exist only to generate simulated Demo signals and to support testing. They do not transmit anything.
 
 Use SDR Web in accordance with the radio and privacy laws of your country. Some frequencies and communications are restricted or protected; you are responsible for ensuring that your reception, recording, and sharing of signals are lawful.
@@ -260,6 +261,9 @@ sdr-web/
 | [`js/event-log.js`](js/event-log.js) | Searchable event log and CSV export |
 | [`js/channels.js`](js/channels.js) | Several channels received at the same time |
 | [`js/wake-lock.js`](js/wake-lock.js) | Keeps the computer awake while receiving |
+| [`js/remote-protocol.js`](js/remote-protocol.js) | Remote access: invitation codes, messages, and validation |
+| [`js/remote-link.js`](js/remote-link.js) | Remote access: WebRTC connection |
+| [`js/ui-remote.js`](js/ui-remote.js) | Remote access: sharing and visitor screens |
 | [`js/reconnect.js`](js/reconnect.js) | Automatic radio reconnection |
 | [`js/recording-store.js`](js/recording-store.js) | Recordings kept on disk by the browser (IndexedDB) |
 | [`js/sigmf.js`](js/sigmf.js), [`js/iq-recorder.js`](js/iq-recorder.js), [`js/replay.js`](js/replay.js) | Raw I/Q captures: file format, recording, and playback |

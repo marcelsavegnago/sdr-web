@@ -974,3 +974,137 @@ test("Satellites: nothing is asked before it is wanted; a pass is followed alone
   await page.waitForTimeout(1500);
   assert.deepEqual(await tuned(), [99_500_000, "WFM"]);
 });
+
+// ---- Remote access: two pages, the owner's and the visitor's ----
+
+async function openVisitor() {
+  const context = await browser.newContext({ viewport: { width: 1400, height: 900 }, serviceWorkers: "block", locale: "pt-BR" });
+  const visitor = await context.newPage();
+  visitor.setDefaultTimeout(15_000);
+  visitor.on("pageerror", (err) => pageErrors.push(err.message));
+  await visitor.addInitScript(() => {
+    const Native = window.RTCPeerConnection;
+    window.RTCPeerConnection = class extends Native {
+      constructor(...args) {
+        super(...args);
+        window.__pc = this;
+      }
+      createDataChannel(label, options) {
+        const channel = super.createDataChannel(label, options);
+        if (label === "control") window.__control = channel;
+        return channel;
+      }
+    };
+  });
+  return visitor;
+}
+
+const filled = (p, id) => p.waitForFunction((i) => document.getElementById(i).value, id).then(() => p.inputValue(`#${id}`));
+const waitOn = (p, id, re) =>
+  p.waitForFunction(([i, s]) => new RegExp(s).test(document.getElementById(i).textContent), [id, re.source]);
+
+async function connectRemote(visitor, { control }) {
+  await page.click("#btnDemo");
+  await page.click("#btnRemoteShare");
+  if (control) await page.check("#remoteControlToggle");
+  await page.click("#btnRemoteInvite");
+  await visitor.goto(await filled(page, "remoteInvite"));
+  await visitor.click("#btnRemoteJoin");
+  await page.fill("#remoteAnswerIn", "not an answer");
+  await page.click("#btnRemoteAccept");
+  await waitText("remoteStatus", /não é a resposta/);
+  await page.fill("#remoteAnswerIn", await filled(visitor, "remoteAnswer"));
+  await page.click("#btnRemoteAccept");
+  await waitOn(visitor, "statusText", /Remoto · Demo/);
+}
+
+test("Remote access: the visitor hears and controls the radio, never the antenna power", async () => {
+  const visitor = await openVisitor();
+  await connectRemote(visitor, { control: true });
+  assert.equal(await page.locator("#remoteBanner").isVisible(), true);
+  assert.equal(new URL(visitor.url()).hash, "");
+  await waitOn(visitor, "rdsTopPs", /SDR WEB/);
+  await waitOn(visitor, "stereoStatus", /Estéreo/);
+  // Sound arrives, also with the owner's own speakers paused
+  await page.click("#btnZoomIn");
+  await page.keyboard.press("Space");
+  const energy = () =>
+    visitor.evaluate(async () => [...(await window.__pc.getStats()).values()].find((s) => s.type === "inbound-rtp").totalAudioEnergy);
+  const before = await energy();
+  await visitor.waitForFunction(
+    async (e) => [...(await window.__pc.getStats()).values()].find((s) => s.type === "inbound-rtp").totalAudioEnergy > e + 0.001,
+    before
+  );
+  for (const id of ["ampToggle", "antennaPowerToggle", "btnRecordTop", "btnQuickAdsb"]) {
+    assert.equal(await visitor.locator(`#${id}`).isVisible(), false, id);
+  }
+
+  await visitor.click('.mode-btn[data-mode="AM"]');
+  await visitor.evaluate(() => window.__sdrApp.tuneToFrequency(119_750_000));
+  await page.waitForFunction(() => {
+    const s = window.__sdrApp.state;
+    return s.mode === "AM" && s.centerFreqHz + s.offsetHz === 119_750_000;
+  });
+  await visitor.waitForFunction(() => window.__sdrApp.state.centerFreqHz === 119_750_000);
+  // Quick steps are not lost while the answers travel
+  await visitor.evaluate(async () => {
+    const { state, tuneToFrequency } = window.__sdrApp;
+    for (let i = 0; i < 10; i++) await tuneToFrequency(state.centerFreqHz + state.offsetHz + 1_000);
+  });
+  await page.waitForFunction(() => window.__sdrApp.state.centerFreqHz + window.__sdrApp.state.offsetHz === 119_760_000);
+
+  await page.click("#btnRemoteBannerStop");
+  await waitOn(visitor, "statusText", /Desconectado/);
+  assert.match(await visitor.textContent("#errorText"), /terminou/);
+  // The visitor's own settings come back
+  assert.deepEqual(await visitor.evaluate(() => [window.__sdrApp.state.mode, window.__sdrApp.state.centerFreqHz]), ["WFM", 99_500_000]);
+  assert.equal(await page.locator("#remoteBanner").isVisible(), false);
+  assert.equal(await page.isChecked("#remoteControlToggle"), false);
+  await visitor.context().close();
+});
+
+test("Remote access: listen only, until the owner allows more", async () => {
+  const visitor = await openVisitor();
+  await connectRemote(visitor, { control: false });
+  await waitOn(visitor, "statusText", /só ouvir/);
+  await visitor.click('.mode-btn[data-mode="AM"]');
+  await waitOn(visitor, "errorText", /só permitiu ouvir/);
+  assert.equal(await visitor.evaluate(() => window.__sdrApp.state.mode), "WFM");
+  assert.equal(await page.evaluate(() => window.__sdrApp.state.mode), "WFM");
+  await page.click("#btnRemoteShare");
+  await page.check("#remoteControlToggle");
+  await visitor.waitForFunction(() => !/só ouvir/.test(document.getElementById("statusText").textContent));
+  await visitor.click('.mode-btn[data-mode="AM"]');
+  await page.waitForFunction(() => window.__sdrApp.state.mode === "AM");
+  // The visitor leaves
+  await visitor.click("#btnDisconnect");
+  await waitText("remoteState", /Desligado/);
+  await visitor.context().close();
+});
+
+test("Remote access: hostile messages change nothing, and an answer is good for one invitation", async () => {
+  const visitor = await openVisitor();
+  await connectRemote(visitor, { control: true });
+  const oldAnswer = await visitor.inputValue("#remoteAnswer");
+  const before = await page.evaluate(() => JSON.stringify([document.title, window.__sdrApp.state.mode, window.__sdrApp.state.sampleRate]));
+  await visitor.evaluate(() => {
+    const send = (m) => window.__control.send(typeof m === "string" ? m : JSON.stringify(m));
+    send("{");
+    send("x".repeat(100_000));
+    send({ type: "set", seq: 1, set: { mode: "<img src=x onerror=alert(1)>", freqHz: "1e8", lnaGain: 999, sampleRate: 8e6, __proto__: { amp: true } } });
+    send({ type: "set", seq: 2, set: { amp: true, antennaPower: true, antennaPowerToggle: true, ampToggle: true } });
+    window.__control.send(new Uint8Array(1000));
+    for (let i = 3; i < 500; i++) send({ type: "set", seq: i, set: { freqHz: 100_000_000 + i * 1_000 } });
+  });
+  await page.waitForFunction(() => window.__sdrApp.state.centerFreqHz + window.__sdrApp.state.offsetHz === 100_499_000);
+  assert.equal(await page.evaluate(() => JSON.stringify([document.title, window.__sdrApp.state.mode, window.__sdrApp.state.sampleRate])), before);
+  assert.deepEqual(await page.evaluate(() => ["ampToggle", "antennaPowerToggle"].map((id) => document.getElementById(id).checked)), [false, false]);
+  await page.click("#btnRemoteBannerStop");
+  await page.click("#btnRemoteShare");
+  await page.click("#btnRemoteInvite");
+  await filled(page, "remoteInvite");
+  await page.fill("#remoteAnswerIn", oldAnswer);
+  await page.click("#btnRemoteAccept");
+  await waitText("remoteStatus", /não é a resposta/);
+  await visitor.context().close();
+});
