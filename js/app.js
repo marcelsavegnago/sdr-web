@@ -1692,7 +1692,9 @@ const antennas = createAntennasPanel({
       state.deviceType === "rtlsdr" ? [rtlAgcToggle.checked, rtlGainSlider.value] : [state.lnaGain, state.vgaGain, state.amp],
       Boolean(state.device?.antennaPower),
     ]),
-  receivedSeconds: () => (monitor.receivedPairs - monitor.droppedPairs) / state.sampleRate,
+  // The Demo makes its samples at the pace of the page, so a busy computer is not a loss there
+  receivedSeconds: () =>
+    state.deviceType === "demo" ? performance.now() / 1000 : (monitor.receivedPairs - monitor.droppedPairs) / state.sampleRate,
   onResult: (detail) => events.add({ type: "radio", text: t("Comparação de antenas"), detail }),
 });
 const signals = createSignalsPanel({ getTunedFreqHz, syncDspConfig, resetDecoders, updateDecoderBadgeCount });

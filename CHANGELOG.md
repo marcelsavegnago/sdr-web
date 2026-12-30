@@ -11,6 +11,14 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 - **Comparar antenas:** mede duas antenas alternadamente pelas mensagens de aviões e diz se o resultado é confiável, só um indício ou inconclusivo, porque os aviões mudam entre uma medida e outra.
 - As duas novidades foram testadas só com aviões simulados.
 
+## Versão 39
+
+- **FT8, para ouvir radioamadores do mundo todo.** O SDR Web lê ao mesmo tempo as dezenas de estações que dividem um canal e mostra indicativo, força do sinal, mensagem e distância, com as estações no mapa. Só recepção.
+- Na aba **Decodif.**, escolha a frequência no cartão **FT8 (radioamadores)** e clique em **Sintonizar**. No Demo, use 14,074 MHz. É preciso uma antena para ondas curtas.
+- O relógio do computador não precisa estar certo: se estiver errado, o aplicativo ainda lê as mensagens e avisa.
+- O radar agora se afasta até o outro lado do mundo, com a direção de cada estação FT8 na tabela.
+- Medido com 60 gravações reais de outros receptores: leu 90% das mensagens que o programa WSJT-X leu nelas. Ainda falta confirmar com um HackRF: [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).
+
 ## Versão 38
 
 - **Acesso remoto:** ouça e controle o rádio de outro navegador, como o do celular, por um convite criado em **Rádio → Compartilhar este rádio…**. A conexão é direta e cifrada, sem servidor. Nesta versão, os dois aparelhos precisam estar na mesma rede.

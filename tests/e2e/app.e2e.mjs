@@ -204,8 +204,8 @@ test("Comparing antennas alternates them, stops when the gain changes and gives 
   await page.click("#btnQuickAdsb");
   await waitText("adsbTopCount", /3/);
   await page.fill("#antennaNameB", "Antena 6");
-  await page.evaluate(() => (document.querySelector("#antennaDuration option").value = "1"));
-  await page.selectOption("#antennaDuration", "1");
+  await page.evaluate(() => (document.querySelector("#antennaDuration option").value = "2"));
+  await page.selectOption("#antennaDuration", "2");
   const measure = async (letter, frames) => {
     await page.click(`#btnMeasure${letter}`);
     await feedAircraft(frames);
@@ -278,6 +278,23 @@ test("The Demo radiosonde reaches its panel and the map", async () => {
   assert.equal(await page.locator("#radarAcTableBody tr").count(), 1);
   await page.click("#btnDecClear");
   assert.match(await text("sondeCountBadge"), /^0 sondas/);
+});
+
+test("The Demo FT8 stations reach their list and the map", async () => {
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  await openTab("decoders");
+  await page.click("#btnQuickFt8");
+  await waitText("ft8Status", /^Ouvindo/);
+  await page.waitForFunction(() => /Q[1-7][A-Z]+/.test(document.getElementById("ft8List").textContent), null, { timeout: 45_000 });
+  await waitText("ft8Status", /[1-9]\d* mensagens/);
+  assert.match(await text("ft8List"), /[A-R]{2}\d\d · [\d.]+ km · 14\.074 MHz/);
+  await page.click("#btnOpenMapFromFt8");
+  await waitText("radarCountBadge", /[1-9]\d* FT8/);
+  await page.click("#radarAcTableBody tr");
+  await waitText("radarInfo", /Q[1-7][A-Z]+ \(FT8\)/);
+  await page.click("#btnDecClear");
+  assert.match(await text("ft8CountBadge"), /^0 estações/);
 });
 
 test("A manual recording appears in the list", async () => {

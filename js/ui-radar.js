@@ -1,10 +1,11 @@
-// ADS-B, AIS and radiosonde lists, ACARS feed and radar map
+// ADS-B, AIS, radiosonde and FT8 lists, ACARS feed and radar map
 import { formatNumber, formatTime, onLanguageChange, t } from "./i18n.js";
 import { AdsbTracker } from "./adsb.js";
 import { NAV_STATUS, VesselTracker, shipTypeName } from "./ais.js";
 import { $, escapeHtml, setActive } from "./dom.js";
-import { RadarMapView } from "./map.js";
+import { RadarMapView, haversineKm } from "./map.js";
 import { SondeTracker } from "./rs41.js";
+import { Ft8Tracker, PERIOD_SEC } from "./ft8.js";
 import { loadRadarReference, parseRadarReference, saveRadarReference } from "./radar-ref.js";
 import { state } from "./state.js";
 
@@ -26,6 +27,9 @@ export function createRadarPanel({
   const aisList = $("aisList");
   const sondeCountBadge = $("sondeCountBadge");
   const sondeList = $("sondeList");
+  const ft8CountBadge = $("ft8CountBadge");
+  const ft8Status = $("ft8Status");
+  const ft8List = $("ft8List");
   const acarsCountBadge = $("acarsCountBadge");
   const acarsFeed = $("acarsFeed");
   const btnRadarEngine = $("btnRadarEngine");
@@ -37,6 +41,7 @@ export function createRadarPanel({
   const adsbTracker = new AdsbTracker({ ttlMs: 90_000 });
   const vesselTracker = new VesselTracker();
   const sondeTracker = new SondeTracker();
+  const ft8Tracker = new Ft8Tracker();
 
   const radarMap = new RadarMapView({
     canvasEl: $("radarCanvas"),
@@ -90,6 +95,7 @@ export function createRadarPanel({
   function applyReference(ref) {
     reference = ref;
     radarMap.setReference(ref.lat, ref.lon, ref.label);
+    if (ft8Tracker.size > 0) refreshFt8Ui(); // the distances change
     radarMap.centerOn();
     onReferenceChange(ref);
   }
@@ -314,6 +320,73 @@ export function createRadarPanel({
     refreshSondeUi();
   }
 
+  $("btnOpenMapFromFt8").addEventListener("click", () => {
+    setViewMode("map");
+    radarMap.showFt8Stations();
+  });
+
+  function refreshFt8Ui() {
+    const list = ft8Tracker.getStations();
+    radarMap.setFt8Stations(list);
+    ft8CountBadge.textContent = list.length === 1 ? t("1 estação") : t("{n} estações", { n: list.length });
+    if (list.length === 0) {
+      ft8List.innerHTML = `<p class="empty-msg">${t("Nenhuma estação ainda. É preciso uma antena para ondas curtas (no Demo, use 14,074 MHz).")}</p>`;
+    } else {
+      ft8List.innerHTML = "";
+      for (const s of list.slice(0, 200)) {
+        const el = document.createElement("div");
+        el.className = "adsb-mini-item";
+        const details = [
+          s.grid && `${s.grid} · ${formatNumber(Math.round(haversineKm(reference.lat, reference.lon, s.lat, s.lon)))} km`,
+          `${(s.dialHz / 1e6).toFixed(3)} MHz`,
+          t("ouvida às {time}", { time: formatTime(s.lastSeen) }),
+        ];
+        el.innerHTML = `
+          <div class="aprs-top">
+            <span>${escapeHtml(s.call)}</span>
+            <span>${s.snrDb} dB</span>
+          </div>
+          <div class="aprs-info">${escapeHtml(s.text)}</div>
+          <div class="aprs-path">${escapeHtml(details.filter(Boolean).join(" · "))}</div>
+        `;
+        el.addEventListener("click", () => {
+          setViewMode("map");
+          radarMap.showFt8Stations(s.call);
+        });
+        ft8List.appendChild(el);
+      }
+    }
+    showFt8Status();
+    updateDecoderBadgeCount();
+  }
+
+  function handleFt8Messages(messages) {
+    for (const m of messages) ft8Tracker.update(m);
+    refreshFt8Ui();
+  }
+
+  function showFt8Status() {
+    const s = state.ft8Status;
+    let text = t("Sintonize em USB uma das frequências do FT8.");
+    if (s?.active) {
+      if (s.periods === 0) text = t("Ouvindo. As primeiras mensagens levam até {n} segundos.", { n: 2 * PERIOD_SEC });
+      else text = s.lastCount === 1 ? t("Ouvindo: 1 mensagem nos últimos 15 segundos.") : t("Ouvindo: {n} mensagens nos últimos 15 segundos.", { n: s.lastCount });
+      // Recordings and the Demo have no clock to compare
+      const error = ["hackrf", "rtlsdr"].includes(state.deviceType) ? ft8Tracker.getClockError() : null;
+      if (error !== null && Math.abs(error) >= 2) {
+        const seconds = formatNumber(Math.abs(error), 0, 0);
+        text += ` ${error > 0 ? t("O relógio deste computador parece {n} s adiantado.", { n: seconds }) : t("O relógio deste computador parece {n} s atrasado.", { n: seconds })}`;
+      }
+    }
+    if (ft8Status.textContent !== text) ft8Status.textContent = text;
+  }
+
+  function updateFt8Status(status) {
+    const last = state.ft8Status;
+    state.ft8Status = status;
+    if (last?.active !== status.active || last.periods !== status.periods) showFt8Status();
+  }
+
   function renderAcarsFeed() {
     acarsCountBadge.textContent = `${state.acarsMessages.length} msg`;
     if (state.acarsMessages.length === 0) {
@@ -344,6 +417,7 @@ export function createRadarPanel({
   setInterval(() => {
     if (vesselTracker.size > 0) refreshAisUi(); // drops the ones not heard for long
     if (sondeTracker.size > 0) refreshSondeUi();
+    if (ft8Tracker.size > 0) refreshFt8Ui();
   }, 30_000);
 
   onLanguageChange(() => {
@@ -351,9 +425,10 @@ export function createRadarPanel({
     refreshAdsbUi();
     refreshAisUi();
     refreshSondeUi();
+    refreshFt8Ui();
     renderAcarsFeed();
     refMsg.textContent = "";
   });
 
-  return { adsbTracker, vesselTracker, radarMap, setViewMode, getReference: () => reference, openReferenceForm, handleAdsbFrames, refreshAdsbUi, refreshAisUi, handleAisMessages, sondeTracker, refreshSondeUi, handleSondeFrames, renderAcarsFeed };
+  return { adsbTracker, vesselTracker, radarMap, setViewMode, getReference: () => reference, openReferenceForm, handleAdsbFrames, refreshAdsbUi, refreshAisUi, handleAisMessages, sondeTracker, refreshSondeUi, handleSondeFrames, ft8Tracker, refreshFt8Ui, handleFt8Messages, updateFt8Status, renderAcarsFeed };
 }
