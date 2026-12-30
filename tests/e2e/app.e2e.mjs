@@ -1022,6 +1022,7 @@ test("Remote access: listen only, until the owner allows more", async () => {
   await page.click("#btnRemoteShare");
   await page.check("#remoteControlToggle");
   await visitor.waitForFunction(() => !/só ouvir/.test(document.getElementById("statusText").textContent));
+  assert.equal(await visitor.locator("#errorBanner").isVisible(), false);
   await visitor.click('.mode-btn[data-mode="AM"]');
   await page.waitForFunction(() => window.__sdrApp.state.mode === "AM");
   // The visitor leaves

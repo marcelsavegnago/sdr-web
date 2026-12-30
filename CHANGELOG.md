@@ -9,6 +9,8 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 - **Acesso remoto de fora de casa:** ao criar o convite, marque **Os aparelhos estão em redes diferentes**. O convite e a resposta continuam sendo trocados à mão, então alguém precisa estar no computador do rádio a cada acesso.
 - Com a opção marcada, os dois navegadores consultam um servidor público da Cloudflare só para descobrir o próprio endereço de internet. O som e os controles seguem direto entre eles, cifrados. Desmarcada, como vem, nenhum serviço externo é usado.
 - Algumas redes, principalmente de celular, bloqueiam a conexão direta. Nelas, o acesso não funciona. Falta testar entre duas redes de verdade.
+- O acesso remoto na mesma rede foi testado com um HackRF, entre duas abas do mesmo computador: som, sintonia e ganho funcionaram, sem perdas na recepção.
+- O aviso "O dono do rádio só permitiu ouvir" some quando o dono libera o controle.
 
 ## Versão 38
 

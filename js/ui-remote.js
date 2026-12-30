@@ -148,6 +148,7 @@ export function createRemotePanel({ audioPlayer, getSettings, getRadio, applyCom
     session.applying = true;
     visitor.showState(state);
     session.applying = false;
+    if (state.canControl && session.state && !session.state.canControl) hideError(); // the "listen only" notice
     session.state = state;
     session.base = getSettings();
   }
