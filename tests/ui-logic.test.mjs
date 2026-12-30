@@ -159,6 +159,17 @@ test("Saved APRS preset moves to the Brazilian frequency, unless the user change
   }
 });
 
+test("Saved ISS image preset moves to the current frequency, unless the user changed it", () => {
+  const old = { id: "mem-iss-sstv", mode: "NFM", bandwidthHz: 12_500, group: "Satélites" };
+  for (const [name, freqHz, expected] of [
+    ["ISS SSTV 145.800 MHz", 145_800_000, 437_550_000],
+    ["Minha ISS", 145_800_000, 145_800_000],
+  ]) {
+    const store = new MemoryStore({ storage: { getItem: () => JSON.stringify([{ ...old, name, freqHz }]), setItem() {} } });
+    assert.equal(store.getById("mem-iss-sstv").freqHz, expected);
+  }
+});
+
 test("Saved NOAA 19 preset is relabelled as Demo only, unless the user renamed it", () => {
   const old = { id: "mem-noaa-19", freqHz: 137_100_000, mode: "NFM", bandwidthHz: 38_000, group: "Satélites" };
   for (const [name, expected] of [

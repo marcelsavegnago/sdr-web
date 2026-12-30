@@ -203,7 +203,7 @@ test("End-to-end Demo -> DspEngine decodes ISS SSTV at 145.800 MHz and NOAA APT 
 });
 
 test("Memory migration merges mem-iss-sstv and mem-noaa-19 into older stored memory lists", () => {
-  assert.ok(DEFAULT_MEMORIES.some((m) => m.id === "mem-iss-sstv" && m.freqHz === 145_800_000));
+  assert.ok(DEFAULT_MEMORIES.some((m) => m.id === "mem-iss-sstv" && m.freqHz === 437_550_000));
   assert.ok(DEFAULT_MEMORIES.some((m) => m.id === "mem-noaa-19" && m.freqHz === 137_100_000));
 
   const map = new Map();

@@ -10,6 +10,7 @@ export const EVENT_TYPES = Object.freeze({
   ship: "Navio (AIS)",
   pager: "Pager",
   sonde: "Radiossonda",
+  satellite: "Satélite",
   sensor: "Sensor 433 MHz",
   rds: "Emissora FM",
   subtone: "Subtom",

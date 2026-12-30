@@ -2101,3 +2101,67 @@ button:disabled {
     height: 40px;
   }
 }
+
+/* Satellites */
+.sat-place,
+.sat-option,
+.sstv-kept {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.sat-place,
+.sat-option {
+  margin-bottom: 6px;
+}
+
+.sat-option select {
+  width: auto;
+  min-width: 0;
+  max-width: 65%;
+}
+
+.sat-live {
+  margin: 6px 0;
+  padding: 8px;
+  border: 1px solid #34d399;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.sat-live button,
+.sat-pass button {
+  margin-top: 6px;
+}
+
+.sat-list,
+.sstv-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin-bottom: 6px;
+}
+
+.sat-pass {
+  padding: 6px 8px;
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.sstv-kept img {
+  display: block;
+  width: 96px;
+  border-radius: 4px;
+}
+
+.sstv-kept span {
+  flex: 1;
+  color: var(--muted);
+}

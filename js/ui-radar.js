@@ -31,6 +31,7 @@ export function createRadarPanel({
   const btnRadarClearTrails = $("btnRadarClearTrails");
 
   let reference = loadRadarReference(globalThis.localStorage);
+  const referenceListeners = [];
 
   const adsbTracker = new AdsbTracker({ ttlMs: 90_000 });
   const vesselTracker = new VesselTracker();
@@ -89,6 +90,12 @@ export function createRadarPanel({
     reference = ref;
     radarMap.setReference(ref.lat, ref.lon, ref.label);
     radarMap.centerOn();
+    referenceListeners.forEach((fn) => fn(ref));
+  }
+
+  function openReference() {
+    setViewMode("map");
+    if (refForm.classList.contains("hidden")) $("btnRadarRef").click();
   }
 
   applyReference(reference);
@@ -337,5 +344,5 @@ export function createRadarPanel({
     refMsg.textContent = "";
   });
 
-  return { adsbTracker, vesselTracker, radarMap, setViewMode, refreshAdsbUi, refreshAisUi, handleAisMessages, sondeTracker, refreshSondeUi, handleSondeFrames, renderAcarsFeed };
+  return { adsbTracker, vesselTracker, radarMap, setViewMode, refreshAdsbUi, refreshAisUi, handleAisMessages, sondeTracker, refreshSondeUi, handleSondeFrames, renderAcarsFeed, getReference: () => reference, onReferenceChange: (fn) => referenceListeners.push(fn), openReference };
 }

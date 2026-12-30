@@ -4,6 +4,14 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 40
+
+- **Satélites:** o novo cartão, na aba Decodif., mostra quando a Estação Espacial e outros satélites passam sobre você nas próximas 24 horas, em que direção e a que altura. A sua posição não sai do navegador.
+- **Sintonia automática:** se você marcar a opção, o aplicativo sintoniza cada passagem, corrige a frequência enquanto o satélite se move (efeito Doppler) e depois volta ao canal ou ao scanner de antes.
+- **Imagens da Estação Espacial:** o botão e o canal pronto passam para 437,550 MHz, a frequência das séries de 2026. Antes era 145,800 MHz.
+- As imagens SSTV recebidas ficam guardadas no navegador, com data e frequência. Antes, cada imagem apagava a anterior.
+- As passagens foram conferidas com outro programa de órbitas. A recepção de um satélite de verdade ainda não foi testada: [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).
+
 ## Versão 37
 
 - O Mapa Dark volta a mostrar as ruas. O serviço que fornecia as imagens (CARTO) passou a exigir uma chave, e o mapa mostrava só o aviso "API KEY REQUIRED". Agora elas vêm do OpenStreetMap, escurecidas pelo aplicativo.
