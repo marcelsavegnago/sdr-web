@@ -4,6 +4,10 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 35
+
+- O componente do mapa de ruas (Leaflet) agora vem junto com o aplicativo, e não mais de um site externo. Só as imagens do mapa continuam vindo de fora.
+
 ## Versão 34
 
 - **Interface em português, inglês e espanhol.** O SDR Web abre no idioma do navegador, e em inglês quando esse idioma não está disponível. Para trocar, use **Idioma**, na aba Visual: a mudança vale na hora, sem parar a recepção, e fica guardada.
