@@ -605,6 +605,8 @@ export default {
   "Apresentação entre avião e solo": "Introduction between aircraft and ground",
   "Dados sem texto ({n} bytes)": "Data without text ({n} bytes)",
   "Quadros por canal (MHz): {list}": "Frames per channel (MHz): {list}",
+  "Percebidas, mas sem leitura (MHz): {list}. O sinal chega, mas fraco ou com interferência.": "Noticed but not readable (MHz): {list}. The signal arrives, but weak or with interference.",
+  "Nenhuma transmissão VDL2 percebida até agora.": "No VDL2 transmission noticed so far.",
   "no solo": "on the ground",
   "Estação {address}": "Station {address}",
   "VDL2 (aviação)": "VDL2 (aviation)",

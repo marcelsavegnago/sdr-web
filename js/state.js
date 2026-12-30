@@ -44,6 +44,8 @@ export const state = {
   pocsagMessages: [],
   vdl2Messages: [],
   vdl2Channels: new Map(), // frequency -> frames received
+  vdl2Unread: new Map(), // frequency -> transmissions noticed that could not be read
+  vdl2Listening: false,
   ft8Messages: [],
   ft8Status: null,
   viewMode: "spectrum",

@@ -4,6 +4,10 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 46
+
+- **VDL2:** o cartão agora avisa enquanto nada foi percebido e conta, em cada canal, as transmissões que o rádio percebeu mas não conseguiu ler. Assim dá para saber se não há sinal ou se ele chega fraco demais.
+
 ## Versão 45
 
 - **Fotos da Terra pelo Meteor-M N2-4:** decodifica as imagens que esse satélite russo envia em 137,900 MHz enquanto passa sobre você, em cores ou um canal de cada vez, com opção de realçar o contraste, girar e baixar em PNG.
