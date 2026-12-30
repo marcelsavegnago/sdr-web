@@ -7,6 +7,8 @@ import { WavRecorder } from "./wav.js";
 
 const MIN_EVENT_SEC = 0.6; // shorter openings are noise, and are not recorded either
 
+const DMR_FOUND_SEC = 2; // by then, a DMR transmission was already recognized
+
 export function createChannelsPanel({ audioRate, getTunedFreqHz, recordingSource, onChange, onRecording, onTransmission, tuneTo, showError }) {
   const list = $("watchList");
   const btnAdd = $("btnWatchAdd");
@@ -17,9 +19,10 @@ export function createChannelsPanel({ audioRate, getTunedFreqHz, recordingSource
 
   function endTransmission(channel, rx) {
     if (rx.openSec >= MIN_EVENT_SEC) {
-      onTransmission({ channel, startedAt: rx.startedAt, durationSec: rx.openSec, peakSnrDb: rx.peakSnrDb });
+      onTransmission({ channel, startedAt: rx.startedAt, durationSec: rx.openSec, peakSnrDb: rx.peakSnrDb, dmr: rx.dmr });
     }
     rx.openSec = 0;
+    rx.dmr = false;
   }
 
   function setStatus(rx, text, open) {
@@ -82,7 +85,7 @@ export function createChannelsPanel({ audioRate, getTunedFreqHz, recordingSource
     for (const channel of state.watch) {
       if (live.has(channel.freqHz)) continue;
       const recorder = new WavRecorder(audioRate, onRecording);
-      const rx = { channel, recorder, ...createRow(channel), openSec: 0, startedAt: 0, peakSnrDb: 0 };
+      const rx = { channel, recorder, ...createRow(channel), openSec: 0, startedAt: 0, peakSnrDb: 0, dmr: false };
       setStatus(rx, t("sem recepção"), false);
       live.set(channel.freqHz, rx);
       list.append(rx.row);
@@ -99,8 +102,11 @@ export function createChannelsPanel({ audioRate, getTunedFreqHz, recordingSource
       const rx = live.get(r.freqHz);
       if (!rx) continue; // removed while the block was being processed
       const { channel, recorder } = rx;
-      setStatus(rx, !r.inBand ? t("fora da faixa recebida") : r.open ? t("recebendo · {db} dB", { db: r.snrDb.toFixed(0) }) : t("em silêncio"), r.open);
-      recorder.push(r.audio || new Float32Array(0), r.open, {
+      const receiving = `${t("recebendo · {db} dB", { db: r.snrDb.toFixed(0) })}${r.dmr ? " · DMR" : ""}`;
+      setStatus(rx, !r.inBand ? t("fora da faixa recebida") : r.open ? receiving : t("em silêncio"), r.open);
+      // Digital noise is not worth a file; a longer recording has something else before it
+      if (r.dmr && recorder.durationSec < DMR_FOUND_SEC) recorder.discard();
+      recorder.push(r.audio || new Float32Array(0), r.open && !r.dmr, {
         freqHz: channel.freqHz,
         mode: channel.mode,
         bandwidthHz: channel.bandwidthHz,
@@ -113,6 +119,7 @@ export function createChannelsPanel({ audioRate, getTunedFreqHz, recordingSource
           rx.peakSnrDb = 0;
         }
         rx.openSec += r.audio.length / audioRate;
+        rx.dmr = r.dmr;
         rx.peakSnrDb = Math.max(rx.peakSnrDb, r.snrDb);
         // The tuned channel is already being heard
         if (channel.listen && channel.freqHz !== getTunedFreqHz()) mixer.add(channel.freqHz, r.audio);

@@ -385,6 +385,20 @@ test("The Demo DMR repeater shows its network and who is on the air, without the
   await waitText("dmrCalls", /fala de \d,\d s/);
   await page.click("#btnDecClear");
   assert.equal(await page.isVisible("#dmrCalls"), false);
+
+  await waitText("dmrTotals", /Falas em 438\.5000 MHz: Canal 2: 1 \(\d s\)/);
+  await openTab("radio");
+  await page.click("#btnWatchAdd");
+  await waitText("watchList", /recebendo · \d+ dB · DMR/);
+  await page.waitForTimeout(1000);
+  await page.click("#btnDisconnect");
+  await waitText("dmrBadge", /SEM SINAL/);
+  assert.equal(await text("recCount"), "0");
+  // What the Demo showed goes away when another source comes in
+  assert.equal(await text("dmrColor"), "5");
+  await page.setInputFiles("#iqFileInput", new URL("../captures/adsb-weak.sigmf", import.meta.url).pathname);
+  await waitText("dmrColor", /^—$/);
+  assert.equal(await page.evaluate(() => window.__sdrApp.state.dmrCalls.length + window.__sdrApp.state.dmrTotals.size), 0);
 });
 
 test("The Demo radiosonde reaches its panel and the map", async () => {

@@ -562,6 +562,7 @@ function clearLiveReadings() {
   spectrumView.clearSpectrum();
   signals.updateSubtoneUi(null);
   resetDecoders("rds");
+  decoders.dmrSignalLost();
 }
 
 function setStereoStatus(text) {
@@ -1686,14 +1687,14 @@ const channels = createChannelsPanel({
   showError,
   onChange: () => syncDspConfig(),
   onRecording: addRecording,
-  onTransmission: ({ channel, startedAt, durationSec, peakSnrDb }) =>
+  onTransmission: ({ channel, startedAt, durationSec, peakSnrDb, dmr }) =>
     events.add({
       type: "channel",
       at: startedAt,
       freqHz: channel.freqHz,
       mode: channel.mode,
       text: channel.name || t("Transmissão em {mhz} MHz", { mhz: (channel.freqHz / 1e6).toFixed(3) }),
-      detail: `SNR ${peakSnrDb.toFixed(0)} dB · ${formatNumber(durationSec, 1, 1)} s`,
+      detail: `SNR ${peakSnrDb.toFixed(0)} dB · ${formatNumber(durationSec, 1, 1)} s${dmr ? " · DMR" : ""}`,
     }),
   tuneTo: async (freqHz, mode, bandwidthHz) => {
     if (scanner.running) scanner.stop();

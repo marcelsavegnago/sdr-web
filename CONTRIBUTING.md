@@ -13,7 +13,7 @@ These parts have never been confirmed with a real device or signal:
 | **RTL-SDR** with an R820T or R820T2 tuner | The dongle. Tuning to an FM station is already a useful test. The RTL-SDR Blog V4 and V4L do not work yet |
 | **Ships (AIS)** | A HackRF or RTL-SDR near the sea or a river with commercial traffic |
 | **Pagers (POCSAG)** | A pager network in range, such as DAPNET, the amateur radio network on 439.9875 MHz |
-| **Digital radio (DMR)** | A DMR repeater in range, with someone talking. The color code has been read from a real repeater: voice activity and the network number still need confirmation. Do not attach the capture, which is someone else's communication |
+| **Digital radio (DMR)** | A DMR Tier III network in range, the kind that announces its number. The color code and voice activity are confirmed: the network number is still missing. Do not attach the capture, which is someone else's communication |
 | **Aircraft messages (VDL2)** | A HackRF or RTL-SDR with an antenna for the airband, near an airport or a busy route, on 136.975 MHz |
 | **Weather balloons (RS41)** | A HackRF or RTL-SDR with an antenna for 400 MHz, in range of a weather station that launches Vaisala RS41 radiosondes |
 | **Satellites** | A HackRF or RTL-SDR with an antenna for 137 MHz (Meteor-M images) or 437 MHz and a view of the sky, during a pass shown in the Satellites card |
