@@ -73,6 +73,9 @@ const ASSETS = [
   "./js/noise.js",
   "./js/stereo.js",
   "./js/ui-noise.js",
+  "./js/remote-protocol.js",
+  "./js/remote-link.js",
+  "./js/ui-remote.js",
 ];
 
 self.addEventListener("install", (event) => {

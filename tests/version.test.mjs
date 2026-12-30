@@ -39,3 +39,8 @@ test("The page loads no code from other sites, and Leaflet is the published 1.9.
     assert.ok(sw.includes(`"./vendor/leaflet/${file}"`), `${file} missing from sw.js`);
   }
 });
+
+test("No two elements of the page share an id", async () => {
+  const ids = [...(await read("index.html")).matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), []);
+});

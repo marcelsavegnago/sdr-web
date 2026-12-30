@@ -85,7 +85,7 @@ export function createAntennasPanel({ isReady, radioKey, receivedSeconds, onResu
       button.classList.toggle("btn-primary", next);
       button.classList.toggle("btn-ghost", !next);
     });
-    $("antennaPowerNote").classList.toggle("hidden", !state.device?.antennaPower);
+    $("antennaSwapNote").classList.toggle("hidden", !state.device?.antennaPower);
 
     const r = test.result();
     table.classList.toggle("hidden", !test.measurements.length);
