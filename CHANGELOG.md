@@ -4,6 +4,10 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 37
+
+- O Mapa Dark volta a mostrar as ruas. O serviço que fornecia as imagens (CARTO) passou a exigir uma chave, e o mapa mostrava só o aviso "API KEY REQUIRED". Agora elas vêm do OpenStreetMap, escurecidas pelo aplicativo.
+
 ## Versão 35
 
 - O componente do mapa de ruas (Leaflet) agora vem junto com o aplicativo, e não mais de um site externo. Só as imagens do mapa continuam vindo de fora.

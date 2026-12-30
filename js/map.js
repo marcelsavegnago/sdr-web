@@ -1,7 +1,7 @@
 // Interactive Radar & Map View (ADS-B Aircraft + AIS Ships + APRS Stations)
 // Dual Engine:
 //   1) Built-in HiDPI Vector Radar Canvas (works 100% offline / PWA, zero CDN dependency)
-//   2) Leaflet + CartoDB Dark Matter (when online & window.L loaded gracefully)
+//   2) Leaflet + OpenStreetMap tiles, darkened in styles.css (when online & window.L loaded gracefully)
 
 import { formatNumber, t } from "./i18n.js";
 import { DEFAULT_RADAR_REF } from "./adsb.js";
@@ -229,10 +229,11 @@ export class RadarMapView {
       zoomControl: true,
       attributionControl: true,
     });
-    L.tileLayer("https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png", {
-      attribution: "&copy; OpenStreetMap &copy; CARTO",
-      subdomains: "abcd",
-      maxZoom: 18,
+    // No key needed. The rules ask for this exact URL, the visible credit and normal browser
+    // caching, with no download for offline use: https://operations.osmfoundation.org/policies/tiles/
+    L.tileLayer("https://tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      maxZoom: 19,
     }).addTo(this._leafletMap);
 
     // Reference position marker

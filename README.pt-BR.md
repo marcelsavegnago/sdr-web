@@ -109,7 +109,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 | **NOAA APT** | Demodula a subportadora AM de 2400 Hz e sincroniza com Sync A/B. Alterne entre as paletas preto e branco, falsa cor MSA e infravermelho térmico e baixe a imagem em PNG. A NOAA desligou os satélites APT (15, 18 e 19) em 2025, então ele funciona com o sinal simulado do Modo Demo. | 137,100 MHz NFM alargado (Demo) |
 
 - **Mapa Radar interativo:** alterne entre as visões **Espectro**, **Mapa Radar** e **Dividido**. Os marcadores de aeronaves giram conforme a proa e deixam trilhas de voo; a tabela ao lado mostra altitude, velocidade, proa e distância, e navios e estações APRS aparecem no mesmo mapa.
-- **Dois mecanismos de mapa:** um mapa escuro online com **Leaflet** e CARTO Dark Matter, ou um **radar vetorial offline** integrado que não precisa de internet. Use o botão **Referência** para definir a posição do seu receptor, salva apenas no seu navegador; o padrão é a localização pública do Aeroporto de Ribeirão Preto (SBRP).
+- **Dois mecanismos de mapa:** um mapa escuro online com **Leaflet** e OpenStreetMap, ou um **radar vetorial offline** integrado que não precisa de internet. Use o botão **Referência** para definir a posição do seu receptor, salva apenas no seu navegador; o padrão é a localização pública do Aeroporto de Ribeirão Preto (SBRP).
 - **ADS-B em um clique:** o botão **✈ Radar ADS-B** sintoniza 1090 MHz, configura 2 MSPS, aplica ganho alto de recepção, ativa o decodificador e abre o radar (visão dividida em telas maiores).
 - **Exportação dos decodificadores:** exporte as mensagens decodificadas em TXT ou JSON.
 
@@ -309,4 +309,4 @@ Para adicionar um idioma, copie [`js/lang/en.js`](js/lang/en.js), traduza os val
 
 Distribuído sob a [Licença MIT](LICENSE). Copyright (c) 2026 Marcel Savegnago.
 
-O mapa online opcional usa o [Leaflet](https://leafletjs.com/) e dados de mapa dos colaboradores do [OpenStreetMap](https://www.openstreetmap.org/copyright), com blocos da [CARTO](https://carto.com/attributions).
+O mapa online opcional usa o [Leaflet](https://leafletjs.com/) e dados de mapa dos colaboradores do [OpenStreetMap](https://www.openstreetmap.org/copyright), com blocos do [servidor padrão do OpenStreetMap](https://operations.osmfoundation.org/policies/tiles/).

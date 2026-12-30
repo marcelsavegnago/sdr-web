@@ -109,7 +109,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 | **NOAA APT** | Demodulates the 2400 Hz AM subcarrier and locks onto Sync A/B. Switch between black-and-white, MSA false-color, and thermal IR palettes, then download a PNG. NOAA shut down its APT satellites (15, 18, and 19) in 2025, so this works with the simulated Demo signal. | 137.100 MHz wide NFM (Demo) |
 
 - **Interactive radar map:** switch between **Spectrum**, **Radar Map**, and **Split** views. Aircraft markers rotate with their heading and leave flight trails; the accompanying table lists altitude, speed, heading, and distance, and ships and APRS stations appear on the same map.
-- **Two map engines:** an online dark map powered by **Leaflet** and CARTO Dark Matter, or a built-in **offline vector radar** that needs no internet connection. Use the **Reference** button to set your receiver position, which is stored only in your browser; the default is the public location of Ribeirão Preto Airport (SBRP).
+- **Two map engines:** an online dark map powered by **Leaflet** and OpenStreetMap, or a built-in **offline vector radar** that needs no internet connection. Use the **Reference** button to set your receiver position, which is stored only in your browser; the default is the public location of Ribeirão Preto Airport (SBRP).
 - **One-click ADS-B:** the **✈ ADS-B Radar** button tunes to 1090 MHz, sets 2 MSPS, applies high receiver gain, enables the decoder, and opens the radar (split view on larger screens).
 - **Decoder exports:** export decoded messages as TXT or JSON.
 
@@ -309,4 +309,4 @@ To add a language, copy [`js/lang/en.js`](js/lang/en.js), translate the values (
 
 Released under the [MIT License](LICENSE). Copyright (c) 2026 Marcel Savegnago.
 
-The optional online map uses [Leaflet](https://leafletjs.com/) and map data by [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, with tiles from [CARTO](https://carto.com/attributions).
+The optional online map uses [Leaflet](https://leafletjs.com/) and map data by [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, with tiles from the [OpenStreetMap standard server](https://operations.osmfoundation.org/policies/tiles/).

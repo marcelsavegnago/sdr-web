@@ -74,9 +74,14 @@ test("Demo connects through the worker, decodes RDS and disconnects", async () =
 });
 
 test("The street map opens with the bundled Leaflet and goes back to the radar", async () => {
+  const outside = [];
+  page.on("request", (r) => /^https?:\/\/(?!127\.0\.0\.1)/.test(r.url()) && outside.push(r.url()));
   await page.click('.view-btn[data-view-mode="map"]');
   await page.click("#btnRadarEngine");
   await page.waitForSelector("#leafletMap .leaflet-control-zoom");
+  assert.ok(outside.length > 0);
+  for (const url of outside) assert.match(url, /^https:\/\/tile\.openstreetmap\.org\/\d+\/\d+\/\d+\.png$/);
+  assert.match(await page.locator("#leafletMap .leaflet-control-attribution").textContent(), /© OpenStreetMap contributors/);
   // leaflet.css is applied
   assert.equal(await page.locator("#leafletMap .leaflet-tile-pane").evaluate((el) => getComputedStyle(el).position), "absolute");
   await page.click("#btnRadarEngine");
