@@ -298,7 +298,7 @@ Si modificas archivos de la aplicación para publicarla, aumenta en 1 la versió
 
 ## Contribuir
 
-Los informes de errores y las pull requests son bienvenidos en [GitHub Issues](https://github.com/marcelsavegnago/sdr-web/issues). Mantén el proyecto como solo recepción, sin dependencias y sin compilación, y ejecuta las pruebas antes de enviar cambios. Elimina cualquier dato de ubicación personal de grabaciones, exportaciones o capturas de pantalla antes de adjuntarlos a una incidencia pública.
+Los informes de errores, las pruebas con radio y las pull requests son bienvenidos: consulta la [guía para contribuir](CONTRIBUTING.md) (en inglés) o [abre un informe](https://github.com/marcelsavegnago/sdr-web/issues/new/choose). RTL-SDR, AIS y POCSAG aún necesitan pruebas con dispositivos y señales reales. Mantén el proyecto como solo recepción, sin dependencias y sin compilación, y ejecuta las pruebas antes de enviar cambios. Elimina cualquier dato de ubicación personal de grabaciones, exportaciones o capturas de pantalla antes de adjuntarlos a una incidencia pública.
 
 ## Licencia
 

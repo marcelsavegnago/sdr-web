@@ -298,7 +298,7 @@ If you change application files for deployment, increase the version by 1 in [`j
 
 ## Contributing
 
-Bug reports and pull requests are welcome on [GitHub Issues](https://github.com/marcelsavegnago/sdr-web/issues). Please keep the project receive-only, dependency-free, and build-free, and run the test suite before submitting changes. Remove any personal location data from recordings, exports, or screenshots before attaching them to a public issue.
+Bug reports, radio tests, and pull requests are welcome: see the [contributing guide](CONTRIBUTING.md) or [open an issue](https://github.com/marcelsavegnago/sdr-web/issues/new/choose). RTL-SDR, AIS, and POCSAG still need testing with real devices and signals. Please keep the project receive-only, dependency-free, and build-free, and run the test suite before submitting changes. Remove any personal location data from recordings, exports, or screenshots before attaching them to a public issue.
 
 ## License
 
