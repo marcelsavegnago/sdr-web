@@ -117,7 +117,7 @@ export function createDecodersPanel({
   function renderAprsFeed() {
     aprsCountBadge.textContent = `${state.aprsPackets.length} pct`;
     if (state.aprsPackets.length === 0) {
-      aprsFeed.innerHTML = '<p class="empty-msg">Nenhum pacote AX.25 válido recebido (tente 144.390 MHz NFM).</p>';
+      aprsFeed.innerHTML = '<p class="empty-msg">Nenhum pacote AX.25 válido recebido (tente 145.570 MHz NFM no Brasil, ou 144.390 no Demo).</p>';
       return;
     }
     aprsFeed.innerHTML = "";
