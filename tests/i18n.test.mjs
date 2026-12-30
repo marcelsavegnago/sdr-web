@@ -6,6 +6,7 @@ import { EVENT_TYPES } from "../js/event-log.js";
 import {
   LANGUAGES, SOURCE_LANGUAGE, detectLanguage, formatNumber, loadLanguageChoice, saveLanguageChoice, setLanguage, t,
 } from "../js/i18n.js";
+import { SATELLITES } from "../js/satellites.js";
 import { DEFAULT_MEMORIES, memoryText, storedMemoryText } from "../js/memories.js";
 
 const read = (file) => readFile(new URL(`../${file}`, import.meta.url), "utf8");
@@ -41,6 +42,7 @@ async function codeTexts() {
   // Texts kept in lists, translated where they are shown
   out.push(...Object.values(EVENT_TYPES), ...NAV_STATUS, ...Array.from({ length: 100 }, (_, i) => shipTypeName(i)));
   out.push("Geral", "Faixa", ...DEFAULT_MEMORIES.flatMap((m) => [m.name, m.group]));
+  out.push(...SATELLITES.flatMap((s) => s.channels.map((c) => c.label)));
   return out.filter((s) => s && !SAME.test(s));
 }
 

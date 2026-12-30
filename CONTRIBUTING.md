@@ -14,6 +14,7 @@ These parts have never been confirmed with a real device or signal:
 | **Ships (AIS)** | A HackRF or RTL-SDR near the sea or a river with commercial traffic |
 | **Pagers (POCSAG)** | A pager network in range, such as DAPNET, the amateur radio network on 439.9875 MHz |
 | **Weather balloons (RS41)** | A HackRF or RTL-SDR with an antenna for 400 MHz, in range of a weather station that launches Vaisala RS41 radiosondes |
+| **Satellites** | A HackRF or RTL-SDR with an antenna for 437 MHz and a view of the sky, during a pass shown in the Satellites card |
 | **Amateur radio (FT8)** | A HackRF with a shortwave antenna, such as 10 meters of wire. It already works with recordings from other receivers |
 
 Tell us how it went with the [radio test form](https://github.com/marcelsavegnago/sdr-web/issues/new?template=2-radio-test.yml), even if everything worked or nothing appeared.
@@ -43,7 +44,7 @@ For a large change, open an issue first so we can agree on the approach.
 The project has three fixed rules:
 
 1. **Receive only.** No transmission code in the radio drivers.
-2. **No dependencies.** The only exception is Leaflet, used by the online map.
+2. **No dependencies.** The only exceptions are Leaflet, used by the online map, and satellite.js, used for orbits. Both are in `vendor/`.
 3. **No build step.** The files in the repository are the ones the browser runs.
 
 The [README](README.md#project-architecture) describes the modules and [how to run the app and the tests](README.md#running-locally-and-tests). Before opening a pull request:

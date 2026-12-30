@@ -76,5 +76,9 @@ export const formatNumber = (n, minDigits = 0, maxDigits = Math.max(minDigits, 3
 
 export const formatTime = (date) => new Date(date).toLocaleTimeString(formatLocale, { hourCycle: "h23" });
 
+/** Day of the week, hour and minute: for what happens in the next days. */
+export const formatDayTime = (date) =>
+  new Date(date).toLocaleString(formatLocale, { weekday: "short", hour: "2-digit", minute: "2-digit", hourCycle: "h23" });
+
 export const formatDateTime = (date) =>
   new Date(date).toLocaleString(formatLocale, { dateStyle: "short", timeStyle: "medium", hourCycle: "h23" });
