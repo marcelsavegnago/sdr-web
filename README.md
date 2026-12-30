@@ -98,6 +98,7 @@ All screenshots below were captured from the running app in **Demo** mode, using
 | --- | --- | --- |
 | **ADS-B** | Detects Mode-S preambles and PPM frames, verifies CRC-24, and decodes **DF17** callsigns, altitudes, CPR positions, speeds, headings, and vertical rates. Aircraft expire after 90 seconds of inactivity. | 1090 MHz, 2 MSPS |
 | **ACARS** | Demodulates 2400-baud MSK, checks parity and CRC-16, and extracts aircraft registration, flight, label, and message text. | 131.550 MHz AM |
+| **VDL2** | Receives VDL Mode 2, the newer digital network between aircraft and ground (D8PSK at 31.5 kbit/s). Decodes at once all of the 16 channels from 136.600 to 136.975 MHz that fit in the received band, corrects errors with Reed-Solomon, checks CRC-16, and shows addresses, ACARS messages, and the airports served by ground stations. Checked against a public recording of real traffic; not yet confirmed live. | 136.975 MHz |
 | **APRS** | Demodulates 1200-baud AFSK (Bell 202), validates HDLC and CRC-16, parses AX.25 packets, and plots stations on the map (uncompressed, compressed, and Mic-E positions). | 144.390 MHz NFM (Demo), 145.570 MHz in Brazil |
 | **AIS** | Receives both channels at once (9600-baud GMSK), checks CRC-16, and shows ships on the map with name, speed, course, type, and destination, plus base stations and buoys. Exports NMEA 0183. Tested with simulated signals only. | 161.975 and 162.025 MHz NFM |
 | **POCSAG** | Reads pagers at 512, 1200, and 2400 baud, correcting up to two bits per codeword (BCH): address, function, and text or numeric message. Tested with simulated signals only. | 439.9875 MHz NFM (Demo and the DAPNET amateur network) |
@@ -246,9 +247,11 @@ sdr-web/
 | [`js/aprs-position.js`](js/aprs-position.js) | APRS position formats |
 | [`js/adsb.js`](js/adsb.js) | ADS-B Mode-S decoder, position decoding, and aircraft tracker |
 | [`js/acars.js`](js/acars.js) | ACARS MSK demodulator and message parser |
+| [`js/vdl2.js`](js/vdl2.js) | VDL Mode 2 (aviation) decoder |
 | [`js/ais.js`](js/ais.js) | AIS receiver, message parser, and ship tracking |
 | [`js/pocsag.js`](js/pocsag.js) | POCSAG pager decoder |
 | [`js/rs41.js`](js/rs41.js) | RS41 radiosonde decoder and tracking |
+| [`js/reed-solomon.js`](js/reed-solomon.js) | Reed-Solomon error correction for RS41 and VDL2 |
 | [`js/fsk.js`](js/fsk.js) | Finds the start of transmissions for AIS and POCSAG |
 | [`js/map.js`](js/map.js) | Offline vector radar and Leaflet dark map |
 | [`vendor/leaflet/`](vendor/leaflet/) | Unmodified Leaflet 1.9.4, under its own [BSD 2-Clause license](vendor/leaflet/LICENSE) |

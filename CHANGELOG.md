@@ -4,6 +4,13 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 42
+
+- **Mensagens digitais de aviões (VDL2):** decodifica a rede que vem substituindo o ACARS, perto de 136 MHz. Mostra matrícula, voo e texto das mensagens, o endereço de quem fala com quem e os aeroportos que cada estação de solo atende.
+- Procura sozinho nos 16 canais de 136,600 a 136,975 MHz que couberem na faixa recebida, e mostra em quais chegou alguma coisa.
+- Canal pronto "VDL2 (aviação)", em 136,975 MHz, que também funciona no Demo.
+- Conferido com uma gravação pública de tráfego real, mas ainda não ao vivo. Se funcionar com o seu rádio, [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).
+
 ## Versão 37
 
 - O Mapa Dark volta a mostrar as ruas. O serviço que fornecia as imagens (CARTO) passou a exigir uma chave, e o mapa mostrava só o aviso "API KEY REQUIRED". Agora elas vêm do OpenStreetMap, escurecidas pelo aplicativo.

@@ -3,6 +3,7 @@ import { formatTime, onLanguageChange, t } from "./i18n.js";
 import { AIS_CHANNELS } from "./ais.js";
 import { $, setActive, escapeHtml, triggerDownload } from "./dom.js";
 import { state } from "./state.js";
+import { VDL2_COMMON_HZ } from "./vdl2.js";
 
 export function createDecodersPanel({
   radar,
@@ -43,6 +44,9 @@ export function createDecodersPanel({
   const aprsFeed = $("aprsFeed");
   const pocsagCountBadge = $("pocsagCountBadge");
   const pocsagFeed = $("pocsagFeed");
+  const vdl2CountBadge = $("vdl2CountBadge");
+  const vdl2Channels = $("vdl2Channels");
+  const vdl2Feed = $("vdl2Feed");
   const nmeaLines = []; // AIS messages as received, for the export
 
   function resetDecoders(which = "all") {
@@ -74,6 +78,11 @@ export function createDecodersPanel({
     if (which === "all" || which === "pocsag") {
       state.pocsagMessages = [];
       renderPocsagFeed();
+    }
+    if (which === "all" || which === "vdl2") {
+      state.vdl2Messages = [];
+      state.vdl2Channels.clear();
+      renderVdl2Feed();
     }
     if (which === "all" || which === "rs41") {
       sondeTracker.clear();
@@ -108,6 +117,7 @@ export function createDecodersPanel({
       sondeTracker.size +
       state.acarsMessages.length +
       state.pocsagMessages.length +
+      state.vdl2Messages.length +
       state.aprsPackets.length +
       state.ismSensors.size +
       (state.rds && state.rds.synced ? 1 : 0);
@@ -185,6 +195,64 @@ export function createDecodersPanel({
     }
   }
 
+  const vdl2Station = (kind, address) =>
+    kind === "all" ? t("todos") : kind === "ground" ? t("solo {address}", { address }) : `✈ ${address}`;
+
+  /** What a frame without text is about. */
+  function vdl2Summary(m) {
+    const parts = [];
+    if (m.airports) parts.push(t("Estação de solo que atende {airports}", { airports: m.airports.join(", ") }));
+    if (m.destination) parts.push(t("Avião com destino a {airport}", { airport: m.destination }));
+    if (m.location) parts.push(t("perto de {position}", { position: `${m.location.lat.toFixed(1)}, ${m.location.lon.toFixed(1)}` }));
+    if (m.frequenciesHz) parts.push(t("outros canais: {list} MHz", { list: m.frequenciesHz.map((hz) => (hz / 1e6).toFixed(3)).join(", ") }));
+    if (parts.length) return parts.join(" · ");
+    if (m.type === "XID") return t("Apresentação entre avião e solo");
+    return t("Dados sem texto ({n} bytes)", { n: m.size });
+  }
+
+  function renderVdl2Feed() {
+    vdl2CountBadge.textContent = `${state.vdl2Messages.length} msg`;
+    const channels = [...state.vdl2Channels].sort((a, b) => b[1] - a[1]);
+    vdl2Channels.classList.toggle("hidden", channels.length === 0);
+    vdl2Channels.textContent = t("Quadros por canal (MHz): {list}", { list: channels.map(([hz, n]) => `${(hz / 1e6).toFixed(3)}: ${n}`).join(" · ") });
+    if (state.vdl2Messages.length === 0) {
+      vdl2Feed.innerHTML = `<p class="empty-msg">${t("Nenhuma mensagem VDL2 (tente 136.975 MHz, perto de um aeroporto ou de uma rota).")}</p>`;
+      return;
+    }
+    vdl2Feed.innerHTML = "";
+    for (const m of state.vdl2Messages.slice(0, 40)) {
+      const el = document.createElement("div");
+      el.className = "acars-item";
+      const { acars } = m;
+      const title = acars ? [acars.registration, acars.flight].filter(Boolean).join(" · ") : vdl2Station(m.fromKind, m.from);
+      const details = [
+        `${vdl2Station(m.fromKind, m.from)} → ${vdl2Station(m.toKind, m.to)}`,
+        `${(m.freqHz / 1e6).toFixed(3)} MHz`,
+        m.onGround ? t("no solo") : "",
+        acars ? `Label ${acars.label}` : m.type,
+      ];
+      el.innerHTML = `
+        <div class="acars-meta">
+          <span>${escapeHtml(title)}</span>
+          <span>${formatTime(m.timestamp)}</span>
+        </div>
+        <div class="acars-sub">${escapeHtml(details.filter(Boolean).join(" · "))}</div>
+        <div class="acars-text">${escapeHtml(acars ? acars.text || t("(sem texto)") : vdl2Summary(m))}</div>
+      `;
+      vdl2Feed.appendChild(el);
+    }
+  }
+
+  function handleVdl2Frames(frames) {
+    for (const m of frames) {
+      state.vdl2Channels.set(m.freqHz, (state.vdl2Channels.get(m.freqHz) ?? 0) + 1);
+      if (m.size > 0) state.vdl2Messages.unshift(m); // the others only confirm what was received
+    }
+    if (state.vdl2Messages.length > 100) state.vdl2Messages.length = 100;
+    renderVdl2Feed();
+    updateDecoderBadgeCount();
+  }
+
   function handleDecodedOutput(decoded) {
     if (decoded.cwWpm) {
       state.cwWpm = decoded.cwWpm;
@@ -230,6 +298,7 @@ export function createDecodersPanel({
       renderPocsagFeed();
       updateDecoderBadgeCount();
     }
+    if (decoded.vdl2Frames && decoded.vdl2Frames.length > 0) handleVdl2Frames(decoded.vdl2Frames);
     if (decoded.sondeFrames && decoded.sondeFrames.length > 0) handleSondeFrames(decoded.sondeFrames);
     if (decoded.ismPackets && decoded.ismPackets.length > 0) {
       for (const p of decoded.ismPackets) {
@@ -283,6 +352,12 @@ export function createDecodersPanel({
     await tuneToFrequency(AIS_CHANNELS[0].freqHz);
   });
 
+  $("btnQuickVdl2").addEventListener("click", async () => {
+    setMode("AM");
+    setBandwidth(20_000);
+    await tuneToFrequency(VDL2_COMMON_HZ);
+  });
+
   $("btnQuickSonde").addEventListener("click", async () => {
     setMode("NFM");
     setBandwidth(12_500);
@@ -297,6 +372,7 @@ export function createDecodersPanel({
       aprs: state.aprsPackets,
       adsb: adsbTracker.getAircraft(),
       acars: state.acarsMessages,
+      vdl2: state.vdl2Messages,
       ais: { vessels: vesselTracker.getVessels(), nmea: nmeaLines },
       pocsag: state.pocsagMessages,
       sondes: sondeTracker.getSondes(),
@@ -325,6 +401,9 @@ export function createDecodersPanel({
       `--- ACARS (${t("{n} mensagens", { n: state.acarsMessages.length })}) ---`,
       ...state.acarsMessages.map((m) => `[${new Date(m.timestamp).toISOString()}] ${m.registration} ${m.flight} [${m.label}] ${m.text}`),
       "",
+      `--- VDL2 (${t("{n} mensagens", { n: state.vdl2Messages.length })}) ---`,
+      ...state.vdl2Messages.map((m) => `[${new Date(m.timestamp).toISOString()}] ${(m.freqHz / 1e6).toFixed(3)}MHz ${m.from} > ${m.to} ${m.type} ${m.acars ? `${m.acars.registration} ${m.acars.flight} [${m.acars.label}] ${m.acars.text}` : (m.airports ?? [m.destination ?? ""]).join(" ")}`.trimEnd()),
+      "",
       `--- AIS (${t("{n} navios", { n: vesselTracker.size })}) ---`,
       ...vesselTracker.getVessels().map((v) => `${v.mmsi} ${v.name || "-"} spd=${v.speedKt ?? "-"}kt cog=${v.courseDeg ?? "-"} pos=${v.lat?.toFixed(4) ?? "-"},${v.lon?.toFixed(4) ?? "-"}`),
       "",
@@ -345,6 +424,7 @@ export function createDecodersPanel({
     renderRdsUi();
     renderAprsFeed();
     renderPocsagFeed();
+    renderVdl2Feed();
   });
 
   return { resetDecoders, updateDecoderBadgeCount, renderRdsUi, renderAprsFeed, handleDecodedOutput, setDecoderMode };

@@ -166,6 +166,7 @@ Os ajustes de som, o visual e o último canal ficam salvos no navegador. Os ganh
 | Emissoras FM (nome por RDS) | 87,7 a 108 MHz | WFM | Alto da tela e Decodif. |
 | Voz da aviação | 118 a 137 MHz | AM | Som |
 | Mensagens de aviões (ACARS) | 131,550 MHz | AM | Decodif. |
+| Mensagens digitais de aviões (VDL2) | 136,975 MHz | AM | Decodif. |
 | Posição de aviões (ADS-B) | 1090 MHz | Botão **✈ Radar ADS-B** | Mapa |
 | Estações APRS no Brasil | 145,570 MHz | NFM | Mapa e Decodif. |
 | Navios (AIS) | 161,975 MHz (162,025 MHz vem junto) | NFM | Mapa e Decodif. |
@@ -180,6 +181,8 @@ Alguns sinais são raros. A Estação Espacial só envia imagens em eventos anun
 **Navios (AIS):** na aba **Decodif.**, no cartão **AIS (navios)**, clique em **Sintonizar** e depois em **Mapa**. Só funciona perto do mar ou de rios com navegação comercial, em geral a algumas dezenas de quilômetros. Navios em movimento aparecem em segundos, mas o nome pode demorar até seis minutos. Não use para navegar.
 
 **Pagers (POCSAG):** poucos lugares ainda usam, principalmente hospitais e empresas. As mensagens podem ser particulares: leia a [seção 16](#16-privacidade-e-lei). O Registro guarda só o endereço, sem o texto. Radioamadores têm uma rede própria em 439,9875 MHz, a DAPNET, mais comum na Europa.
+
+**Aviação digital (VDL2):** é a rede que vem substituindo o ACARS. Na aba **Decodif.**, no cartão **VDL2 (aviação, 136 MHz)**, clique em **Sintonizar**. O canal de 136,975 MHz é o mesmo no mundo todo; os outros mudam de país para país, por isso o SDR Web procura sozinho em todos os canais de 136,600 a 136,975 MHz que couberem na faixa recebida, e o cartão mostra em quais chegou alguma coisa. Cada transmissão dura uma fração de segundo e, no alto-falante, soa como um chiado curto. A antena pode ser a mesma da faixa aérea; perto de um aeroporto, ou com aviões à vista, a chance é maior. Muitas mensagens são só dados da rede, sem texto. O decodificador já leu uma gravação pública de tráfego real, mas ainda falta confirmar ao vivo: conte se funcionou com o seu rádio.
 
 **Balões meteorológicos (RS41):** estações de meteorologia soltam balões com uma radiossonda, que transmite posição e altitude uma vez por segundo. No Brasil, as sondagens são feitas para 0 h e 12 h UTC (21 h e 9 h de Brasília), e o balão costuma subir um pouco antes. Nem toda estação lança nos dois horários, e só o modelo RS41 é decodificado.
 

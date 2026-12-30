@@ -42,6 +42,8 @@ export const state = {
   amp: false,
   acarsMessages: [],
   pocsagMessages: [],
+  vdl2Messages: [],
+  vdl2Channels: new Map(), // frequency -> frames received
   viewMode: "spectrum",
   ism433Mode: "auto",
   ismSensors: new Map(),

@@ -6,6 +6,7 @@ import { RecordingStore } from "./recording-store.js";
 export const EVENT_TYPES = Object.freeze({
   aircraft: "Avião",
   acars: "ACARS",
+  vdl2: "VDL2",
   aprs: "APRS",
   ship: "Navio (AIS)",
   pager: "Pager",
@@ -241,6 +242,16 @@ export class DecodeEvents {
     }
     for (const m of d.acarsMessages || []) {
       this._add({ type: "acars", text: `${m.registration} ${m.flight}`.trim(), detail: `[${m.label}] ${m.text}` }, ctx);
+    }
+    for (const m of d.vdl2Frames || []) {
+      const mhz = `${(m.freqHz / 1e6).toFixed(3)} MHz`;
+      if (m.acars) {
+        const { registration, flight, label, text } = m.acars;
+        this._add({ type: "vdl2", text: `${registration} ${flight}`.trim() || m.from, detail: `${mhz} · [${label}] ${text}` }, ctx);
+      } else {
+        const who = m.fromKind === "ground" ? t("Estação {address}", { address: m.from }) : m.from;
+        this._sighting(`d${m.from}|${m.freqHz}`, { type: "vdl2", text: who, detail: [mhz, ...(m.airports ?? [])].join(" · ") }, ctx);
+      }
     }
     for (const p of d.aprsPackets || []) {
       this._add({ type: "aprs", text: `${p.src} → ${p.dst}`, detail: p.info }, ctx);

@@ -558,6 +558,7 @@
                 <button type="button" class="mode-btn active" aria-pressed="true" data-decoder-mode="auto">Auto</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="adsb">ADS-B</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="acars">ACARS</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="vdl2">VDL2</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="ais">AIS</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="pocsag">POCSAG</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="rs41">RS41</button>
@@ -592,6 +593,21 @@
               </div>
               <div class="acars-feed" id="acarsFeed">
                 <p class="empty-msg">Nenhuma mensagem ACARS válida (tente 131.550 MHz AM).</p>
+              </div>
+            </div>
+
+            <!-- VDL2 Card -->
+            <div class="dec-card" id="vdl2Card">
+              <div class="dec-card-head">
+                <strong>VDL2 (aviação, 136 MHz)</strong>
+                <div class="btn-row-tight">
+                  <span class="dec-badge" id="vdl2CountBadge">0 msg</span>
+                  <button type="button" class="btn btn-ghost btn-xs" id="btnQuickVdl2" title="Sintonizar 136.975 MHz; os outros canais de VDL2 dentro da faixa recebida são decodificados junto">Sintonizar</button>
+                </div>
+              </div>
+              <p class="ism-note hidden" id="vdl2Channels"></p>
+              <div class="acars-feed" id="vdl2Feed">
+                <p class="empty-msg">Nenhuma mensagem VDL2 (tente 136.975 MHz, perto de um aeroporto ou de uma rota).</p>
               </div>
             </div>
 

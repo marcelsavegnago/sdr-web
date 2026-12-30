@@ -8,6 +8,7 @@ import { encodeAdsbDf17, generateAdsbIqBurst, DEFAULT_RADAR_REF } from "./adsb.j
 import { encodeAcarsFrame, generateAcarsAudio } from "./acars.js";
 import { AIS_CHANNELS, encodeAisPosition, encodeAisStatic, generateAisSignal } from "./ais.js";
 import { encodeRs41Frame, generateRs41Signal } from "./rs41.js";
+import { VDL2_COMMON_HZ, encodeStationExchange, encodeVdl2Frame, generateVdl2Signal } from "./vdl2.js";
 import { encodePocsag, generatePocsagSignal } from "./pocsag.js";
 import { encodeNexusFrame, encodePrologueFrame } from "./ism433.js";
 import { encodeSstvImage, generateSstvTestPattern } from "./sstv.js";
@@ -165,6 +166,15 @@ function sondeDemoFrame(number) {
   });
 }
 
+// VDL Mode 2: two simulated aircraft and a ground station that presents itself
+const VDL2_RATE = 84_000;
+const VDL2_DEMO_STATION = "2A0001";
+const VDL2_DEMO_SIGNALS = [
+  { from: "E48C10", to: VDL2_DEMO_STATION, acars: { registration: "PR-GXA", flight: "GL1420", label: "H1", blockId: "4", msgNo: "D01A", text: "SDR WEB DEMO POS FL145" } },
+  { from: VDL2_DEMO_STATION, fromKind: "ground", to: "FFFFFF", toKind: "all", type: "XID", info: encodeStationExchange({ airports: ["SBRP", "SBSR"], location: DEFAULT_RADAR_REF }) },
+  { from: "E47F05", to: VDL2_DEMO_STATION, onGround: true, acars: { registration: "PR-TYB", flight: "JJ3510", label: "Q0", blockId: "7", msgNo: "S12A", text: "SDR WEB DEMO LINK TEST" } },
+].map((frame) => generateVdl2Signal([encodeVdl2Frame(frame)], VDL2_RATE));
+
 // Simulated ADS-B aircraft flying around SBRP (-21.1364, -47.7767)
 const DEMO_ADSB_AIRCRAFT = [
   {
@@ -308,6 +318,17 @@ const DEMO_SIGNALS = [
     burstPeriod: 1,
     burstDelay: 0.1,
     burst: (n) => generateRs41Signal(sondeDemoFrame(n), FSK_RATE),
+  },
+  // VDL Mode 2, on the channel that is the same in the whole world
+  {
+    id: "vdl2",
+    freqHz: VDL2_COMMON_HZ,
+    kind: "iq",
+    amp: 0.32,
+    burstPeriod: 1,
+    burstDelay: 0.2,
+    rate: VDL2_RATE,
+    burst: (n) => VDL2_DEMO_SIGNALS[n % VDL2_DEMO_SIGNALS.length],
   },
   // HAM VHF 146.520 MHz (NFM)
   {
@@ -640,6 +661,24 @@ export class DemoSDRDevice {
           iq[i * 2 + 1] += amp * Math.sin(ph);
         }
         this._fmPhases.set(sig.id, fmPhase);
+      } else if (sig.kind === "iq") {
+        for (let i = 0; i < numSamples; i++) {
+          const n = startIdx + i;
+          const t = n / fs - sig.burstDelay;
+          if (t < 0) continue;
+          const number = Math.floor(t / sig.burstPeriod);
+          const signal = sig.burst(number);
+          const pos = (t - number * sig.burstPeriod) * sig.rate;
+          const at = Math.floor(pos);
+          if (2 * at + 3 >= signal.length) continue;
+          const f = pos - at;
+          const x = amp * (signal[2 * at] * (1 - f) + signal[2 * at + 2] * f);
+          const y = amp * (signal[2 * at + 1] * (1 - f) + signal[2 * at + 3] * f);
+          const cos = Math.cos(omega * n);
+          const sin = Math.sin(omega * n);
+          iq[i * 2] += x * cos - y * sin;
+          iq[i * 2 + 1] += x * sin + y * cos;
+        }
       } else if (sig.kind === "nfm-voice") {
         let fmPhase = this._fmPhases.get(sig.id) || 0;
         const devRad = (twoPi * sig.devHz) / fs;

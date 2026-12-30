@@ -2,6 +2,7 @@
 // second at 4800 baud. Written from the public descriptions of the frame format.
 // Includes the encoder that makes the Demo and test signals. 100% RX-only.
 import { PatternFinder, SampleHistory, sampleAt } from "./fsk.js";
+import { ReedSolomon } from "./reed-solomon.js";
 
 export const RS41_BAND_HZ = Object.freeze([400_000_000, 406_000_000]);
 
@@ -52,94 +53,9 @@ export function blockCrc(bytes) {
   return crc;
 }
 
-// --- Reed-Solomon (255, 231) over GF(256), polynomial 0x11D, roots a^0 to a^23 ---
-
-const EXP = new Uint8Array(510);
-const LOG = new Uint8Array(256);
-for (let i = 0, x = 1; i < 255; i++) {
-  EXP[i] = EXP[i + 255] = x;
-  LOG[x] = i;
-  x = (x << 1) ^ (x & 0x80 ? 0x11d : 0);
-}
-
-const mul = (a, b) => (a && b ? EXP[LOG[a] + LOG[b]] : 0);
-const divide = (a, b) => (a ? EXP[LOG[a] + 255 - LOG[b]] : 0);
-
-/** Polynomials have the constant term first. */
-function polyMul(a, b, maxTerms = a.length + b.length - 1) {
-  const out = new Uint8Array(Math.min(maxTerms, a.length + b.length - 1));
-  for (let i = 0; i < a.length; i++) for (let j = 0; j < b.length && i + j < out.length; j++) out[i + j] ^= mul(a[i], b[j]);
-  return out;
-}
-
-function polyAt(poly, x) {
-  let y = 0;
-  for (let i = poly.length - 1; i >= 0; i--) y = mul(y, x) ^ poly[i];
-  return y;
-}
-
-const GENERATOR = Array.from({ length: PARITY_BYTES }, (_, i) => [EXP[i], 1]).reduce((g, root) => polyMul(g, root), [1]);
-
-export function reedSolomonParity(data) {
-  const rest = new Uint8Array(PARITY_BYTES);
-  for (let i = data.length - 1; i >= 0; i--) {
-    const feedback = data[i] ^ rest[PARITY_BYTES - 1];
-    for (let k = PARITY_BYTES - 1; k > 0; k--) rest[k] = rest[k - 1] ^ mul(feedback, GENERATOR[k]);
-    rest[0] = mul(feedback, GENERATOR[0]);
-  }
-  return rest;
-}
-
-/**
- * Corrects a codeword (parity first, highest powers left out when they are zero) in place.
- * erasures: positions known to be doubtful, which cost half of an unknown error.
- * Returns how many bytes changed, or -1 when there are too many errors.
- */
-export function reedSolomonCorrect(word, erasures = []) {
-  const syndromes = Uint8Array.from({ length: PARITY_BYTES }, (_, i) => polyAt(word, EXP[i]));
-  if (syndromes.every((s) => s === 0)) return 0;
-
-  // Berlekamp-Massey, starting from the doubtful positions
-  const known = erasures.length;
-  let locator = erasures.reduce((p, at) => polyMul(p, [1, EXP[at]]), Uint8Array.of(1));
-  let previous = locator;
-  let size = known;
-  for (let n = known; n < PARITY_BYTES; n++) {
-    let gap = 0;
-    for (let i = 0; i < locator.length && i <= n; i++) gap ^= mul(locator[i], syndromes[n - i]);
-    previous = Uint8Array.of(0, ...previous);
-    if (gap === 0) continue;
-    const next = new Uint8Array(Math.max(locator.length, previous.length));
-    next.set(locator);
-    for (let i = 0; i < previous.length; i++) next[i] ^= mul(gap, previous[i]);
-    if (2 * size <= n + known) {
-      size = n + known + 1 - size;
-      previous = locator.map((v) => divide(v, gap));
-    }
-    locator = next;
-  }
-  while (locator.length > 1 && locator.at(-1) === 0) locator = locator.subarray(0, -1);
-  const degree = locator.length - 1;
-  if (degree !== size || 2 * (degree - known) + known > PARITY_BYTES) return -1;
-
-  const evaluator = polyMul(syndromes, locator, PARITY_BYTES);
-  const slope = locator.map((_, i) => (i % 2 === 0 && i + 1 < locator.length ? locator[i + 1] : 0)); // derivative
-  const fixes = [];
-  for (let at = 0; at < word.length; at++) {
-    const inverse = EXP[(255 - at) % 255];
-    if (polyAt(locator, inverse) !== 0) continue;
-    const divisor = polyAt(slope, inverse);
-    if (divisor === 0) return -1;
-    fixes.push([at, mul(EXP[at], divide(polyAt(evaluator, inverse), divisor))]);
-  }
-  if (fixes.length !== degree) return -1; // some would be outside of the frame
-  let changed = 0;
-  for (const [at, value] of fixes) {
-    word[at] ^= value;
-    if (value) changed++;
-  }
-  return changed;
-}
+const CODE = new ReedSolomon({ fieldPolynomial: 0x11d, parityBytes: PARITY_BYTES });
+export const reedSolomonParity = (data) => CODE.parity(data);
+export const reedSolomonCorrect = (word, erasures) => CODE.correct(word, erasures);
 
 /** Position in the frame of byte `at` of one of the two codewords. */
 const framePosition = (half, at) => (at < PARITY_BYTES ? PARITY_AT + half * PARITY_BYTES + at : TYPE_AT + 2 * (at - PARITY_BYTES) + half);
