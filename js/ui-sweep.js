@@ -34,6 +34,7 @@ function bandUse(hz) {
 }
 
 const mhz = (hz, digits = 3) => (hz / 1e6).toFixed(digits);
+const CHANNEL_HZ = 5_000;
 const isNoise = (s) => s.kind === "line" || s.kind === "comb";
 
 /**
@@ -142,7 +143,7 @@ export function createSweepPanel({ memoryStore, isRecording, isConnecting, conne
       return { title: spread(s), detail: [t("{n} linhas a cada {khz} kHz", { n: s.count, khz: formatNumber(s.spacingHz / 1000, 1, 1) }), t("provável interferência")] };
     }
     const title = `${mhz(s.freqHz)} MHz${mem ? ` · ${memoryText(mem.name)}` : ""}`;
-    if (s.kind === "line") return { title, detail: [t("múltiplo do relógio do rádio"), t("provável interferência")] };
+    if (s.kind === "line") return { title, detail: [t("múltiplo de um relógio comum"), t("provável interferência")] };
     return { title, detail: [s.line ? t("portadora estreita") : width, s.brief ? t("passageiro") : t("contínuo"), band], mem };
   }
 
@@ -181,7 +182,8 @@ export function createSweepPanel({ memoryStore, isRecording, isConnecting, conne
     $("sweepNoiseLabel").textContent = t("Mostrar também {n} de provável interferência", { n: noise.length });
     $("btnSweepCsv").disabled = !signals.length;
 
-    const shown = $("sweepShowNoise").checked ? signals.slice() : signals.filter((s) => !isNoise(s));
+    let shown = $("sweepShowNoise").checked ? signals.slice() : signals.filter((s) => !isNoise(s));
+    if ($("sweepChannels").checked) shown = shown.filter((s) => s.kind !== "signal" || s.highHz - s.lowHz >= CHANNEL_HZ);
     if ($("sweepSort").value === "level") shown.sort((a, b) => b.aboveDb - a.aboveDb);
     // Rebuilding would take the keyboard focus and the position in the list away
     const focused = list.contains(document.activeElement) ? document.activeElement.dataset.freqHz : null;
@@ -190,7 +192,7 @@ export function createSweepPanel({ memoryStore, isRecording, isConnecting, conne
     if (shown.length > MAX_ROWS || !shown.length) {
       const note = document.createElement("p");
       note.className = "empty-msg";
-      note.textContent = shown.length ? t("Mostrando {n} de {total}. O arquivo .csv traz todos.", { n: MAX_ROWS, total: shown.length }) : t("Nenhum sinal encontrado ainda.");
+      note.textContent = signals.length && !shown.length ? t("Nada encontrado com esses filtros.") : shown.length ? t("Mostrando {n} de {total}. O arquivo .csv traz todos.", { n: MAX_ROWS, total: shown.length }) : t("Nenhum sinal encontrado ainda.");
       list.append(note);
     }
     list.scrollTop = scroll;
@@ -306,7 +308,7 @@ export function createSweepPanel({ memoryStore, isRecording, isConnecting, conne
   showThreshold();
   syncPreset();
   for (const id of SAVED) $(id).addEventListener("change", save);
-  for (const id of ["sweepSort", "sweepShowNoise"]) $(id).addEventListener("change", renderResults);
+  for (const id of ["sweepSort", "sweepShowNoise", "sweepChannels"]) $(id).addEventListener("change", renderResults);
 
   $("btnSweepCsv").addEventListener("click", () => {
     const cell = (v) => (/[",;\n]/.test(v) ? `"${v.replaceAll('"', '""')}"` : v);

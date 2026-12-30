@@ -146,6 +146,10 @@ test("The sweep lists the Demo signals, gives the radio back and tunes what is c
   const found = await list.evaluateAll((rows) => rows.map((r) => Number(r.dataset.freqHz)));
   for (const hz of [144_100_000, 145_800_000]) assert.ok(found.some((f) => Math.abs(f - hz) < 3_000), `${hz}: ${found}`);
   assert.deepEqual(found, [...found].sort((a, b) => a - b));
+  await page.check("#sweepChannels");
+  assert.equal(await list.filter({ hasText: "Beacon CW Demo" }).count(), 0);
+  assert.ok((await list.count()) > 0);
+  await page.uncheck("#sweepChannels");
   const row = list.filter({ hasText: "Beacon CW Demo" });
   await row.click();
   await page.waitForFunction(() => window.__sdrApp.state.centerFreqHz === 144_100_000 && window.__sdrApp.state.mode === "CW");

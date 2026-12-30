@@ -310,7 +310,9 @@ Como ler a lista:
 - **Contínuo** ficou no ar durante a escuta. **Passageiro** apareceu só por um instante.
 - **Sinal largo** ocupa mais de 1 MHz, como o das torres de celular. **Sinais curtos** próximos uns dos outros viram uma linha só.
 - **Faixa** diz para que aquela parte do espectro costuma ser usada no Brasil. Não identifica quem está transmitindo.
-- **Provável interferência** são linhas com espaçamento regular ou em múltiplos do relógio do rádio, que costumam vir de fontes, do computador ou do próprio receptor. É um palpite: marque a opção para vê-las.
+- **Provável interferência** são linhas com espaçamento regular ou em múltiplos de relógios comuns em eletrônicos, como as que caem em MHz inteiros, que costumam vir de fontes, do computador ou do próprio receptor. É um palpite: marque a opção para vê-las.
+
+Se procura voz ou dados, marque **Só sinais com largura de canal**: some a maior parte das linhas estreitas. Na aviação, deixe desmarcado, porque um avião sem falar é só uma portadora estreita.
 
 Uma varredura é uma amostra: quem não transmitiu naquele instante não aparece. Para sinais que vão e vêm, escolha a escuta **Demorada** ou repita em outro horário. Se aparecer o aviso de **sinal forte demais**, diminua o ganho na aba **Rádio** e repita.
 
