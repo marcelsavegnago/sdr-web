@@ -1,4 +1,5 @@
 // Reception diagnostics: loss indicator, live report and copy button
+import { formatDateTime, formatNumber, onLanguageChange, t } from "./i18n.js";
 import { $, triggerDownload } from "./dom.js";
 import { summaryText } from "./diagnostics.js";
 import { state } from "./state.js";
@@ -13,42 +14,42 @@ function duration(sec) {
   return parts.map((n) => String(n).padStart(2, "0")).join(":");
 }
 
-const count = (n) => Math.round(n).toLocaleString("pt-BR");
-const decimal = (n, digits) => n.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
+const count = (n) => formatNumber(Math.round(n));
+const decimal = (n, digits) => formatNumber(n, digits, digits);
 
 export function reportRows(s, info) {
-  const rows = [["Receptor", info.source || "—"]];
+  const rows = [[t("Receptor"), info.source || "—"]];
   if (info.firmware) rows.push(["Firmware", info.firmware]);
-  rows.push(["Tempo de recepção", duration(s.elapsedSec)]);
-  rows.push(["Taxa pedida", `${decimal(s.sampleRate / 1e6, 3)} MSPS`]);
+  rows.push([t("Tempo de recepção"), duration(s.elapsedSec)]);
+  rows.push([t("Taxa pedida"), `${decimal(s.sampleRate / 1e6, 3)} MSPS`]);
   if (info.timed) {
-    rows.push(["Taxa medida", s.measuredRate ? `${decimal(s.measuredRate / 1e6, 3)} MSPS` : "medindo…"]);
-    rows.push(["Correção", `${decimal(info.ppm || 0, 1)} ppm`]);
+    rows.push([t("Taxa medida"), s.measuredRate ? `${decimal(s.measuredRate / 1e6, 3)} MSPS` : t("medindo…")]);
+    rows.push([t("Correção"), `${decimal(info.ppm || 0, 1)} ppm`]);
   }
-  rows.push(["Amostras recebidas", count(s.receivedPairs)]);
+  rows.push([t("Amostras recebidas"), count(s.receivedPairs)]);
   rows.push([
-    "Descartadas no computador",
-    s.dropEvents ? `${count(s.droppedPairs)} em ${s.dropEvents} falha(s)` : "nenhuma",
+    t("Descartadas no computador"),
+    s.dropEvents ? t("{n} em {events} falha(s)", { n: count(s.droppedPairs), events: s.dropEvents }) : t("nenhuma"),
   ]);
   if (info.timed) {
-    rows.push(["Atrasadas ou perdidas no USB", s.lateEvents ? `≈ ${count(s.latePairs)} em ${s.lateEvents} falha(s)` : "nenhuma"]);
+    rows.push([t("Atrasadas ou perdidas no USB"), s.lateEvents ? t("{n} em {events} falha(s)", { n: `≈ ${count(s.latePairs)}`, events: s.lateEvents }) : t("nenhuma")]);
     if (info.source === "HackRF One") {
       rows.push([
-        "Estouros no HackRF",
+        t("Estouros no HackRF"),
         !info.firmwareCounter
-          ? "o firmware não informa"
+          ? t("o firmware não informa")
           : s.overruns
-          ? `${s.overruns} (maior: ${count(s.longestOverrunBytes)} bytes)`
-          : "nenhum",
+          ? t("{n} (maior: {bytes} bytes)", { n: s.overruns, bytes: count(s.longestOverrunBytes) })
+          : t("nenhum"),
       ]);
     }
   }
   if (info.reconnections) {
     const { count: times, last } = info.reconnections;
-    const at = new Date(last.at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "medium" });
-    rows.push(["Reconexões", `${times} (última em ${at}, após ${duration(last.downMs / 1000)} sem sinal)`]);
+    const at = formatDateTime(last.at);
+    rows.push([t("Reconexões"), t("{n} (última em {at}, após {time} sem sinal)", { n: times, at, time: duration(last.downMs / 1000) })]);
   }
-  rows.push(["Processamento", info.dspMs ? `${decimal(info.dspMs, 1)} ms por bloco` : "—"]);
+  rows.push([t("Processamento"), info.dspMs ? t("{ms} ms por bloco", { ms: decimal(info.dspMs, 1) }) : "—"]);
   return rows;
 }
 
@@ -64,7 +65,7 @@ export function createDiagnosticsPanel({ monitor, reconnector, onTick, onCheckpo
 
   function render() {
     const s = monitor.snapshot();
-    const label = !info ? "—" : s.events ? `${s.events} ${s.events === 1 ? "falha" : "falhas"}` : "0";
+    const label = !info ? "—" : s.events ? `${s.events} ${s.events === 1 ? t("falha") : t("falhas")}` : "0";
     if (badge.textContent !== label) badge.textContent = label;
     badge.dataset.loss = s.events ? "true" : "false";
     if (!details.open || !info) return;
@@ -132,21 +133,26 @@ export function createDiagnosticsPanel({ monitor, reconnector, onTick, onCheckpo
   details.addEventListener("toggle", render);
   btnCopy.addEventListener("click", async () => {
     if (!info) {
-      copyStatus.textContent = "Conecte um rádio primeiro.";
+      copyStatus.textContent = t("Conecte um rádio primeiro.");
       return;
     }
     const text = [
-      `SDR Web, versão ${APP_VERSION} · diagnóstico de ${new Date().toLocaleString("pt-BR")}`,
+      t("SDR Web, versão {version} · diagnóstico de {date}", { version: APP_VERSION, date: formatDateTime(Date.now()) }),
       ...reportRows(monitor.snapshot(), info).map((r) => r.join(": ")),
-      `Navegador: ${navigator.userAgent}`,
+      `${t("Navegador")}: ${navigator.userAgent}`,
     ].join("\n");
     try {
       await navigator.clipboard.writeText(text);
-      copyStatus.textContent = "Copiado.";
+      copyStatus.textContent = t("Copiado.");
     } catch {
       triggerDownload("sdrweb_diagnostico.txt", text, "text/plain");
-      copyStatus.textContent = "Salvo em arquivo.";
+      copyStatus.textContent = t("Salvo em arquivo.");
     }
+  });
+
+  onLanguageChange(() => {
+    copyStatus.textContent = "";
+    render();
   });
 
   /** The counters start over at each connection: this is what goes to the log. */

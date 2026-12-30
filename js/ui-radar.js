@@ -1,4 +1,5 @@
 // ADS-B and AIS lists, ACARS feed and radar map
+import { formatTime, onLanguageChange, t } from "./i18n.js";
 import { AdsbTracker } from "./adsb.js";
 import { NAV_STATUS, VesselTracker, shipTypeName } from "./ais.js";
 import { $, escapeHtml, setActive } from "./dom.js";
@@ -106,19 +107,19 @@ export function createRadarPanel({
   });
   $("btnRadarRefLocate").addEventListener("click", () => {
     if (!navigator.geolocation) {
-      refMsg.textContent = "Este navegador não informa a localização.";
+      refMsg.textContent = t("Este navegador não informa a localização.");
       return;
     }
-    refMsg.textContent = "Obtendo localização...";
+    refMsg.textContent = t("Obtendo localização...");
     navigator.geolocation.getCurrentPosition(
       ({ coords }) => {
         refLat.value = coords.latitude.toFixed(4);
         refLon.value = coords.longitude.toFixed(4);
-        refLabel.value = "Minha posição";
-        refMsg.textContent = "Localização preenchida. Clique em Salvar para usar.";
+        refLabel.value = t("Minha posição");
+        refMsg.textContent = t("Localização preenchida. Clique em Salvar para usar.");
       },
       () => {
-        refMsg.textContent = "Não foi possível obter a localização. Digite as coordenadas.";
+        refMsg.textContent = t("Não foi possível obter a localização. Digite as coordenadas.");
       },
       { timeout: 15_000 }
     );
@@ -142,7 +143,7 @@ export function createRadarPanel({
   function refreshAdsbUi() {
     const list = adsbTracker.getAircraft();
     radarMap.setAircraft(list);
-    adsbCountBadge.textContent = `${list.length} ${list.length === 1 ? "avião" : "aviões"}`;
+    adsbCountBadge.textContent = list.length === 1 ? t("1 avião") : t("{n} aviões", { n: list.length });
     if (list.length > 0) {
       adsbTopCount.textContent = String(list.length);
       adsbTopBadge.classList.remove("hidden");
@@ -152,7 +153,7 @@ export function createRadarPanel({
 
     if (list.length === 0) {
       adsbSideList.innerHTML =
-        '<p class="empty-msg">Sintonize 1090.000 MHz (2 MSPS) para rastrear aeronaves.</p>';
+        `<p class="empty-msg">${t("Sintonize 1090.000 MHz (2 MSPS) para rastrear aeronaves.")}</p>`;
     } else {
       adsbSideList.innerHTML = "";
       for (const ac of list.slice(0, 15)) {
@@ -202,16 +203,16 @@ export function createRadarPanel({
   function refreshAisUi() {
     const list = vesselTracker.getVessels();
     radarMap.setVessels(list);
-    aisCountBadge.textContent = `${list.length} ${list.length === 1 ? "navio" : "navios"}`;
+    aisCountBadge.textContent = list.length === 1 ? t("1 navio") : t("{n} navios", { n: list.length });
     if (list.length === 0) {
-      aisList.innerHTML = '<p class="empty-msg">Nenhum navio (perto do mar ou de rios navegáveis, tente 161.975 MHz NFM).</p>';
+      aisList.innerHTML = `<p class="empty-msg">${t("Nenhum navio (perto do mar ou de rios navegáveis, tente 161.975 MHz NFM).")}</p>`;
     } else {
       aisList.innerHTML = "";
       for (const v of list.slice(0, 200)) {
         const el = document.createElement("div");
         el.className = "adsb-mini-item";
-        const what = v.kind === "base" ? "Estação costeira" : v.kind === "aid" ? "Boia ou farol" : v.kind === "aircraft" ? "Aeronave de busca" : shipTypeName(v.shipType);
-        const details = [`MMSI ${v.mmsi}`, what, NAV_STATUS[v.status], v.destination && `para ${v.destination}`, v.lengthM && `${v.lengthM} m`];
+        const what = v.kind === "base" ? t("Estação costeira") : v.kind === "aid" ? t("Boia ou farol") : v.kind === "aircraft" ? t("Aeronave de busca") : t(shipTypeName(v.shipType));
+        const details = [`MMSI ${v.mmsi}`, what, t(NAV_STATUS[v.status] || ""), v.destination && t("para {place}", { place: v.destination }), v.lengthM && `${v.lengthM} m`];
         el.innerHTML = `
           <div class="aprs-top">
             <span>${escapeHtml(v.name || v.mmsi)}</span>
@@ -240,21 +241,21 @@ export function createRadarPanel({
     acarsCountBadge.textContent = `${state.acarsMessages.length} msg`;
     if (state.acarsMessages.length === 0) {
       acarsFeed.innerHTML =
-        '<p class="empty-msg">Nenhuma mensagem ACARS válida (tente 131.550 MHz AM).</p>';
+        `<p class="empty-msg">${t("Nenhuma mensagem ACARS válida (tente 131.550 MHz AM).")}</p>`;
       return;
     }
     acarsFeed.innerHTML = "";
     for (const m of state.acarsMessages.slice(0, 40)) {
       const el = document.createElement("div");
       el.className = "acars-item";
-      const t = new Date(m.timestamp).toLocaleTimeString("pt-BR");
+      const time = formatTime(m.timestamp);
       el.innerHTML = `
         <div class="acars-meta">
           <span>${escapeHtml(m.registration)}${m.flight ? " · " + escapeHtml(m.flight) : ""}</span>
-          <span>${t}</span>
+          <span>${time}</span>
         </div>
-        <div class="acars-sub">Label ${escapeHtml(m.label)} · Modo ${escapeHtml(m.mode)} · Blk ${escapeHtml(m.blockId)}${m.msgNo ? " · " + escapeHtml(m.msgNo) : ""}</div>
-        <div class="acars-text">${escapeHtml(m.text || "(sem texto)")}</div>
+        <div class="acars-sub">Label ${escapeHtml(m.label)} · ${t("Modo")} ${escapeHtml(m.mode)} · Blk ${escapeHtml(m.blockId)}${m.msgNo ? " · " + escapeHtml(m.msgNo) : ""}</div>
+        <div class="acars-text">${escapeHtml(m.text || t("(sem texto)"))}</div>
       `;
       acarsFeed.appendChild(el);
     }
@@ -266,6 +267,14 @@ export function createRadarPanel({
   setInterval(() => {
     if (vesselTracker.size > 0) refreshAisUi(); // drops the ones not heard for long
   }, 30_000);
+
+  onLanguageChange(() => {
+    radarMap.updateLanguage();
+    refreshAdsbUi();
+    refreshAisUi();
+    renderAcarsFeed();
+    refMsg.textContent = "";
+  });
 
   return { adsbTracker, vesselTracker, radarMap, setViewMode, refreshAdsbUi, refreshAisUi, handleAisMessages, renderAcarsFeed };
 }

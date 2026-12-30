@@ -1,9 +1,8 @@
 // Recordings list: playback, download and removal
+import { formatDateTime, onLanguageChange, t } from "./i18n.js";
 import { $ } from "./dom.js";
 import { RecordingStore } from "./recording-store.js";
 import { RecordingLibrary } from "./recordings.js";
-
-const when = (date) => date.toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "medium" });
 
 export function createRecordingsPanel() {
   const list = $("recordingsList");
@@ -26,7 +25,7 @@ export function createRecordingsPanel() {
     meta.append(title, duration);
     const date = document.createElement("p");
     date.className = "ism-note";
-    date.textContent = when(rec.timestamp);
+    date.textContent = formatDateTime(rec.timestamp);
 
     const audio = document.createElement("audio");
     audio.controls = true;
@@ -39,14 +38,14 @@ export function createRecordingsPanel() {
     dl.className = "btn btn-ghost btn-xs";
     dl.href = rec.url;
     dl.download = rec.filename;
-    dl.textContent = "⬇ Baixar .wav";
+    dl.textContent = t("⬇ Baixar .wav");
     dl.title = rec.filename;
     const del = document.createElement("button");
     del.type = "button";
     del.className = "btn btn-ghost btn-xs";
     del.textContent = "×";
-    del.title = "Excluir gravação";
-    del.setAttribute("aria-label", `Excluir ${rec.filename}`);
+    del.title = t("Excluir gravação");
+    del.setAttribute("aria-label", t("Excluir {name}", { name: rec.filename }));
     del.addEventListener("click", () => library.remove(rec.id));
     actions.append(dl, del);
 
@@ -67,7 +66,7 @@ export function createRecordingsPanel() {
     }
     list.querySelector(".empty-msg")?.remove();
     if (items.length === 0) {
-      list.innerHTML = '<p class="empty-msg">Nenhuma gravação ainda. Clique em ● REC ou pressione R.</p>';
+      list.innerHTML = `<p class="empty-msg">${t("Nenhuma gravação ainda. Clique em ● REC ou pressione R.")}</p>`;
     }
     // Newest first: only new rows are inserted, each one before the next older recording
     let next = null;
@@ -84,19 +83,24 @@ export function createRecordingsPanel() {
     const mb = library.totalBytes / (1024 * 1024);
     summary.textContent = items.length
       ? (library.unsaved
-          ? `${mb.toFixed(1)} MB. ${library.unsaved} gravação(ões) ainda só na memória: baixe antes de fechar a página.`
-          : `${mb.toFixed(1)} MB guardados neste navegador. Limpar os dados do site apaga tudo.`) +
+          ? t("{mb} MB. {n} gravação(ões) ainda só na memória: baixe antes de fechar a página.", { mb: mb.toFixed(1), n: library.unsaved })
+          : t("{mb} MB guardados neste navegador. Limpar os dados do site apaga tudo.", { mb: mb.toFixed(1) })) +
         (library.discarded
-          ? ` ${library.discarded} gravação(ões) automática(s) antiga(s) removida(s) pelo limite de 1 GB.`
+          ? ` ${t("{n} gravação(ões) automática(s) antiga(s) removida(s) pelo limite de 1 GB.", { n: library.discarded })}`
           : "")
       : "";
   }
 
   btnClear.addEventListener("click", () => {
-    if (window.confirm(`Excluir as ${library.items.length} gravações guardadas? Não dá para desfazer.`)) library.clear();
+    if (window.confirm(t("Excluir as {n} gravações guardadas? Não dá para desfazer.", { n: library.items.length }))) library.clear();
   });
   window.addEventListener("beforeunload", (e) => {
     if (library.unsaved) e.preventDefault();
+  });
+  onLanguageChange(() => {
+    for (const el of rows.values()) el.remove();
+    rows.clear();
+    render();
   });
   library.load();
   return { library };

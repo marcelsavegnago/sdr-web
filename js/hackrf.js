@@ -1,6 +1,7 @@
 // HackRF One WebUSB driver — STRICTLY RX-ONLY (OFF = 0, RECEIVE = 1)
 // Receive-only module: only OFF (0) and RECEIVE (1) transceiver modes are implemented.
 
+import { t } from "./i18n.js";
 import { correctedHz } from "./ppm.js";
 import { blocksFor, streamBulkIn } from "./usb-stream.js";
 
@@ -126,7 +127,7 @@ export class HackRFDevice {
 
   static async requestDevice() {
     if (!("usb" in navigator)) {
-      throw new Error("WebUSB não disponível neste navegador.");
+      throw new Error(t("WebUSB não disponível neste navegador."));
     }
     const usbDevice = await navigator.usb.requestDevice({
       filters: HACKRF_USB_FILTERS,
@@ -146,7 +147,7 @@ export class HackRFDevice {
       data
     );
     if (res.status !== "ok") {
-      throw new Error(`HackRF controlTransferOut falhou (req=${request}, status=${res.status})`);
+      throw new Error(t("{command} falhou (req={request}, status={status})", { command: "HackRF controlTransferOut", request, status: res.status }));
     }
     return res;
   }
@@ -163,7 +164,7 @@ export class HackRFDevice {
       length
     );
     if (res.status !== "ok" || !res.data) {
-      throw new Error(`HackRF controlTransferIn falhou (req=${request}, status=${res.status})`);
+      throw new Error(t("{command} falhou (req={request}, status={status})", { command: "HackRF controlTransferIn", request, status: res.status }));
     }
     return new Uint8Array(res.data.buffer, res.data.byteOffset, res.data.byteLength);
   }
@@ -182,7 +183,7 @@ export class HackRFDevice {
       try {
         await this.device.claimInterface(0);
       } catch (cause) {
-        throw new Error("Não foi possível assumir a interface USB do HackRF. Feche/pare outros programas usando o rádio ou reconecte o cabo USB e tente novamente.", { cause });
+        throw new Error(t("Não foi possível assumir a interface USB do HackRF. Feche/pare outros programas usando o rádio ou reconecte o cabo USB e tente novamente."), { cause });
       }
     }
     this._opened = true;
@@ -211,7 +212,7 @@ export class HackRFDevice {
 
   async setTransceiverMode(mode) {
     if (mode !== HACKRF_TRANSCEIVER_MODE.OFF && mode !== HACKRF_TRANSCEIVER_MODE.RECEIVE) {
-      throw new Error("Modo não permitido: este receptor é estritamente RX-only (OFF ou RECEIVE).");
+      throw new Error(t("Modo não permitido: este receptor é estritamente RX-only (OFF ou RECEIVE)."));
     }
     await this._controlOut(HACKRF_REQUESTS.SET_TRANSCEIVER_MODE, mode, 0);
   }
@@ -259,7 +260,7 @@ export class HackRFDevice {
 
   /** Power for an active antenna. The firmware itself turns it off when reception stops. */
   async setAntennaPower(enabled) {
-    if (enabled && !this._running) throw new Error("A alimentação de antena só pode ser ligada durante a recepção.");
+    if (enabled && !this._running) throw new Error(t("A alimentação de antena só pode ser ligada durante a recepção."));
     await this._controlOut(HACKRF_REQUESTS.ANTENNA_ENABLE, enabled ? 1 : 0, 0);
     this.antennaPower = Boolean(enabled);
   }

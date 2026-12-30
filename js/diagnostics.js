@@ -4,6 +4,7 @@
 //  - blocks discarded here because the DSP was late (exact);
 //  - overruns reported by the HackRF firmware (exact count, unknown total size);
 //  - samples that should have arrived by now and did not (estimated from the clock).
+import { formatNumber, t } from "./i18n.js";
 
 const WINDOW_MS = 5000;
 // USB queues hold up to ~0.38 s, so a smaller delay is not a loss yet.
@@ -66,11 +67,11 @@ export class RxMonitor {
   }
 
   /** Also call it periodically, so that a radio that went silent is noticed. */
-  tick(t = this._now()) {
-    if (this._t0 === null || this.stoppedAt !== null || t - this._windowStart < WINDOW_MS) return;
-    const behind = Math.min(this._windowMin, this._behind(t));
-    const slack = ((t - this._windowStart) / 1000) * this.sampleRate * CLOCK_TOLERANCE;
-    this._windowStart = t;
+  tick(now = this._now()) {
+    if (this._t0 === null || this.stoppedAt !== null || now - this._windowStart < WINDOW_MS) return;
+    const behind = Math.min(this._windowMin, this._behind(now));
+    const slack = ((now - this._windowStart) / 1000) * this.sampleRate * CLOCK_TOLERANCE;
+    this._windowStart = now;
     this._windowMin = Infinity;
     if (!this.timed) return;
     if (this._baseline === null || behind < this._baseline + slack) {
@@ -83,7 +84,7 @@ export class RxMonitor {
     this._baseline = behind;
     this.latePairs += Math.round(late);
     this.lateEvents++;
-    this.onLoss(`${(late / this.sampleRate).toFixed(2)} s de sinal não chegou do rádio`);
+    this.onLoss(t("{sec} s de sinal não chegou do rádio", { sec: (late / this.sampleRate).toFixed(2) }));
   }
 
   /** The DSP was busy and this block was discarded. Consecutive ones are a single event. */
@@ -105,7 +106,7 @@ export class RxMonitor {
     if (!added) return;
     this.overruns += added;
     this.longestOverrunBytes = Math.max(this.longestOverrunBytes, longestBytes);
-    this.onLoss(`${added} estouro(s) de buffer informado(s) pelo HackRF`);
+    this.onLoss(t("{n} estouro(s) de buffer informado(s) pelo HackRF", { n: added }));
   }
 
   get events() {
@@ -134,17 +135,17 @@ export class RxMonitor {
   }
 }
 
-const pt = (n, digits = 0) => n.toLocaleString("pt-BR", { minimumFractionDigits: digits, maximumFractionDigits: digits });
-
 /** One line about a stretch of reception, from RxMonitor.snapshot(). */
 export function summaryText(s) {
   const min = Math.floor(s.elapsedSec / 60);
   const time = min >= 60 ? `${Math.floor(min / 60)} h ${min % 60} min` : min ? `${min} min` : `${Math.floor(s.elapsedSec)} s`;
-  const ms = (pairs) => pt((1000 * pairs) / s.sampleRate);
+  const ms = (pairs) => formatNumber((1000 * pairs) / s.sampleRate, 0, 0);
   const losses = [];
-  if (s.dropEvents) losses.push(`${ms(s.droppedPairs)} ms descartados no computador em ${s.dropEvents} falha(s)`);
-  if (s.lateEvents) losses.push(`cerca de ${ms(s.latePairs)} ms perdidos no USB em ${s.lateEvents} falha(s)`);
-  if (s.overruns) losses.push(`${s.overruns} estouro(s) no HackRF`);
-  const rate = s.measuredRate ? `, a ${pt(s.measuredRate / 1e6, 3)} MSPS` : "";
-  return `${time} de recepção${rate}, ${losses.join(", ") || "sem perdas"}`;
+  if (s.dropEvents) losses.push(t("{ms} ms descartados no computador em {n} falha(s)", { ms: ms(s.droppedPairs), n: s.dropEvents }));
+  if (s.lateEvents) losses.push(t("cerca de {ms} ms perdidos no USB em {n} falha(s)", { ms: ms(s.latePairs), n: s.lateEvents }));
+  if (s.overruns) losses.push(t("{n} estouro(s) no HackRF", { n: s.overruns }));
+  const received = s.measuredRate
+    ? t("{time} de recepção, a {rate} MSPS", { time, rate: formatNumber(s.measuredRate / 1e6, 3, 3) })
+    : t("{time} de recepção", { time });
+  return `${received}, ${losses.join(", ") || t("sem perdas")}`;
 }

@@ -1,4 +1,5 @@
 // Listening filters: noise reduction, whistle notch and impulse blanker
+import { formatNumber, t } from "./i18n.js";
 import { $ } from "./dom.js";
 import { state } from "./state.js";
 
@@ -32,7 +33,7 @@ export function createNoisePanel({ onChange }) {
   function onMetrics({ notchesHz = [] }) {
     const text =
       state.notchMode === "auto" && notchesHz.length
-        ? `Removendo ${notchesHz.map((hz) => hz.toLocaleString("pt-BR")).join(" e ")} Hz`
+        ? t("Removendo {list} Hz", { list: notchesHz.map((hz) => formatNumber(hz)).join(" + ") })
         : "";
     if (status.textContent !== text) status.textContent = text;
   }

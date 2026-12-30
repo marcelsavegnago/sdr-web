@@ -1,6 +1,8 @@
 // Searchable log of what the station received, kept on disk by the browser.
+import { formatNumber, t } from "./i18n.js";
 import { RecordingStore } from "./recording-store.js";
 
+// Portuguese, translated where they are shown
 export const EVENT_TYPES = Object.freeze({
   aircraft: "Avião",
   acars: "ACARS",
@@ -191,7 +193,7 @@ export class EventLog {
       if (type && ev.type !== type) continue;
       if (words.length) {
         const mhz = ev.freqHz ? (ev.freqHz / 1e6).toFixed(3) : "";
-        const hay = fold([EVENT_TYPES[ev.type], ev.text, ev.detail, mhz, ev.source].filter(Boolean).join(" ")).replaceAll(",", ".");
+        const hay = fold([t(EVENT_TYPES[ev.type] || ""), ev.text, ev.detail, mhz, ev.source].filter(Boolean).join(" ")).replaceAll(",", ".");
         if (!words.every((w) => hay.includes(w))) continue;
       }
       out.push(ev);
@@ -234,7 +236,7 @@ export class DecodeEvents {
       if (!f.icao) continue;
       const ev = this._sighting(`a${f.icao}`, { type: "aircraft", text: f.icao, detail: "" }, ctx);
       const callsign = f.callsign?.trim();
-      if (callsign && !ev.detail) this.log.update(ev, { detail: `Voo ${callsign}` }, ctx.keep);
+      if (callsign && !ev.detail) this.log.update(ev, { detail: t("Voo {callsign}", { callsign }) }, ctx.keep);
     }
     for (const m of d.acarsMessages || []) {
       this._add({ type: "acars", text: `${m.registration} ${m.flight}`.trim(), detail: `[${m.label}] ${m.text}` }, ctx);
@@ -248,13 +250,13 @@ export class DecodeEvents {
     }
     for (const m of d.pocsagMessages || []) {
       // What pagers receive may be private: the text stays out of the log, which is kept on disk
-      const kind = { alpha: "texto", numeric: "números", tone: "aviso sem texto" }[m.type];
-      this._add({ type: "pager", text: `Endereço ${m.address}`, detail: `${kind} · ${m.baud} baud` }, ctx);
+      const kind = { alpha: t("texto"), numeric: t("números"), tone: t("aviso sem texto") }[m.type];
+      this._add({ type: "pager", text: t("Endereço {address}", { address: m.address }), detail: `${kind} · ${m.baud} baud` }, ctx);
     }
     for (const p of d.ismPackets || []) {
       const hum = p.humidity == null ? "" : ` · ${p.humidity} %`;
-      const detail = `${Number(p.tempC).toFixed(1).replace(".", ",")} °C${hum}${p.batteryOk ? "" : " · bateria baixa"}`;
-      this._sighting(`s${p.key}`, { type: "sensor", text: `${p.protocol} ID ${p.id} canal ${p.channel}`, detail }, ctx);
+      const detail = `${formatNumber(Number(p.tempC), 1, 1)} °C${hum}${p.batteryOk ? "" : ` · ${t("bateria baixa")}`}`;
+      this._sighting(`s${p.key}`, { type: "sensor", text: `${p.protocol} ID ${p.id} ${t("canal {n}", { n: p.channel })}`, detail }, ctx);
     }
     if (d.rds?.pi && d.rds.synced !== false) {
       const { pi } = d.rds;
@@ -281,9 +283,9 @@ const cell = (value) => {
 
 export function eventsToCsv(events) {
   const rows = events.map((ev) =>
-    [new Date(ev.at).toISOString(), EVENT_TYPES[ev.type] || ev.type, ev.freqHz ? (ev.freqHz / 1e6).toFixed(6) : "", ev.mode, ev.text, ev.detail, ev.source]
+    [new Date(ev.at).toISOString(), t(EVENT_TYPES[ev.type] || ev.type), ev.freqHz ? (ev.freqHz / 1e6).toFixed(6) : "", ev.mode, ev.text, ev.detail, ev.source]
       .map(cell)
       .join(",")
   );
-  return ["data_utc,tipo,mhz,modo,evento,detalhe,receptor", ...rows].join("\r\n");
+  return [t("data_utc,tipo,mhz,modo,evento,detalhe,receptor"), ...rows].join("\r\n");
 }

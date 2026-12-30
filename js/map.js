@@ -3,6 +3,7 @@
 //   1) Built-in HiDPI Vector Radar Canvas (works 100% offline / PWA, zero CDN dependency)
 //   2) Leaflet + CartoDB Dark Matter (when online & window.L loaded gracefully)
 
+import { formatNumber, t } from "./i18n.js";
 import { DEFAULT_RADAR_REF } from "./adsb.js";
 
 const DEG_TO_RAD = Math.PI / 180;
@@ -21,7 +22,7 @@ function formatAlt(altFt) {
   if (altFt >= 10_000) {
     return `FL${Math.round(altFt / 100).toString().padStart(3, "0")}`;
   }
-  return `${Math.round(altFt).toLocaleString("pt-BR")} ft`;
+  return `${formatNumber(Math.round(altFt))} ft`;
 }
 
 function haversineKm(lat1, lon1, lat2, lon2) {
@@ -201,7 +202,7 @@ export class RadarMapView {
         this.setEngine("radar");
         if (this.infoEl) {
           this.infoEl.innerHTML =
-            '<span class="map-info-note">Modo Radar Vetorial ativo (mapa online indisponível/offline).</span>';
+            `<span class="map-info-note">${t("Modo Radar Vetorial ativo (mapa online indisponível/offline).")}</span>`;
         }
       }
     } else {
@@ -213,9 +214,9 @@ export class RadarMapView {
     if (!this.modeBtnEl) return;
     const hasLeaflet = typeof window !== "undefined" && Boolean(window.L);
     if (this.engine === "leaflet") {
-      this.modeBtnEl.textContent = "Radar Vetorial";
+      this.modeBtnEl.textContent = t("Radar Vetorial");
     } else {
-      this.modeBtnEl.textContent = hasLeaflet ? "Mapa Dark" : "Radar (Offline)";
+      this.modeBtnEl.textContent = hasLeaflet ? t("Mapa Dark") : t("Radar (Offline)");
     }
   }
 
@@ -264,7 +265,7 @@ export class RadarMapView {
         iconAnchor: [14, 14],
       });
 
-      const popup = `<strong>${escapeHtml(label)}</strong> (${escapeHtml(ac.icao)})<br/>Alt: ${escapeHtml(formatAlt(ac.altitudeFt))}<br/>Vel: ${ac.speedKt ?? "—"} kt · Proa: ${ac.headingDeg ?? "—"}°<br/>Pos: ${ac.lat.toFixed(4)}, ${ac.lon.toFixed(4)}`;
+      const popup = `<strong>${escapeHtml(label)}</strong> (${escapeHtml(ac.icao)})<br/>Alt: ${escapeHtml(formatAlt(ac.altitudeFt))}<br/>${t("Vel")}: ${ac.speedKt ?? "—"} kt · ${t("Proa")}: ${ac.headingDeg ?? "—"}°<br/>Pos: ${ac.lat.toFixed(4)}, ${ac.lon.toFixed(4)}`;
 
       let m = this._leafletAcMarkers.get(ac.icao);
       if (!m) {
@@ -315,7 +316,7 @@ export class RadarMapView {
         iconSize: [28, 28],
         iconAnchor: [14, 14],
       });
-      const popup = `<strong>${escapeHtml(v.name || v.mmsi)}</strong> (MMSI ${escapeHtml(v.mmsi)})<br/>Vel: ${v.speedKt ?? "—"} kt · Rumo: ${v.courseDeg ?? "—"}°<br/>Pos: ${v.lat.toFixed(4)}, ${v.lon.toFixed(4)}`;
+      const popup = `<strong>${escapeHtml(v.name || v.mmsi)}</strong> (MMSI ${escapeHtml(v.mmsi)})<br/>${t("Vel")}: ${v.speedKt ?? "—"} kt · ${t("Rumo")}: ${v.courseDeg ?? "—"}°<br/>Pos: ${v.lat.toFixed(4)}, ${v.lon.toFixed(4)}`;
       const points = v.trail.map((p) => [p.lat, p.lon]);
       let ship = this._leafletShips.get(v.mmsi);
       if (!ship) {
@@ -431,12 +432,18 @@ export class RadarMapView {
     this.render();
   }
 
+  updateLanguage() {
+    this._updateModeBtn();
+    this._renderTable();
+    this._renderInfoPanel();
+    if (this.engine === "leaflet") this._syncLeaflet();
+  }
+
   _updateCounts() {
     if (this.countBadgeEl) {
-      const count = (n, one, many) => `${n} ${n === 1 ? one : many}`;
       this.countBadgeEl.textContent = [
-        count(this.aircraft.length, "avião", "aviões"),
-        count(this.vessels.length, "navio", "navios"),
+        this.aircraft.length === 1 ? t("1 avião") : t("{n} aviões", { n: this.aircraft.length }),
+        this.vessels.length === 1 ? t("1 navio") : t("{n} navios", { n: this.vessels.length }),
         `${this.aprsStations.size} APRS`,
       ].join(" · ");
     }
@@ -447,7 +454,7 @@ export class RadarMapView {
     if (!this.tableBodyEl) return;
     if (this.aircraft.length === 0 && this.vessels.length === 0) {
       this.tableBodyEl.innerHTML =
-        '<tr><td colspan="5" class="empty-msg">Nenhuma aeronave ADS-B (sintonize 1090.000 MHz @ 2 MSPS).</td></tr>';
+        `<tr><td colspan="5" class="empty-msg">${t("Nenhuma aeronave ADS-B (sintonize 1090.000 MHz @ 2 MSPS).")}</td></tr>`;
       return;
     }
     this.tableBodyEl.innerHTML = "";
@@ -485,7 +492,7 @@ export class RadarMapView {
       const heading = v.headingDeg ?? v.courseDeg;
       tr.innerHTML = `
         <td><strong>${escapeHtml(v.name || v.mmsi)}</strong><span class="sub-icao">${escapeHtml(v.name ? v.mmsi : "MMSI")}</span></td>
-        <td>mar</td>
+        <td>${t("mar")}</td>
         <td>${v.speedKt === null ? "—" : `${v.speedKt} kt`}</td>
         <td>${heading === null ? "—" : `${String(Math.round(heading) % 360).padStart(3, "0")}°`}</td>
         <td>${v.lat === null ? "—" : `${Math.round(haversineKm(this.refLat, this.refLon, v.lat, v.lon))} km`}</td>
@@ -503,7 +510,7 @@ export class RadarMapView {
   _renderInfoPanel() {
     if (!this.infoEl) return;
     if (!this.selected) {
-      this.infoEl.innerHTML = `<span>Centro: <strong>${escapeHtml(this.refLabel)}</strong> (${this.refLat.toFixed(4)}, ${this.refLon.toFixed(4)}) · Raio: ${Math.round(this.rangeKm)} km</span>`;
+      this.infoEl.innerHTML = `<span>${t("Centro:")} <strong>${escapeHtml(this.refLabel)}</strong> (${this.refLat.toFixed(4)}, ${this.refLon.toFixed(4)}) · ${t("Raio: {km} km", { km: Math.round(this.rangeKm) })}</span>`;
       return;
     }
     if (this.selected.kind === "ac") {
@@ -520,7 +527,7 @@ export class RadarMapView {
       const pos =
         ac.lat !== null && ac.lon !== null
           ? `${ac.lat.toFixed(4)}, ${ac.lon.toFixed(4)}`
-          : "aguardando CPR";
+          : t("aguardando CPR");
       this.infoEl.innerHTML = `<span>✈ <strong>${escapeHtml(ac.callsign || ac.icao)}</strong> (${escapeHtml(ac.icao)}) · ${escapeHtml(formatAlt(ac.altitudeFt))} · ${ac.speedKt ?? "—"} kt · ${ac.headingDeg ?? "—"}°${escapeHtml(vr)} · ${pos}</span>`;
     } else if (this.selected.kind === "ship") {
       const v = this.vessels.find((s) => s.mmsi === this.selected.id);
@@ -529,8 +536,8 @@ export class RadarMapView {
         this._renderInfoPanel();
         return;
       }
-      const pos = v.lat === null ? "sem posição" : `${v.lat.toFixed(4)}, ${v.lon.toFixed(4)}`;
-      this.infoEl.innerHTML = `<span>▲ <strong>${escapeHtml(v.name || v.mmsi)}</strong> (MMSI ${escapeHtml(v.mmsi)}) · ${v.speedKt ?? "—"} kt · ${v.courseDeg ?? "—"}°${v.destination ? ` · para ${escapeHtml(v.destination)}` : ""} · ${pos}</span>`;
+      const pos = v.lat === null ? t("sem posição") : `${v.lat.toFixed(4)}, ${v.lon.toFixed(4)}`;
+      this.infoEl.innerHTML = `<span>▲ <strong>${escapeHtml(v.name || v.mmsi)}</strong> (MMSI ${escapeHtml(v.mmsi)}) · ${v.speedKt ?? "—"} kt · ${v.courseDeg ?? "—"}°${v.destination ? ` · ${escapeHtml(t("para {place}", { place: v.destination }))}` : ""} · ${pos}</span>`;
     } else if (this.selected.kind === "aprs") {
       const st = this.aprsStations.get(this.selected.id);
       if (!st) {

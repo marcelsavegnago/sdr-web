@@ -4,6 +4,13 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 34
+
+- **Interface em português, inglês e espanhol.** O SDR Web abre no idioma do navegador, e em inglês quando esse idioma não está disponível. Para trocar, use **Idioma**, na aba Visual: a mudança vale na hora, sem parar a recepção, e fica guardada.
+- Datas e números seguem o idioma escolhido.
+- Os canais que vêm prontos também são traduzidos. Os nomes que você digitou ficam como estão, e os eventos já registrados continuam no idioma em que foram gravados.
+- As mensagens curtas que o próprio navegador ou o sistema mostram, como o pedido de acesso ao USB, seguem o idioma deles.
+
 ## Versão 33
 
 - O Registro não perde mais os últimos eventos quando a página fecha com o computador ocupado. Antes, o resumo "Página fechada durante a recepção" podia sumir.
