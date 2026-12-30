@@ -931,6 +931,7 @@ async function openVisitor() {
       constructor(...args) {
         super(...args);
         window.__pc = this;
+        window.__ice = args[0].iceServers;
       }
       createDataChannel(label, options) {
         const channel = super.createDataChannel(label, options);
@@ -946,12 +947,15 @@ const filled = (p, id) => p.waitForFunction((i) => document.getElementById(i).va
 const waitOn = (p, id, re) =>
   p.waitForFunction(([i, s]) => new RegExp(s).test(document.getElementById(i).textContent), [id, re.source]);
 
-async function connectRemote(visitor, { control }) {
+async function connectRemote(visitor, { control, wan = false }) {
   await page.click("#btnDemo");
   await page.click("#btnRemoteShare");
   if (control) await page.check("#remoteControlToggle");
+  if (wan) await page.check("#remoteWanToggle");
   await page.click("#btnRemoteInvite");
   await visitor.goto(await filled(page, "remoteInvite"));
+  assert.equal(await visitor.locator("#remoteAnswerWrap").isVisible(), false);
+  await visitor.waitForFunction((w) => document.getElementById("remoteWanNote").classList.contains("hidden") !== w, wan);
   await visitor.click("#btnRemoteJoin");
   await page.fill("#remoteAnswerIn", "not an answer");
   await page.click("#btnRemoteAccept");
@@ -1010,6 +1014,7 @@ test("Remote access: listen only, until the owner allows more", async () => {
   const visitor = await openVisitor();
   await connectRemote(visitor, { control: false });
   await waitOn(visitor, "statusText", /só ouvir/);
+  assert.deepEqual(await visitor.evaluate(() => window.__ice), []); // no outside service unless asked
   await visitor.click('.mode-btn[data-mode="AM"]');
   await waitOn(visitor, "errorText", /só permitiu ouvir/);
   assert.equal(await visitor.evaluate(() => window.__sdrApp.state.mode), "WFM");
@@ -1049,5 +1054,12 @@ test("Remote access: hostile messages change nothing, and an answer is good for 
   await page.fill("#remoteAnswerIn", oldAnswer);
   await page.click("#btnRemoteAccept");
   await waitText("remoteStatus", /não é a resposta/);
+  await visitor.context().close();
+});
+
+test("Remote access: sharing outside the network asks the address server, and says so to the visitor", async () => {
+  const visitor = await openVisitor();
+  await connectRemote(visitor, { control: false, wan: true });
+  assert.deepEqual(await visitor.evaluate(() => window.__ice), [{ urls: "stun:stun.cloudflare.com:3478" }]);
   await visitor.context().close();
 });

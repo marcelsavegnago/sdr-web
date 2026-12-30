@@ -4,6 +4,12 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 42
+
+- **Acesso remoto de fora de casa:** ao criar o convite, marque **Os aparelhos estão em redes diferentes**. O convite e a resposta continuam sendo trocados à mão, então alguém precisa estar no computador do rádio a cada acesso.
+- Com a opção marcada, os dois navegadores consultam um servidor público da Cloudflare só para descobrir o próprio endereço de internet. O som e os controles seguem direto entre eles, cifrados. Desmarcada, como vem, nenhum serviço externo é usado.
+- Algumas redes, principalmente de celular, bloqueiam a conexão direta. Nelas, o acesso não funciona. Falta testar entre duas redes de verdade.
+
 ## Versão 38
 
 - **Acesso remoto:** ouça e controle o rádio de outro navegador, como o do celular, por um convite criado em **Rádio → Compartilhar este rádio…**. A conexão é direta e cifrada, sem servidor. Nesta versão, os dois aparelhos precisam estar na mesma rede.

@@ -24,6 +24,7 @@ export function createRemotePanel({ audioPlayer, getSettings, getRadio, applyCom
   const inviteIn = $("remoteInviteIn");
   const answerBox = $("remoteAnswer");
   const controlToggle = $("remoteControlToggle");
+  const wanToggle = $("remoteWanToggle");
   const banner = $("remoteBanner");
   const supported = typeof RTCPeerConnection === "function" && typeof CompressionStream === "function";
 
@@ -75,6 +76,7 @@ export function createRemotePanel({ audioPlayer, getSettings, getRadio, applyCom
     stopHost();
     const session = (host = { link: null, audio: null, ack: 0, sent: "", liveAt: 0, pending: null, applying: false });
     session.link = new RemoteLink({
+      wan: wanToggle.checked,
       onOpen: () => {
         logEvent(t("Acesso remoto: visitante conectado"));
         renderHost();
@@ -88,7 +90,8 @@ export function createRemotePanel({ audioPlayer, getSettings, getRadio, applyCom
         if (reason === "ended") logEvent(t("Acesso remoto: visitante desconectado"));
         if (session.link.open) controlToggle.checked = false; // the next visitor starts by only listening
         renderHost();
-        if (reason === "failed") setStatus(t("Não foi possível conectar. A rede de um dos lados pode bloquear a conexão direta. Crie outro convite para tentar de novo."));
+        if (reason === "failed" && !session.link.wan) setStatus(t("Não foi possível conectar. Se os aparelhos estão em redes diferentes, marque a opção acima e crie outro convite."));
+        else if (reason === "failed") setStatus(t("Não foi possível conectar. A rede de um dos lados pode bloquear a conexão direta. Crie outro convite para tentar de novo."));
       },
       onMessage: onCommand,
     });
@@ -118,6 +121,7 @@ export function createRemotePanel({ audioPlayer, getSettings, getRadio, applyCom
     const connected = Boolean(host?.link.open);
     if (!host) inviteBox.value = answerIn.value = "";
     $("btnRemoteInvite").classList.toggle("hidden", Boolean(host));
+    wanToggle.disabled = Boolean(host); // part of the invitation
     $("remoteExchange").classList.toggle("hidden", !host || connected || !inviteBox.value);
     $("btnRemoteStop").classList.toggle("hidden", !host);
     $("btnRemoteStop").textContent = connected ? t("Encerrar acesso") : t("Cancelar convite");
@@ -172,6 +176,7 @@ export function createRemotePanel({ audioPlayer, getSettings, getRadio, applyCom
     let stream = null;
     const session = (visit = { link: null, stopAudio: null, base: {}, state: null, seq: 0, applying: false });
     session.link = new RemoteLink({
+      wan: offer.wan,
       onOpen: async () => {
         stopHost();
         hideError();
@@ -217,6 +222,13 @@ export function createRemotePanel({ audioPlayer, getSettings, getRadio, applyCom
     }
   }
 
+  /** Before accepting, tell when the invitation makes this browser ask an outside server. */
+  async function showInviteNote() {
+    const text = inviteIn.value;
+    const offer = await decodeCode(text, "offer");
+    if (text === inviteIn.value) $("remoteWanNote").classList.toggle("hidden", !offer?.wan);
+  }
+
   function stopVisit() {
     visit?.link.close();
   }
@@ -238,6 +250,7 @@ export function createRemotePanel({ audioPlayer, getSettings, getRadio, applyCom
     $("btnRemoteInvite").disabled = $("btnRemoteJoin").disabled = !supported;
     renderHost();
     renderVisitor();
+    showInviteNote();
     if (!dialog.open) dialog.showModal();
   }
 
@@ -266,6 +279,7 @@ export function createRemotePanel({ audioPlayer, getSettings, getRadio, applyCom
     open(false);
   });
   $("btnRemoteInvite").addEventListener("click", startHost);
+  inviteIn.addEventListener("input", showInviteNote);
   $("btnRemoteAccept").addEventListener("click", acceptAnswer);
   $("btnRemoteJoin").addEventListener("click", join);
   $("btnRemoteStop").addEventListener("click", stopHost);
