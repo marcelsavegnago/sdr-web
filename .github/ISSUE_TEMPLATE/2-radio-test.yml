@@ -4,8 +4,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        **O que mais falta testar:** qualquer RTL-SDR, navios (AIS), pagers (POCSAG) e radiossondas (RS41). Até agora, só foram testados com sinais ou aparelhos simulados.
-        **Most needed:** any RTL-SDR, ships (AIS), pagers (POCSAG), and radiosondes (RS41). So far, they have only been tested with simulated signals or devices.
+        **O que mais falta testar:** qualquer RTL-SDR, navios (AIS), pagers (POCSAG) e radiossondas (RS41). Até agora, só foram testados com sinais ou aparelhos simulados. O FT8 foi testado com gravações de outros receptores, mas não com um HackRF.
+        **Most needed:** any RTL-SDR, ships (AIS), pagers (POCSAG), and radiosondes (RS41). So far, they have only been tested with simulated signals or devices. FT8 was tested with recordings from other receivers, but not with a HackRF.
 
         Escreva em português, inglês ou espanhol. / Write in Portuguese, English, or Spanish.
 
@@ -21,6 +21,7 @@ body:
         - Navios / Ships (AIS)
         - Pagers (POCSAG)
         - Radiossondas / Radiosondes (RS41)
+        - Radioamadores / Amateur radio (FT8)
         - Outro decodificador / Another decoder
         - Outra coisa / Something else
     validations:
