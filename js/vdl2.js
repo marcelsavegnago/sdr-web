@@ -342,11 +342,13 @@ export class Vdl2ChannelReceiver {
       const stop = at + POWER_SAMPLES;
       let waiting = false;
       while (at < stop) {
-        if (this._score(at - this.i.start) < SYNC_SCORE - 0.15) {
+        // Some radios and recordings have the spectrum inverted, which turns the phases around
+        const side = [1, -1].find((s) => this._score(at - this.i.start, s) >= SYNC_SCORE - 0.15);
+        if (!side) {
           at += 2;
           continue;
         }
-        const burst = this._readBurst(at - this.i.start);
+        const burst = this._readBurst(at - this.i.start, side);
         if (burst === undefined) {
           waiting = true;
           break;
@@ -412,8 +414,8 @@ export class Vdl2ChannelReceiver {
     return signal;
   }
 
-  /** How much the 17 symbols from `at` on look like the synchronization, whatever the frequency error. */
-  _score(at) {
+  /** How much the 17 symbols from `at` on look like the synchronization, whatever the frequency error. side: -1 for an inverted spectrum. */
+  _score(at, side) {
     const { offsets } = this;
     const i = this.i.data;
     const q = this.q.data;
@@ -424,7 +426,7 @@ export class Vdl2ChannelReceiver {
     let lastQ = 0;
     for (let k = 0; k < offsets.length; k++) {
       const a = i[at + offsets[k]];
-      const b = q[at + offsets[k]];
+      const b = side * q[at + offsets[k]];
       const x = a * SYNC_COS[k] + b * SYNC_SIN[k];
       const y = b * SYNC_COS[k] - a * SYNC_SIN[k];
       re += x * lastI + y * lastQ;
@@ -437,13 +439,13 @@ export class Vdl2ChannelReceiver {
   }
 
   /** The synchronization symbols with their known phases removed, and what they tell about the signal. */
-  _sync(at) {
+  _sync(at, side) {
     const xs = [];
     const ys = [];
     let energy = 1e-20;
     for (let k = 0; k < SYNC_PHASES.length; k++) {
       const a = smoothAt(this.i.data, at + k * this.sps);
-      const b = smoothAt(this.q.data, at + k * this.sps);
+      const b = side * smoothAt(this.q.data, at + k * this.sps);
       xs.push(a * SYNC_COS[k] + b * SYNC_SIN[k]);
       ys.push(b * SYNC_COS[k] - a * SYNC_SIN[k]);
       energy += a * a + b * b;
@@ -462,11 +464,11 @@ export class Vdl2ChannelReceiver {
   }
 
   /** at: near the first synchronization symbol. Returns undefined while the burst has not ended, null when it is not one. */
-  _readBurst(at) {
+  _readBurst(at, side) {
     const { sps } = this;
     let best = null;
     for (let d = -0.6 * sps; d <= 0.6 * sps; d += 0.05 * sps) {
-      const sync = this._sync(at + d);
+      const sync = this._sync(at + d, side);
       sync.short = sync.turn(1, 0);
       if (!best || sync.short.score > best.short.score) best = sync;
     }
@@ -482,7 +484,7 @@ export class Vdl2ChannelReceiver {
       re += x * Math.cos(turn) - best.ys[k] * Math.sin(turn);
       im += x * Math.sin(turn) + best.ys[k] * Math.cos(turn);
     });
-    const state = { phase: Math.atan2(im, re), drift, last: 0, bits: [], doubt: [], symbols: 0, start: best.at + end * sps };
+    const state = { side, phase: Math.atan2(im, re), drift, last: 0, bits: [], doubt: [], symbols: 0, start: best.at + end * sps };
 
     if (!this._readSymbols(state, HEADER_SYMBOLS)) return undefined;
     const length = readHeader(state.bits);
@@ -527,7 +529,7 @@ export class Vdl2ChannelReceiver {
       state.symbols++;
       const pos = state.start + state.symbols * sps;
       state.phase += state.drift;
-      const eighths = (Math.atan2(smoothAt(this.q.data, pos), smoothAt(this.i.data, pos)) - state.phase) / DEG45;
+      const eighths = (Math.atan2(state.side * smoothAt(this.q.data, pos), smoothAt(this.i.data, pos)) - state.phase) / DEG45;
       const nearest = Math.round(eighths);
       const error = eighths - nearest;
       const step = (((nearest - state.last) % 8) + 8) % 8;

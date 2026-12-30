@@ -44,6 +44,8 @@ export const state = {
   pocsagMessages: [],
   vdl2Messages: [],
   vdl2Channels: new Map(), // frequency -> frames received
+  ft8Messages: [],
+  ft8Status: null,
   viewMode: "spectrum",
   ism433Mode: "auto",
   ismSensors: new Map(),

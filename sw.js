@@ -26,6 +26,8 @@ const ASSETS = [
   "./js/ais.js",
   "./js/pocsag.js",
   "./js/rs41.js",
+  "./js/ft8.js",
+  "./js/ft8-message.js",
   "./js/reed-solomon.js",
   "./js/vdl2.js",
   "./js/fsk.js",

@@ -8,6 +8,7 @@ import { AisDecoder, AIS_CENTER_HZ } from "./ais.js";
 import { PocsagDecoder } from "./pocsag.js";
 import { Rs41Decoder, RS41_BAND_HZ } from "./rs41.js";
 import { Vdl2Decoder, VDL2_CHANNELS_HZ, VDL2_SPACING_HZ } from "./vdl2.js";
+import { Ft8Decoder, isFt8Dial } from "./ft8.js";
 import { Ism433Decoder, EnvelopeDecimator, ISM_433_FREQ_HZ } from "./ism433.js";
 import { SubtoneDetector } from "./ctcss.js";
 import { SstvDecoder, SSTV_ISS_FREQ_HZ } from "./sstv.js";
@@ -1057,6 +1058,7 @@ export class DspEngine {
     this.pocsagDecoder = new PocsagDecoder();
     this.rs41Decoder = new Rs41Decoder();
     this.vdl2Decoder = new Vdl2Decoder(() => new ChannelTuner());
+    this.ft8Decoder = new Ft8Decoder(new ChannelTuner());
     this.ism433Decoder = new Ism433Decoder();
     this.ismEnvelope = new EnvelopeDecimator();
     this.subtoneDetector = new SubtoneDetector();
@@ -1237,6 +1239,7 @@ export class DspEngine {
     if (which === "all" || which === "pocsag") this.pocsagDecoder.reset();
     if (which === "all" || which === "rs41") this.rs41Decoder.reset();
     if (which === "all" || which === "vdl2") this.vdl2Decoder.reset();
+    if (which === "all" || which === "ft8") this.ft8Decoder.reset();
     if (which === "all" || which === "ism433") this.ism433Decoder.clear();
     if (which === "all" || which === "subtone") this.subtoneDetector.reset();
     if (which === "all" || which === "sstv") this.sstvDecoder.reset();
@@ -1270,6 +1273,13 @@ export class DspEngine {
     if (this.decoderMode === "vdl2") return true;
     const tuned = this.centerFreqHz + this.demod.offsetHz;
     return this.decoderMode === "auto" && tuned > VDL2_CHANNELS_HZ[0] - VDL2_SPACING_HZ / 2 && tuned < VDL2_CHANNELS_HZ.at(-1) + VDL2_SPACING_HZ / 2;
+  }
+
+  /** FT8: in "auto", on the frequencies set aside for it. The 3 kHz above the tuned one are read. */
+  isFt8Active(sampleRate) {
+    if (this.demod.mode !== "USB") return false;
+    if (Math.abs(this.demod.offsetHz + 1_600) + 1_600 > sampleRate / 2) return false;
+    return this.decoderMode === "ft8" || (this.decoderMode === "auto" && isFt8Dial(this.centerFreqHz + this.demod.offsetHz));
   }
 
   isSstvActive() {
@@ -1411,6 +1421,8 @@ export class DspEngine {
     let pocsagMessages = [];
     let sondeFrames = [];
     let vdl2Frames = [];
+    let ft8Messages = [];
+    const runFt8 = this.isFt8Active(sampleRate);
     let ismPackets = [];
     let ismStats = null;
     let subtone = null;
@@ -1455,6 +1467,10 @@ export class DspEngine {
       if (runRs41 && subBuf && subBuf.length) {
         sondeFrames = this.rs41Decoder.process(subBuf, effAudioRate).map((f) => ({ ...f, freqHz: tunedFreqHz }));
       }
+    }
+
+    if (runFt8) {
+      ft8Messages = this.ft8Decoder.process(channelIq, sampleRate, this.demod.offsetHz, { dialHz: Math.round(tunedFreqHz) });
     }
 
     if (runSubtone && subBuf && subBuf.length) {
@@ -1508,6 +1524,8 @@ export class DspEngine {
         pocsagMessages,
         sondeFrames,
         vdl2Frames,
+        ft8Messages,
+        ft8Status: { active: runFt8, ...this.ft8Decoder.getStatus() },
         ismPackets,
         ismStats,
         sstvRows,

@@ -112,6 +112,8 @@ test("Bursts of any length are read, with a frequency error and several frames t
     assert.equal(message?.acars?.registration, "PR-GXA", `${length} characters`);
     assert.equal(message.acars.text.length, "TEST POS 123 ".repeat(80).slice(0, length).trim().length);
   }
+  const inverted = received(generateVdl2Signal([messageFrame()], RATE), { offsetHz: 800 }).map((v, i) => (i % 2 ? -v : v));
+  assert.equal(parsed(receive(inverted))[0]?.acars?.registration, "PR-GXA");
   const both = parsed(receive(received(generateVdl2Signal([messageFrame(), encodeVdl2Frame({ from: "E48C10", to: "2A0001", type: "RR" })], RATE))));
   assert.deepEqual(both.map((m) => m.type), ["INFO", "RR"]);
 });
