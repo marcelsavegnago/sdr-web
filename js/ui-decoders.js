@@ -84,6 +84,7 @@ export function createDecodersPanel({
     if (which === "all" || which === "vdl2") {
       state.vdl2Messages = [];
       state.vdl2Channels.clear();
+      state.vdl2Unread.clear();
       renderVdl2Feed();
     }
     if (which === "all" || which === "rs41") {
@@ -221,9 +222,13 @@ export function createDecodersPanel({
 
   function renderVdl2Feed() {
     vdl2CountBadge.textContent = `${state.vdl2Messages.length} msg`;
-    const channels = [...state.vdl2Channels].sort((a, b) => b[1] - a[1]);
-    vdl2Channels.classList.toggle("hidden", channels.length === 0);
-    vdl2Channels.textContent = t("Quadros por canal (MHz): {list}", { list: channels.map(([hz, n]) => `${(hz / 1e6).toFixed(3)}: ${n}`).join(" · ") });
+    const perChannel = (counts) => [...counts].sort((a, b) => b[1] - a[1]).map(([hz, n]) => `${(hz / 1e6).toFixed(3)}: ${n}`).join(" · ");
+    const lines = [];
+    if (state.vdl2Channels.size) lines.push(t("Quadros por canal (MHz): {list}", { list: perChannel(state.vdl2Channels) }));
+    if (state.vdl2Unread.size) lines.push(t("Percebidas, mas sem leitura (MHz): {list}. O sinal chega, mas fraco ou com interferência.", { list: perChannel(state.vdl2Unread) }));
+    if (!lines.length && state.vdl2Listening) lines.push(t("Nenhuma transmissão VDL2 percebida até agora."));
+    vdl2Channels.classList.toggle("hidden", lines.length === 0);
+    vdl2Channels.replaceChildren(...lines.map((line) => Object.assign(document.createElement("div"), { textContent: line })));
     if (state.vdl2Messages.length === 0) {
       vdl2Feed.innerHTML = `<p class="empty-msg">${t("Nenhuma mensagem VDL2 (tente 136.975 MHz, perto de um aeroporto ou de uma rota).")}</p>`;
       return;
@@ -304,7 +309,12 @@ export function createDecodersPanel({
       renderPocsagFeed();
       updateDecoderBadgeCount();
     }
+    const vdl2Listening = Boolean(decoded.vdl2Unread);
+    const vdl2Changed = vdl2Listening !== state.vdl2Listening || decoded.vdl2Unread?.length > 0;
+    state.vdl2Listening = vdl2Listening;
+    for (const hz of decoded.vdl2Unread ?? []) state.vdl2Unread.set(hz, (state.vdl2Unread.get(hz) ?? 0) + 1);
     if (decoded.vdl2Frames && decoded.vdl2Frames.length > 0) handleVdl2Frames(decoded.vdl2Frames);
+    else if (vdl2Changed) renderVdl2Feed();
     if (decoded.sondeFrames && decoded.sondeFrames.length > 0) handleSondeFrames(decoded.sondeFrames);
     if (decoded.ft8Messages && decoded.ft8Messages.length > 0) {
       state.ft8Messages.push(...decoded.ft8Messages);

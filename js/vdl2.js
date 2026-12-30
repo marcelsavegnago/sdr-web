@@ -24,6 +24,7 @@ const BITS_OF_STEP = STEP_OF_BITS.reduce((out, step, bits) => ((out[step] = bits
 const SYNC_BITS = [0, 2, 3, 6, 0, 1, 5, 6, 1, 4, 3, 7, 5, 7, 4, 2];
 const SYNC_STEPS = SYNC_BITS.map((b) => STEP_OF_BITS[b]);
 const SYNC_SCORE = 0.7;
+const CLEAR_SYNC_SCORE = 0.85; // from here on it was a transmission, even if the rest cannot be read
 const RAMP_SYMBOLS = 5;
 
 const HEADER_BITS = 25; // reserved (3), length (17), check (5)
@@ -324,9 +325,10 @@ export class Vdl2ChannelReceiver {
     this.tail = new Float32Array(2 * (this.taps.length - 1));
     this.searchAt = 0; // next position to be tried as the first symbol of the synchronization
     this.floor = 0; // power without signal
+    this.unreadAt = -1; // a clear synchronization whose contents could not be read so far
   }
 
-  /** Channel samples, I and Q interleaved. Returns the bursts that ended in them. */
+  /** Channel samples, I and Q interleaved. Returns the bursts that ended in them; those that could not be read have no frames. */
   process(iq) {
     this._filter(iq);
     const { sps, offsets } = this;
@@ -335,6 +337,10 @@ export class Vdl2ChannelReceiver {
     const margin = Math.ceil(sps) + 3;
     let at = Math.max(this.searchAt, this.i.start + margin);
     while (at + span + margin + POWER_SAMPLES < this.i.end) {
+      if (this.unreadAt >= 0 && at > this.unreadAt + span) {
+        bursts.push({ frames: [] });
+        this.unreadAt = -1;
+      }
       if (!this._hasSignal(at - this.i.start)) {
         at += POWER_SAMPLES;
         continue;
@@ -353,11 +359,13 @@ export class Vdl2ChannelReceiver {
           waiting = true;
           break;
         }
-        if (burst) {
+        if (burst.frames) {
+          this.unreadAt = -1; // a try next to the right position had failed
           bursts.push(burst);
           at += Math.floor(burst.symbols * sps);
           break;
         }
+        if (burst.score >= CLEAR_SYNC_SCORE && this.unreadAt < 0) this.unreadAt = at;
         at += 2;
       }
       if (waiting) break;
@@ -463,7 +471,7 @@ export class Vdl2ChannelReceiver {
     return { xs, ys, turn, at };
   }
 
-  /** at: near the first synchronization symbol. Returns undefined while the burst has not ended, null when it is not one. */
+  /** at: near the first synchronization symbol. Returns undefined while the burst has not ended, and only the score when it cannot be read. */
   _readBurst(at, side) {
     const { sps } = this;
     let best = null;
@@ -472,7 +480,8 @@ export class Vdl2ChannelReceiver {
       sync.short = sync.turn(1, 0);
       if (!best || sync.short.score > best.short.score) best = sync;
     }
-    if (best.short.score < SYNC_SCORE) return null;
+    const { score } = best.short;
+    if (score < SYNC_SCORE) return { score };
     // The frequency, more exactly with symbols that are further apart
     let drift = best.short.angle; // per symbol
     for (const lag of [3, 8]) drift = best.turn(lag, drift * lag).angle / lag;
@@ -488,7 +497,7 @@ export class Vdl2ChannelReceiver {
 
     if (!this._readSymbols(state, HEADER_SYMBOLS)) return undefined;
     const length = readHeader(state.bits);
-    if (length === null) return null;
+    if (length === null) return { score };
     const bytes = Math.ceil(length / 8);
     const { blocks, order } = burstLayout(bytes);
     const total = HEADER_BITS + 8 * order.length;
@@ -517,8 +526,8 @@ export class Vdl2ChannelReceiver {
       for (let i = 0; i < size; i++) for (let b = 0; b < 8; b++) bits.push((data[n][i] >> b) & 1);
     });
     const frames = extractFrames(bits.slice(0, length));
-    if (!frames.length) return null;
-    return { frames, corrected, symbols: end + state.symbols, offsetHz: (drift * BAUD) / (2 * Math.PI) };
+    if (!frames.length) return { score };
+    return { score, frames, corrected, symbols: end + state.symbols, offsetHz: (drift * BAUD) / (2 * Math.PI) };
   }
 
   /** Reads until `count` symbols after the synchronization. False: they have not arrived yet. */
@@ -565,6 +574,7 @@ export class Vdl2Decoder {
     this.wide = this.createTuner();
     this.groups = [];
     this.plan = "";
+    this.unread = []; // channels of the transmissions noticed in the last block that could not be read
   }
 
   /** Channels whose signal is inside usableHz, each side of the center. */
@@ -589,12 +599,14 @@ export class Vdl2Decoder {
     const middle = middleOf(all);
     const slice = wide.process(iq, sampleRate, middle - centerFreqHz, SLICE_RATE, reachOf(all));
     const out = [];
+    this.unread = [];
     for (const { tuner: groupTuner, channels } of groups) {
       const part = groupTuner.process(slice.iq, slice.rate, middleOf(channels) - middle, GROUP_RATE, reachOf(channels));
       for (const { freqHz, tuner, receiver } of channels) {
         const ch = tuner.process(part.iq, part.rate, freqHz - middleOf(channels), CHANNEL_RATE, CHANNEL_PASS_HZ, CHANNEL_STOP_HZ);
         receiver.setSampleRate(ch.rate);
         for (const { frames, corrected } of receiver.process(ch.iq)) {
+          if (!frames.length) this.unread.push(freqHz);
           for (const frame of frames) out.push({ ...parseVdl2Frame(frame), freqHz, corrected, timestamp: now });
         }
       }

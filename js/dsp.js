@@ -1434,6 +1434,7 @@ export class DspEngine {
     let pocsagMessages = [];
     let sondeFrames = [];
     let vdl2Frames = [];
+    let vdl2Unread = null; // null while VDL2 is not being looked for
     let ft8Messages = [];
     const runFt8 = this.isFt8Active(sampleRate);
     let ismPackets = [];
@@ -1473,6 +1474,7 @@ export class DspEngine {
       }
       if (this.isVdl2Active(sampleRate)) {
         vdl2Frames = this.vdl2Decoder.processIq(iqInterleaved, sampleRate, this.centerFreqHz, sampleRate * USABLE_BAND);
+        vdl2Unread = this.vdl2Decoder.unread;
       }
       if (runPocsag && subBuf && subBuf.length) {
         pocsagMessages = this.pocsagDecoder.process(subBuf, effAudioRate);
@@ -1540,6 +1542,7 @@ export class DspEngine {
         pocsagMessages,
         sondeFrames,
         vdl2Frames,
+        vdl2Unread,
         ft8Messages,
         ft8Status: { active: runFt8, ...this.ft8Decoder.getStatus() },
         lrptStrips,

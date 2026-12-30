@@ -132,6 +132,27 @@ test("Weak bursts are corrected, and noise gives nothing", () => {
   assert.equal(receive(new Float32Array(2 * 20 * RATE).map(() => 0.1 * noise())).length, 0);
 });
 
+test("Bursts too weak to be read are noticed, once each, and other signals are not", () => {
+  let unread = 0;
+  for (let seed = 1; seed <= 20; seed++) {
+    const bursts = receive(received(generateVdl2Signal([messageFrame(150)], RATE), { offsetHz: 90 * seed - 900, snrDb: 12, seed }));
+    assert.ok(bursts.length <= 1);
+    unread += bursts.filter((b) => !b.frames.length).length;
+  }
+  assert.ok(unread >= 16, `${unread} of 20`);
+  assert.deepEqual(receive(received(generateVdl2Signal([messageFrame(150)], RATE))).map((b) => b.frames.length), [1]);
+  // Pulses of noise and a carrier that comes and goes
+  const noise = noiseSource(9);
+  const others = new Float32Array(2 * 20 * RATE);
+  for (let n = 0; n < others.length / 2; n++) {
+    const pulse = n % 25_000 < 2500 ? 1 : 0.05;
+    const carrier = n % 50_000 > 30_000 ? 1 : 0;
+    others[2 * n] = pulse * noise() + carrier * Math.cos(0.4 * n);
+    others[2 * n + 1] = pulse * noise() + carrier * Math.sin(0.4 * n);
+  }
+  assert.equal(receive(others).length, 0);
+});
+
 test("Channels are separated, and only those inside the received band are looked at", () => {
   const center = 136_800_000;
   const rate = 1_024_000;
@@ -146,6 +167,14 @@ test("Channels are separated, and only those inside the received band are looked
   const got = [];
   for (let i = 0; i < mixed.length; i += 65_536) got.push(...decoder.processIq(mixed.subarray(i, i + 65_536), rate, center, 0.44 * rate, 1));
   assert.deepEqual(got.map((m) => [m.from, m.freqHz]).sort(), senders);
+
+  const weak = received(generateVdl2Signal([messageFrame(150)], rate), { rate, offsetHz: 136_975_000 - center, snrDb: 12, padding: 60_000 });
+  const unread = [];
+  for (let i = 0; i < weak.length; i += 65_536) {
+    decoder.processIq(weak.subarray(i, i + 65_536), rate, center, 0.44 * rate, 1);
+    unread.push(...decoder.unread);
+  }
+  assert.deepEqual(unread, [136_975_000]);
 });
 
 test("The Demo signal goes through the whole receiver, when VDL2 is asked for or tuned", async () => {

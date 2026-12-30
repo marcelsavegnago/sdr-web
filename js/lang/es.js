@@ -605,6 +605,8 @@ export default {
   "Apresentação entre avião e solo": "Presentación entre avión y tierra",
   "Dados sem texto ({n} bytes)": "Datos sin texto ({n} bytes)",
   "Quadros por canal (MHz): {list}": "Tramas por canal (MHz): {list}",
+  "Percebidas, mas sem leitura (MHz): {list}. O sinal chega, mas fraco ou com interferência.": "Percibidas, pero sin lectura (MHz): {list}. La señal llega, pero débil o con interferencia.",
+  "Nenhuma transmissão VDL2 percebida até agora.": "Ninguna transmisión VDL2 percibida hasta ahora.",
   "no solo": "en tierra",
   "Estação {address}": "Estación {address}",
   "VDL2 (aviação)": "VDL2 (aviación)",

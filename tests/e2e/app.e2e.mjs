@@ -301,9 +301,10 @@ test("Demo VDL2 messages reach their panel, with the channel they came from", as
   await waitText("vdl2Feed", /PR-GXA · GL1420[\s\S]*SDR WEB DEMO POS FL145/);
   await waitText("vdl2Feed", /solo 2A0001[\s\S]*Estação de solo que atende SBRP, SBSR/);
   await waitText("vdl2Channels", /136\.975: [1-9]/);
+  assert.doesNotMatch(await text("vdl2Channels"), /sem leitura/);
   await page.click("#btnDecClear");
   assert.match(await text("vdl2CountBadge"), /^0 msg/);
-  assert.equal(await page.locator("#vdl2Channels").isVisible(), false);
+  assert.match(await text("vdl2Channels"), /^Nenhuma transmissão/);
 });
 
 test("The Demo radiosonde reaches its panel and the map", async () => {
