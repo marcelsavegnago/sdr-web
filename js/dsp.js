@@ -6,6 +6,7 @@ import { AdsbDecoder } from "./adsb.js";
 import { AcarsDecoder } from "./acars.js";
 import { AisDecoder, AIS_CENTER_HZ } from "./ais.js";
 import { PocsagDecoder } from "./pocsag.js";
+import { DmrDecoder } from "./dmr.js";
 import { LrptDecoder, LRPT_FREQ_HZ, LRPT_PASS_HZ } from "./lrpt.js";
 import { Rs41Decoder, RS41_BAND_HZ } from "./rs41.js";
 import { Vdl2Decoder, VDL2_CHANNELS_HZ, VDL2_SPACING_HZ } from "./vdl2.js";
@@ -1057,6 +1058,7 @@ export class DspEngine {
     this.acarsDecoder = new AcarsDecoder();
     this.aisDecoder = new AisDecoder(() => new ChannelTuner());
     this.pocsagDecoder = new PocsagDecoder();
+    this.dmrDecoder = new DmrDecoder();
     this.rs41Decoder = new Rs41Decoder();
     this.vdl2Decoder = new Vdl2Decoder(() => new ChannelTuner());
     this.ft8Decoder = new Ft8Decoder(new ChannelTuner());
@@ -1239,6 +1241,7 @@ export class DspEngine {
     if (which === "all" || which === "acars") this.acarsDecoder.reset();
     if (which === "all" || which === "ais") this.aisDecoder.reset();
     if (which === "all" || which === "pocsag") this.pocsagDecoder.reset();
+    if (which === "all" || which === "dmr") this.dmrDecoder.reset();
     if (which === "all" || which === "rs41") this.rs41Decoder.reset();
     if (which === "all" || which === "vdl2") this.vdl2Decoder.reset();
     if (which === "all" || which === "ft8") this.ft8Decoder.reset();
@@ -1268,6 +1271,13 @@ export class DspEngine {
     if (this.demod.mode !== "NFM") return false;
     const tuned = this.centerFreqHz + this.demod.offsetHz;
     return this.decoderMode === "rs41" || (this.decoderMode === "auto" && tuned >= RS41_BAND_HZ[0] && tuned <= RS41_BAND_HZ[1]);
+  }
+
+  /** DMR: in "auto", on any narrowband FM channel that is not of another digital signal. */
+  isDmrActive(sampleRate) {
+    if (this.demod.mode !== "NFM") return false;
+    if (this.decoderMode === "dmr") return true;
+    return this.decoderMode === "auto" && !this.isAisActive(sampleRate) && !this.isRs41Active() && !this._onLrptChannel();
   }
 
   /** VDL Mode 2: any of its channels inside the received band; in "auto", also one of them tuned. */
@@ -1356,7 +1366,8 @@ export class DspEngine {
     const runAis = this.isAisActive(sampleRate);
     const runRs41 = this.isRs41Active();
     const runPocsag = this.demod.mode === "NFM" && (this.decoderMode === "pocsag" || (this.decoderMode === "auto" && !runAis && !runRs41));
-    const tapDiscriminator = runSubtone || runPocsag || runRs41;
+    const runDmr = this.isDmrActive(sampleRate);
+    const tapDiscriminator = runSubtone || runPocsag || runRs41 || runDmr;
     if (tapDiscriminator) {
       const pairs = iqInterleaved.length >>> 1;
       this.demod._subBuf = new Float32Array(pairs + 16);
@@ -1432,6 +1443,8 @@ export class DspEngine {
     let acarsMessages = [];
     let aisMessages = [];
     let pocsagMessages = [];
+    let dmr = null; // null while DMR is not being looked for
+    let dmrCalls = [];
     let sondeFrames = [];
     let vdl2Frames = [];
     let vdl2Unread = null; // null while VDL2 is not being looked for
@@ -1478,6 +1491,10 @@ export class DspEngine {
       }
       if (runPocsag && subBuf && subBuf.length) {
         pocsagMessages = this.pocsagDecoder.process(subBuf, effAudioRate);
+      }
+      if (runDmr && subBuf && subBuf.length) {
+        dmrCalls = this.dmrDecoder.process(subBuf, tunedFreqHz);
+        dmr = this.dmrDecoder.getStatus();
       }
       if (runRs41 && subBuf && subBuf.length) {
         sondeFrames = this.rs41Decoder.process(subBuf, effAudioRate).map((f) => ({ ...f, freqHz: tunedFreqHz }));
@@ -1540,6 +1557,8 @@ export class DspEngine {
         acarsMessages,
         aisMessages,
         pocsagMessages,
+        dmr,
+        dmrCalls,
         sondeFrames,
         vdl2Frames,
         vdl2Unread,

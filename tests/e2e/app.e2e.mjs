@@ -373,6 +373,20 @@ test("Demo VDL2 messages reach their panel, with the channel they came from", as
   assert.match(await text("vdl2Channels"), /^Nenhuma transmissão/);
 });
 
+test("The Demo DMR repeater shows its network and who is on the air, without the voice", async () => {
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  await openTab("decoders");
+  await page.evaluate(() => window.__sdrApp.tuneToMemory({ id: "x", name: "DMR", freqHz: 438_500_000, mode: "NFM", bandwidthHz: 12_500 }));
+  await waitText("dmrBadge", /RECEBENDO/);
+  await waitText("dmrNetwork", /Rede 42, local 3/);
+  assert.equal(await text("dmrColor"), "5");
+  await waitText("dmrSlots", /Canal 1: controle da rede\s*Canal 2: alguém falando \(em grupo\)/);
+  await waitText("dmrCalls", /fala de \d,\d s/);
+  await page.click("#btnDecClear");
+  assert.equal(await page.isVisible("#dmrCalls"), false);
+});
+
 test("The Demo radiosonde reaches its panel and the map", async () => {
   await page.click("#btnDemo");
   await waitText("statusText", /Demo/);
