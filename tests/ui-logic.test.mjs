@@ -146,6 +146,19 @@ test("APRS compressed and Mic-E positions match the APRS 1.0.1 examples", () => 
   assert.equal(parseAprsPosition("!hello world, no position here"), null);
 });
 
+test("Saved APRS preset moves to the Brazilian frequency, unless the user changed it", () => {
+  const old = { id: "mem-aprs-br", mode: "NFM", bandwidthHz: 12_500, group: "Digital" };
+  for (const [name, freqHz, expected] of [
+    ["APRS Brasil", 144_390_000, 145_570_000],
+    ["Meu APRS", 144_390_000, 144_390_000],
+    ["APRS Brasil", 144_800_000, 144_800_000],
+  ]) {
+    const store = new MemoryStore({ storage: { getItem: () => JSON.stringify([{ ...old, name, freqHz }]), setItem() {} } });
+    assert.equal(store.getById("mem-aprs-br").freqHz, expected);
+    assert.equal(store.getById("mem-aprs-demo").freqHz, 144_390_000);
+  }
+});
+
 test("Saved NOAA 19 preset is relabelled as Demo only, unless the user renamed it", () => {
   const old = { id: "mem-noaa-19", freqHz: 137_100_000, mode: "NFM", bandwidthHz: 38_000, group: "Satélites" };
   for (const [name, expected] of [

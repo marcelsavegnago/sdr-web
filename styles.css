@@ -787,7 +787,8 @@ select {
   line-height: 1.45;
 }
 
-.help-list strong {
+.help-list strong,
+.help-list a {
   color: var(--text);
 }
 

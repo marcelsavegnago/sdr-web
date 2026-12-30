@@ -2,6 +2,7 @@
 import { $, triggerDownload } from "./dom.js";
 import { summaryText } from "./diagnostics.js";
 import { state } from "./state.js";
+import { APP_VERSION } from "./version.js";
 
 const POLL_MS = 1000;
 const CHECKPOINT_SEC = 3600;
@@ -135,7 +136,7 @@ export function createDiagnosticsPanel({ monitor, reconnector, onTick, onCheckpo
       return;
     }
     const text = [
-      `SDR Web · diagnóstico de ${new Date().toLocaleString("pt-BR")}`,
+      `SDR Web, versão ${APP_VERSION} · diagnóstico de ${new Date().toLocaleString("pt-BR")}`,
       ...reportRows(monitor.snapshot(), info).map((r) => r.join(": ")),
       `Navegador: ${navigator.userAgent}`,
     ].join("\n");

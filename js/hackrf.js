@@ -182,7 +182,7 @@ export class HackRFDevice {
       try {
         await this.device.claimInterface(0);
       } catch (cause) {
-        throw new Error("Não foi possível assumir a interface USB do HackRF. Feche/pare outros programas usando o rádio (ex.: vigia-hackrf) ou reconecte o cabo USB e tente novamente.", { cause });
+        throw new Error("Não foi possível assumir a interface USB do HackRF. Feche/pare outros programas usando o rádio ou reconecte o cabo USB e tente novamente.", { cause });
       }
     }
     this._opened = true;

@@ -69,7 +69,7 @@ export const DEFAULT_MEMORIES = Object.freeze([
   {
     id: "mem-aprs-br",
     name: "APRS Brasil",
-    freqHz: 144_390_000,
+    freqHz: 145_570_000,
     mode: "NFM",
     bandwidthHz: 12_500,
     group: "Digital",
@@ -125,6 +125,16 @@ export const DEFAULT_MEMORIES = Object.freeze([
     group: "Satélites",
     scan: false,
     notes: "Sinal simulado: a NOAA desligou os satélites APT (15, 18 e 19) em 2025",
+  },
+  {
+    id: "mem-aprs-demo",
+    name: "APRS Demo",
+    freqHz: 144_390_000,
+    mode: "NFM",
+    bandwidthHz: 12_500,
+    group: "Demo",
+    scan: false,
+    notes: "Sinal simulado. É também a frequência de APRS da América do Norte",
   },
   {
     id: "mem-cw-demo",
@@ -283,6 +293,12 @@ export class MemoryStore {
               if (noaa) {
                 const { name, notes } = DEFAULT_MEMORIES.find((m) => m.id === noaa.id);
                 Object.assign(noaa, { name, notes });
+                merged = true;
+              }
+              // The APRS preset had the North American frequency: fix it unless the user changed it.
+              const aprs = valid.find((m) => m.id === "mem-aprs-br" && m.name === "APRS Brasil" && m.freqHz === 144_390_000);
+              if (aprs) {
+                aprs.freqHz = DEFAULT_MEMORIES.find((m) => m.id === aprs.id).freqHz;
                 merged = true;
               }
               for (const preset of DEFAULT_MEMORIES) {

@@ -1,0 +1,101 @@
+# Notas de versão
+
+O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, recarregue a página com internet.
+
+<!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
+
+## Versão 30
+
+- **Manual em português**, da instalação aos aviões no mapa: [MANUAL.md](https://github.com/marcelsavegnago/sdr-web/blob/main/MANUAL.md).
+- **Versão visível** na aba Ajuda, com links para o manual, estas notas e o relato de problemas.
+- **APRS no Brasil:** o canal pronto usava 144,390 MHz, que é da América do Norte. Agora usa 145,570 MHz. Quem já tinha o canal salvo sem alterações recebe a correção. O sinal simulado continua em 144,390 MHz, no canal "APRS Demo".
+- O texto de "Copiar diagnóstico" informa a versão.
+
+## Versão 29
+
+- O Registro guarda um resumo da recepção (tempo, taxa medida e perdas) ao encerrar, quando o rádio cai e a cada hora.
+- Ao reconectar, o Registro diz quanto tempo ficou sem sinal e se o rádio saiu do USB ou se só a transferência falhou.
+
+## Versão 28
+
+- O computador não dorme enquanto o rádio recebe e a página está visível. Dá para desligar na aba Rádio.
+
+## Versão 27
+
+- Menos falhas em taxas altas: as filas de recepção suportam pausas maiores do navegador.
+
+## Versão 26
+
+- Melhorias de uso por teclado, leitor de tela e toque. A ajuda ganhou uma aba própria.
+
+## Versão 25
+
+- Menos perdas a 8 MSPS com o squelch automático ligado.
+- O RDS lê mais dados e não identifica mais emissoras erradas a partir de ruído.
+
+## Versão 24
+
+- **Canais vigiados:** até 4 canais de voz recebidos junto com o sintonizado.
+
+## Versão 23
+
+- Processamento cerca de duas vezes mais rápido.
+
+## Versão 22
+
+- **Registro:** histórico pesquisável do que foi recebido, com exportação em CSV.
+
+## Versão 21
+
+- **Reconexão automática** quando o cabo USB solta.
+
+## Versão 20
+
+- Gravações e capturas ficam guardadas no navegador depois de fechar a página.
+- As opções do scanner são lembradas, e as emissoras de FM não geram mais subtons falsos.
+
+## Versão 19
+
+- O squelch automático não abre mais com ruído em pulsos.
+
+## Versão 18
+
+- **Squelch automático**, ligado por padrão.
+- No HackRF, a sintonia manual evita a interferência do centro da faixa.
+
+## Versão 17
+
+- Alimentação de antena de 3,3 V no HackRF, sempre com confirmação.
+
+## Versão 16
+
+- **FM estéreo**, também nas gravações.
+
+## Versão 15
+
+- Redução de ruído, filtro de apitos e filtro de estalos.
+
+## Versão 14
+
+- O ADS-B lê mais mensagens fracas, medido com sinais reais.
+
+## Versão 13
+
+- Primeira melhoria de sensibilidade do ADS-B e aviso de ganho baixo nas capturas.
+
+## Versão 12
+
+- Gravação e reprodução do sinal bruto (I/Q), contagem de perdas e correção de frequência.
+
+## Versão 11
+
+- Correção de 12 problemas de uso, principalmente no celular. Os ajustes e o último canal passam a ser lembrados.
+
+## Versão 10
+
+- Recepção USB contínua, melhor rejeição de estações vizinhas e novo decodificador ACARS.
+- Posição do receptor configurável no radar.
+
+## Versões 1 a 9
+
+- Primeiras versões: HackRF One, RTL-SDR e Demo, espectro e waterfall, seis modos, memórias, scanner, ADS-B, ACARS, APRS, RDS, Morse, sensores de 433 MHz, subtons, SSTV e NOAA APT.

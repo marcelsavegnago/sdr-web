@@ -388,7 +388,7 @@
                 <button type="button" class="preset-btn" data-freq="99500000" data-mode="WFM"><span>FM Comercial</span><small>99.500 · WFM</small></button>
                 <button type="button" class="preset-btn" data-freq="119750000" data-mode="AM"><span>Aviação SBRP App</span><small>119.750 · AM</small></button>
                 <button type="button" class="preset-btn" data-freq="126800000" data-mode="AM"><span>Aviação SBRP TWR</span><small>126.800 · AM</small></button>
-                <button type="button" class="preset-btn" data-freq="144390000" data-mode="NFM"><span>APRS Brasil</span><small>144.390 · NFM</small></button>
+                <button type="button" class="preset-btn" data-freq="145570000" data-mode="NFM"><span>APRS Brasil</span><small>145.570 · NFM</small></button>
                 <button type="button" class="preset-btn" data-freq="146520000" data-mode="NFM"><span>HAM VHF Simplex</span><small>146.520 · NFM</small></button>
                 <button type="button" class="preset-btn" data-freq="438950000" data-mode="NFM"><span>HAM UHF</span><small>438.950 · NFM</small></button>
                 <button type="button" class="preset-btn" data-freq="144100000" data-mode="CW"><span>Beacon CW Demo</span><small>144.100 · CW</small></button>
@@ -621,7 +621,7 @@
                 <span class="dec-badge" id="aprsCountBadge">0 pct</span>
               </div>
               <div class="aprs-feed" id="aprsFeed">
-                <p class="empty-msg">Nenhum pacote AX.25 válido recebido (tente 144.390 MHz NFM).</p>
+                <p class="empty-msg">Nenhum pacote AX.25 válido recebido (tente 145.570 MHz NFM no Brasil, ou 144.390 no Demo).</p>
               </div>
             </div>
         <!-- CTCSS / DCS Subtone Card -->
@@ -819,6 +819,15 @@
 
           <section class="tab-panel" id="tab-help" role="tabpanel" aria-labelledby="tabbtn-help">
             <div class="ctrl-group">
+              <div class="ctrl-header"><span>SDR Web</span><strong id="appVersion"></strong></div>
+              <ul class="help-list">
+                <li><a href="https://github.com/marcelsavegnago/sdr-web/blob/main/MANUAL.md" target="_blank" rel="noopener">Manual</a>: da instalação aos aviões no mapa.</li>
+                <li><a href="https://github.com/marcelsavegnago/sdr-web/blob/main/CHANGELOG.md" target="_blank" rel="noopener">Notas de versão</a>: o que mudou em cada versão.</li>
+                <li><a href="https://github.com/marcelsavegnago/sdr-web/issues" target="_blank" rel="noopener">Relatar um problema</a>: informe a versão acima.</li>
+              </ul>
+            </div>
+
+            <div class="ctrl-group">
               <div class="ctrl-header"><span>Atalhos de teclado</span></div>
               <table class="shortcuts-table">
                 <tbody>
@@ -846,7 +855,7 @@
             <div class="ctrl-group">
               <div class="ctrl-header"><span>Guia rápido WebUSB</span></div>
               <ul class="help-list">
-                <li><strong>Linux:</strong> pause outros apps usando o rádio (ex.: <code>vigia-hackrf</code>) e tenha regra udev para HackRF/RTL-SDR.</li>
+                <li><strong>Linux:</strong> feche outros programas que usem o rádio e tenha regra udev para HackRF/RTL-SDR.</li>
                 <li><strong>Windows:</strong> instale o driver <strong>WinUSB</strong> via Zadig para o dispositivo.</li>
                 <li><strong>Android:</strong> use Chrome + cabo USB-OTG.</li>
                 <li><strong>Segurança RX-only:</strong> este app nunca envia comandos de transmissão (TX).</li>
