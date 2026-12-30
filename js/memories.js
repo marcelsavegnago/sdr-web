@@ -1,4 +1,5 @@
 // Memory Bank / Bookmarks with localStorage persistence + JSON/CSV import/export
+import { t } from "./i18n.js";
 
 export const MEMORIES_STORAGE_KEY = "sdr-web-memories-v1";
 
@@ -177,6 +178,14 @@ export const DEFAULT_MEMORIES = Object.freeze([
     notes: "Subfaixa SSB 2m",
   },
 ]);
+
+const DEFAULT_TEXTS = new Set(["Geral", "Faixa", ...DEFAULT_MEMORIES.flatMap((m) => [m.name, m.group])]);
+
+/** The channels that come with the app are stored in Portuguese; what the user typed is shown as is. */
+export const memoryText = (text) => (DEFAULT_TEXTS.has(text) ? t(text) : text);
+
+/** The inverse, so that editing a built-in channel does not split its group in two. */
+export const storedMemoryText = (text) => [...DEFAULT_TEXTS].find((known) => t(known) === text) ?? text;
 
 function generateId() {
   return "mem-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 7);
@@ -390,7 +399,7 @@ export class MemoryStore {
         if (group && group !== "ALL" && m.group !== group) return false;
         if (q) {
           const mhz = (m.freqHz / 1e6).toFixed(3);
-          const hay = `${m.name} ${m.group} ${m.mode} ${mhz} ${m.notes}`.toLowerCase();
+          const hay = `${m.name} ${memoryText(m.name)} ${m.group} ${memoryText(m.group)} ${m.mode} ${mhz} ${m.notes}`.toLowerCase();
           if (!hay.includes(q)) return false;
         }
         return true;
@@ -400,7 +409,7 @@ export class MemoryStore {
 
   add(entry) {
     const mem = normalizeMemory({ ...entry, id: entry?.id || generateId() });
-    if (!mem) throw new Error("Memória inválida: frequência fora da faixa.");
+    if (!mem) throw new Error(t("Memória inválida: frequência fora da faixa."));
     this._items.push(mem);
     this._save();
     return { ...mem };
@@ -469,7 +478,7 @@ export class MemoryStore {
     const parsed = JSON.parse(jsonText);
     const list = Array.isArray(parsed) ? parsed : parsed?.memories;
     if (!Array.isArray(list)) {
-      throw new Error("Formato JSON inválido: esperado array de memórias.");
+      throw new Error(t("Formato JSON inválido: esperado array de memórias."));
     }
     return this._importList(list, merge);
   }
@@ -494,7 +503,7 @@ export class MemoryStore {
   importCsv(csvText, { merge = true } = {}) {
     const rows = parseCsv(String(csvText || ""));
     if (rows.length < 2) {
-      throw new Error("CSV vazio ou sem registros.");
+      throw new Error(t("CSV vazio ou sem registros."));
     }
     const headers = rows[0].map((h) => h.trim().toLowerCase());
     const objects = [];

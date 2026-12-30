@@ -175,7 +175,8 @@ test("Saved NOAA 19 preset is relabelled as Demo only, unless the user renamed i
 
 test("Service worker caches every application module", async () => {
   const sw = await readFile(new URL("../sw.js", import.meta.url), "utf8");
-  for (const file of await readdir(new URL("../js/", import.meta.url))) {
+  for (const file of await readdir(new URL("../js/", import.meta.url), { recursive: true })) {
+    if (!file.endsWith(".js")) continue; // a folder
     assert.ok(sw.includes(`"./js/${file}"`), `${file} missing from sw.js`);
   }
 });

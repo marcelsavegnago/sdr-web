@@ -60,6 +60,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 - **Modo Demo:** gera sinais I/Q sintéticos para todos os modos de demodulação e decodificadores, permitindo experimentar o aplicativo inteiro sem conectar nenhum hardware.
 - **PWA instalável:** um manifesto e um service worker armazenam o aplicativo em cache para uso offline após a primeira visita.
 - **Layout responsivo:** funciona em desktops, tablets e celulares. No Android, use o Chrome e um adaptador USB-OTG para conectar seu SDR.
+- **Três idiomas:** português (Brasil), inglês e espanhol. O aplicativo segue o idioma do navegador e permite trocar na aba Visual, sem parar a recepção.
 
 ### Motor DSP em Web Worker e visualização
 
@@ -225,6 +226,7 @@ sdr-web/
 | [`js/app.js`](js/app.js) | Controlador principal: conexões, sintonia e integração entre módulos |
 | `js/ui-*.js` | Painéis da interface: memórias, Scanner, radar, decodificadores, sensores, imagens e gravações |
 | [`js/state.js`](js/state.js), [`js/dom.js`](js/dom.js) | Estado compartilhado da interface e utilitários do DOM |
+| [`js/i18n.js`](js/i18n.js), [`js/i18n-dom.js`](js/i18n-dom.js), [`js/lang/`](js/lang) | Idiomas da interface: detecção, seletor e dicionários |
 | [`js/tuning.js`](js/tuning.js) | Decide a frequência central do hardware e o deslocamento digital |
 | [`js/usb-stream.js`](js/usb-stream.js) | Leitura USB contínua com várias transferências na fila |
 | [`js/hackrf.js`](js/hackrf.js) | Driver WebUSB somente recepção do HackRF One |
@@ -299,6 +301,8 @@ Se alterar arquivos do aplicativo para publicação, aumente em 1 a versão em [
 ## Contribuindo
 
 Relatos de problemas e pull requests são bem-vindos no [GitHub Issues](https://github.com/marcelsavegnago/sdr-web/issues). Mantenha o projeto somente recepção, sem dependências e sem etapa de build, e execute os testes antes de enviar alterações. Remova dados pessoais de localização de gravações, exportações ou capturas de tela antes de anexá-los a uma issue pública.
+
+Para adicionar um idioma, copie [`js/lang/en.js`](js/lang/en.js), traduza os valores (as chaves são os textos em português do código) e registre o arquivo em `LANGUAGES`, em [`js/i18n.js`](js/i18n.js), e em [`sw.js`](sw.js). O comando `node --test tests/i18n.test.mjs` lista o que faltar.
 
 ## Licença
 

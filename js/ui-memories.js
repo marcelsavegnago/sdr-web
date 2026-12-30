@@ -1,6 +1,8 @@
 // Memories tab: list, editor, import and export
+import { onLanguageChange, t } from "./i18n.js";
 import { $, escapeHtml, triggerDownload } from "./dom.js";
 import { MODE_CONFIG } from "./dsp.js";
+import { memoryText, storedMemoryText } from "./memories.js";
 import { state } from "./state.js";
 
 export function createMemoriesPanel({
@@ -38,7 +40,7 @@ export function createMemoriesPanel({
       const btn = document.createElement("button");
       btn.type = "button";
       btn.className = "btn btn-ghost btn-xs";
-      btn.textContent = "Desfazer";
+      btn.textContent = t("Desfazer");
       btn.addEventListener("click", onUndo);
       memFeedback.append(" ", btn);
     }
@@ -51,11 +53,11 @@ export function createMemoriesPanel({
     const groups = memoryStore.getGroups();
     for (const sel of [memGroupFilter, scanGroupSelect]) {
       const prev = sel.value || "ALL";
-      sel.innerHTML = '<option value="ALL">Todos os grupos</option>';
+      sel.innerHTML = `<option value="ALL">${t("Todos os grupos")}</option>`;
       for (const g of groups) {
         const opt = document.createElement("option");
         opt.value = g;
-        opt.textContent = g;
+        opt.textContent = memoryText(g);
         sel.appendChild(opt);
       }
       sel.value = groups.includes(prev) ? prev : "ALL";
@@ -74,23 +76,24 @@ export function createMemoriesPanel({
     });
 
     if (filtered.length === 0) {
-      memList.innerHTML = '<p class="empty-msg">Nenhuma memória encontrada.</p>';
+      memList.innerHTML = `<p class="empty-msg">${t("Nenhuma memória encontrada.")}</p>`;
       return;
     }
 
     memList.innerHTML = "";
     for (const m of filtered) {
+      const name = memoryText(m.name);
       const item = document.createElement("div");
       item.className = "mem-item";
       item.innerHTML = `
-        <button type="button" class="mem-main" title="Sintonizar">
-          <span class="mem-name">${escapeHtml(m.name)}</span>
-          <span class="mem-meta">${(m.freqHz / 1e6).toFixed(3)} MHz · ${escapeHtml(m.mode)} · ${escapeHtml(m.group)}</span>
+        <button type="button" class="mem-main" title="${t("Sintonizar")}">
+          <span class="mem-name">${escapeHtml(name)}</span>
+          <span class="mem-meta">${(m.freqHz / 1e6).toFixed(3)} MHz · ${escapeHtml(m.mode)} · ${escapeHtml(memoryText(m.group))}</span>
         </button>
         <div class="mem-actions">
-          <button type="button" class="mem-scan-btn ${m.scan ? "active" : ""}" data-act="scan" aria-pressed="${Boolean(m.scan)}" title="Incluir no Scanner">SCAN</button>
-          <button type="button" class="btn btn-ghost btn-xs" data-act="edit" title="Editar" aria-label="Editar ${escapeHtml(m.name)}">✎</button>
-          <button type="button" class="btn btn-ghost btn-xs" data-act="del" title="Excluir" aria-label="Excluir ${escapeHtml(m.name)}">×</button>
+          <button type="button" class="mem-scan-btn ${m.scan ? "active" : ""}" data-act="scan" aria-pressed="${Boolean(m.scan)}" title="${t("Incluir no Scanner")}">SCAN</button>
+          <button type="button" class="btn btn-ghost btn-xs" data-act="edit" title="${t("Editar")}" aria-label="${escapeHtml(t("Editar {name}", { name }))}">✎</button>
+          <button type="button" class="btn btn-ghost btn-xs" data-act="del" title="${t("Excluir")}" aria-label="${escapeHtml(t("Excluir {name}", { name }))}">×</button>
         </div>
       `;
       item.querySelector(".mem-main").addEventListener("click", () => tuneToMemory(m));
@@ -102,9 +105,9 @@ export function createMemoriesPanel({
         const index = memoryStore.indexOf(m.id);
         const removed = memoryStore.getById(m.id);
         if (!memoryStore.remove(m.id)) return;
-        showMemFeedback(`“${m.name}” excluída.`, false, () => {
+        showMemFeedback(t("“{name}” excluída.", { name }), false, () => {
           memoryStore.restore(removed, index);
-          showMemFeedback(`“${m.name}” restaurada.`);
+          showMemFeedback(t("“{name}” restaurada.", { name }));
         });
       });
       memList.appendChild(item);
@@ -114,11 +117,11 @@ export function createMemoriesPanel({
   function openMemoryForm(mem = null) {
     if (mem) {
       memEditId.value = mem.id;
-      memNameInput.value = mem.name;
+      memNameInput.value = memoryText(mem.name);
       memFreqInput.value = (mem.freqHz / 1e6).toFixed(4);
       memModeInput.value = mem.mode;
       memBwInput.value = String(mem.bandwidthHz);
-      memGroupInput.value = mem.group;
+      memGroupInput.value = memoryText(mem.group);
       memScanInput.checked = Boolean(mem.scan);
     } else {
       const f = getTunedFreqHz();
@@ -127,7 +130,7 @@ export function createMemoriesPanel({
       memFreqInput.value = (f / 1e6).toFixed(4);
       memModeInput.value = state.mode;
       memBwInput.value = String(state.bandwidthHz);
-      memGroupInput.value = "Geral";
+      memGroupInput.value = t("Geral");
       memScanInput.checked = true;
     }
     memForm.classList.remove("hidden");
@@ -141,23 +144,23 @@ export function createMemoriesPanel({
     e.preventDefault();
     const freqMhz = parseFloat(memFreqInput.value.replace(",", "."));
     if (!Number.isFinite(freqMhz) || freqMhz < 0.1 || freqMhz > 6000) {
-      showMemFeedback("Frequência inválida (0.1–6000 MHz).", true);
+      showMemFeedback(t("Frequência inválida (0.1–6000 MHz)."), true);
       return;
     }
     const payload = {
-      name: memNameInput.value.trim(),
+      name: storedMemoryText(memNameInput.value.trim()),
       freqHz: Math.round(freqMhz * 1e6),
       mode: memModeInput.value,
       bandwidthHz: Number(memBwInput.value) || MODE_CONFIG[memModeInput.value].defaultBw,
-      group: memGroupInput.value.trim() || "Geral",
+      group: storedMemoryText(memGroupInput.value.trim()) || "Geral",
       scan: memScanInput.checked,
     };
     if (memEditId.value) {
       memoryStore.update(memEditId.value, payload);
-      showMemFeedback("Memória atualizada.");
+      showMemFeedback(t("Memória atualizada."));
     } else {
       memoryStore.add(payload);
-      showMemFeedback("Memória salva.");
+      showMemFeedback(t("Memória salva."));
     }
     memForm.classList.add("hidden");
   });
@@ -181,15 +184,16 @@ export function createMemoriesPanel({
       const text = await file.text();
       const isJson = file.name.toLowerCase().endsWith(".json") || text.trim().startsWith("{") || text.trim().startsWith("[");
       const res = isJson ? memoryStore.importJson(text, { merge: true }) : memoryStore.importCsv(text, { merge: true });
-      showMemFeedback(`Importado: +${res.added} novas (${res.skipped} ignoradas/duplicadas).`);
+      showMemFeedback(t("Importado: +{added} novas ({skipped} ignoradas/duplicadas).", res));
     } catch (err) {
-      showMemFeedback(`Erro ao importar: ${err.message}`, true);
+      showMemFeedback(t("Erro ao importar: {error}", { error: err.message }), true);
     } finally {
       memImportFile.value = "";
     }
   });
 
   memoryStore.onChange(renderMemories);
+  onLanguageChange(renderMemories);
 
   return { renderMemories };
 }

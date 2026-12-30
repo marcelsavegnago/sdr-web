@@ -1,4 +1,5 @@
 // Live SSTV and NOAA APT image panels
+import { onLanguageChange, t } from "./i18n.js";
 import { $, downloadCanvasPng } from "./dom.js";
 import { renderNoaaLineRgba, NOAA_LINE_WIDTH } from "./noaa.js";
 import { state } from "./state.js";
@@ -74,16 +75,16 @@ export function createImagesPanel({
     const info = $("sstvLineInfo");
     if (badge) {
       if (!status || status.state === "idle") {
-        badge.textContent = status && status.active ? "ESCUTANDO" : "AGUARDANDO";
+        badge.textContent = status && status.active ? t("ESCUTANDO") : t("AGUARDANDO");
         badge.dataset.sync = "false";
       } else if (status.state === "vis") {
-        badge.textContent = "LENDO VIS";
+        badge.textContent = t("LENDO VIS");
         badge.dataset.sync = "true";
       } else if (status.state === "receiving") {
-        badge.textContent = status.modeName ? `RX · ${status.modeName}` : "RECEBENDO";
+        badge.textContent = status.modeName ? `RX · ${status.modeName}` : t("RECEBENDO");
         badge.dataset.sync = "true";
       } else if (status.state === "complete") {
-        badge.textContent = status.modeName ? `OK · ${status.modeName}` : "COMPLETO";
+        badge.textContent = status.modeName ? `OK · ${status.modeName}` : t("COMPLETO");
         badge.dataset.sync = "true";
       }
     }
@@ -92,7 +93,7 @@ export function createImagesPanel({
       const total = status ? status.totalLines || 0 : 0;
       const visStr = status && status.visCode != null ? `VIS ${status.visCode}` : "VIS —";
       const modeStr = status && status.modeName ? ` · ${status.modeName}` : "";
-      info.textContent = `Linha ${line} / ${total} · ${visStr}${modeStr}`;
+      info.textContent = `${t("Linha {line} / {total}", { line, total })} · ${visStr}${modeStr}`;
     }
   }
 
@@ -180,13 +181,13 @@ export function createImagesPanel({
     const info = $("noaaLineInfo");
     const synced = !!(status && status.synced);
     if (badge) {
-      badge.textContent = synced ? "SYNC A/B OK" : status && status.active ? "BUSCANDO SYNC" : "SEM SYNC";
+      badge.textContent = synced ? "SYNC A/B OK" : status && status.active ? t("BUSCANDO SYNC") : t("SEM SYNC");
       badge.dataset.sync = synced ? "true" : "false";
     }
     if (info) {
       const count = state.noaaRawLines.length;
       const corr = status && status.lastCorr ? ` · corr ${(status.lastCorr * 100).toFixed(0)}%` : "";
-      info.textContent = `${count} linhas · ${synced ? "Sync A/B travado" : "Aguardando Sync A/B"}${corr}`;
+      info.textContent = `${t("{n} linhas", { n: count })} · ${synced ? t("Sync A/B travado") : t("Aguardando Sync A/B")}${corr}`;
     }
   }
 
@@ -231,6 +232,11 @@ export function createImagesPanel({
     setBandwidth(38_000);
     resetDecoders("noaa");
     await tuneToFrequency(137_100_000);
+  });
+
+  onLanguageChange(() => {
+    updateSstvStatusUi(state.sstvStatus, true);
+    updateNoaaStatusUi(state.noaaStatus, true);
   });
 
   return { clearSstvCanvas, drawSstvRows, updateSstvStatusUi, clearNoaaCanvas, drawNoaaLines, updateNoaaStatusUi };

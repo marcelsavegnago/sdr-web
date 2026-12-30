@@ -1,10 +1,11 @@
 // Log tab: search, filters, export
+import { formatDateTime, formatNumber, onLanguageChange, t } from "./i18n.js";
 import { $, triggerDownload } from "./dom.js";
 import { DecodeEvents, EVENT_TYPES, EventLog, createEventStore, eventsToCsv } from "./event-log.js";
 
 const PAGE = 100;
 const RENDER_MS = 500;
-const count = (n) => n.toLocaleString("pt-BR");
+const count = (n) => formatNumber(n);
 
 function safeLocalStorage() {
   try {
@@ -29,7 +30,7 @@ export function createEventsPanel({ context, tuneTo }) {
   const log = new EventLog({ store: createEventStore(), rescue: safeLocalStorage(), onChange: renderSoon });
   const events = new DecodeEvents(log);
 
-  for (const [value, label] of Object.entries(EVENT_TYPES)) type.append(new Option(label, value));
+  for (const [value, label] of Object.entries(EVENT_TYPES)) type.append(new Option(t(label), value));
 
   function matches() {
     const hours = Number(period.value);
@@ -41,7 +42,7 @@ export function createEventsPanel({ context, tuneTo }) {
     row.className = "hit-item";
     if (ev.freqHz) {
       row.type = "button";
-      row.title = `Sintonizar ${(ev.freqHz / 1e6).toFixed(3)} MHz`;
+      row.title = t("Sintonizar {mhz} MHz", { mhz: (ev.freqHz / 1e6).toFixed(3) });
       row.addEventListener("click", () => tuneTo(ev.freqHz, ev.mode));
     }
     const top = document.createElement("div");
@@ -49,11 +50,11 @@ export function createEventsPanel({ context, tuneTo }) {
     const text = document.createElement("span");
     text.textContent = ev.text;
     const at = document.createElement("span");
-    at.textContent = new Date(ev.at).toLocaleString("pt-BR", { dateStyle: "short", timeStyle: "medium" });
+    at.textContent = formatDateTime(ev.at);
     top.append(text, at);
     const sub = document.createElement("div");
     sub.className = "hit-sub";
-    sub.textContent = [EVENT_TYPES[ev.type], ev.detail, ev.freqHz && `${(ev.freqHz / 1e6).toFixed(3)} MHz ${ev.mode || ""}`.trim(), ev.source]
+    sub.textContent = [t(EVENT_TYPES[ev.type] || ev.type), ev.detail, ev.freqHz && `${(ev.freqHz / 1e6).toFixed(3)} MHz ${ev.mode || ""}`.trim(), ev.source]
       .filter(Boolean)
       .join(" · ");
     row.append(top, sub);
@@ -66,8 +67,10 @@ export function createEventsPanel({ context, tuneTo }) {
     const found = matches();
     const total = log.items.length;
     summary.textContent =
-      (found.length === total ? `${count(total)} evento(s).` : `${count(found.length)} de ${count(total)} evento(s).`) +
-      (log.saveFailed ? " Não foi possível guardar no disco: exporte antes de fechar a página." : "");
+      (found.length === total
+        ? t("{n} evento(s).", { n: count(total) })
+        : t("{n} de {total} evento(s).", { n: count(found.length), total: count(total) })) +
+      (log.saveFailed ? ` ${t("Não foi possível guardar no disco: exporte antes de fechar a página.")}` : "");
     btnMore.classList.toggle("hidden", found.length <= shown);
     $("btnEventExport").disabled = !found.length;
     $("btnEventClear").classList.toggle("hidden", !total);
@@ -78,7 +81,7 @@ export function createEventsPanel({ context, tuneTo }) {
     if (!found.length) {
       const empty = document.createElement("p");
       empty.className = "empty-msg";
-      empty.textContent = total ? "Nada encontrado com esses filtros." : "Nada registrado ainda. O que o rádio decodificar aparece aqui.";
+      empty.textContent = total ? t("Nada encontrado com esses filtros.") : t("Nada registrado ainda. O que o rádio decodificar aparece aqui.");
       list.append(empty);
     }
   }
@@ -104,12 +107,16 @@ export function createEventsPanel({ context, tuneTo }) {
     triggerDownload("sdr-web-registro.csv", `\uFEFF${eventsToCsv(matches())}`, "text/csv;charset=utf-8");
   });
   $("btnEventClear").addEventListener("click", () => {
-    if (window.confirm(`Apagar os ${count(log.items.length)} eventos do registro? Não dá para desfazer.`)) log.clear();
+    if (window.confirm(t("Apagar os {n} eventos do registro? Não dá para desfazer.", { n: count(log.items.length) }))) log.clear();
   });
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") log.flush();
   });
   window.addEventListener("pagehide", () => log.closing());
+  onLanguageChange(() => {
+    for (const option of type.options) if (option.value) option.textContent = t(EVENT_TYPES[option.value]);
+    render();
+  });
   log.load();
 
   return {
