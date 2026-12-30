@@ -1655,6 +1655,116 @@ button.hit-item:focus-visible {
   word-break: break-word;
 }
 
+/* Range by direction and antenna comparison */
+#btnRadarRange.active {
+  border-color: rgba(167, 139, 250, 0.7);
+  color: #c4b5fd;
+}
+
+.coverage-chart svg {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  margin: 0 auto;
+  border-radius: 6px;
+}
+
+.coverage-text {
+  margin: 6px 0;
+  min-height: 2.8em;
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.range-warning {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 6px;
+  margin: 6px 0;
+  padding: 7px 8px;
+  border: 1px solid rgba(245, 158, 11, 0.45);
+  border-radius: 6px;
+  background: rgba(245, 158, 11, 0.1);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+#antennaCard input,
+#antennaCard select {
+  width: 100%;
+  min-width: 0;
+  padding: 5px 7px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--bg-1);
+  color: var(--text);
+  font-size: 12px;
+}
+
+#antennaCard .form-grid-2 .btn {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  display: block;
+}
+
+.antenna-duration {
+  display: grid;
+  grid-template-columns: 1fr 90px;
+  align-items: center;
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.antenna-progress {
+  width: 100%;
+  height: 6px;
+  margin-bottom: 6px;
+  accent-color: var(--accent);
+}
+
+.antenna-table {
+  width: 100%;
+  margin-top: 8px;
+  border-collapse: collapse;
+  font-size: 12px;
+}
+
+.antenna-table :is(th, td) {
+  padding: 4px;
+  border-bottom: 1px solid var(--border);
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+
+.antenna-table th[scope="row"] {
+  text-align: left;
+  font-weight: 400;
+  color: var(--muted);
+}
+
+#antennaCard > .btn {
+  margin: 8px 0 6px;
+}
+
+.antenna-verdict {
+  margin: 8px 0;
+  padding: 7px 8px;
+  border-left: 3px solid var(--muted);
+  background: var(--bg-1);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.antenna-verdict:is([data-verdict="reliable"], [data-verdict="similar"]) {
+  border-left-color: var(--ok);
+}
+
+.antenna-verdict[data-verdict="likely"] {
+  border-left-color: var(--warn);
+}
+
 @media (max-width: 900px) {
   .radar-body {
     flex-direction: column;
@@ -1788,6 +1898,19 @@ button.hit-item:focus-visible {
   color: var(--muted);
   margin: 0 0 6px;
   line-height: 1.35;
+}
+
+.ft8-band {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0 0 6px;
+  font-size: 12px;
+}
+
+.ft8-band select {
+  flex: 1;
+  min-width: 0;
 }
 
 .subtone-history,
@@ -2100,6 +2223,70 @@ button:disabled {
     width: 21px;
     height: 40px;
   }
+}
+
+/* Satellites */
+.sat-place,
+.sat-option,
+.sstv-kept {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 11px;
+}
+
+.sat-place,
+.sat-option {
+  margin-bottom: 6px;
+}
+
+.sat-option select {
+  width: auto;
+  min-width: 0;
+  max-width: 65%;
+}
+
+.sat-live {
+  margin: 6px 0;
+  padding: 8px;
+  border: 1px solid #34d399;
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.sat-live button,
+.sat-pass button {
+  margin-top: 6px;
+}
+
+.sat-list,
+.sstv-gallery {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  max-height: 260px;
+  overflow-y: auto;
+  margin-bottom: 6px;
+}
+
+.sat-pass {
+  padding: 6px 8px;
+  background: var(--bg-1);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  font-size: 11px;
+}
+
+.sstv-kept img {
+  display: block;
+  width: 96px;
+  border-radius: 4px;
+}
+
+.sstv-kept span {
+  flex: 1;
+  color: var(--muted);
 }
 
 /* Remote access */

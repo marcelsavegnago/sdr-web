@@ -1,4 +1,4 @@
-// Interactive Radar & Map View (ADS-B Aircraft + AIS Ships + Radiosondes + APRS Stations)
+// Interactive Radar & Map View (ADS-B Aircraft + AIS Ships + Radiosondes + FT8 and APRS Stations)
 // Dual Engine:
 //   1) Built-in HiDPI Vector Radar Canvas (works 100% offline / PWA, zero CDN dependency)
 //   2) Leaflet + OpenStreetMap tiles, darkened in styles.css (when online & window.L loaded gracefully)
@@ -25,7 +25,7 @@ function formatAlt(altFt) {
   return `${formatNumber(Math.round(altFt))} ft`;
 }
 
-function haversineKm(lat1, lon1, lat2, lon2) {
+export function haversineKm(lat1, lon1, lat2, lon2) {
   const dLat = (lat2 - lat1) * DEG_TO_RAD;
   const dLon = (lon2 - lon1) * DEG_TO_RAD;
   const a =
@@ -40,6 +40,16 @@ const sondeText = (s) => ({
   speed: s.speedMs === null ? "—" : `${Math.round(s.speedMs * 3.6)} km/h`,
   climb: s.climbMs === null ? "—" : `${s.climbMs >= 0 ? "+" : ""}${formatNumber(s.climbMs, 1, 1)} m/s`,
 });
+
+/** Direction to turn an antenna to, along the shortest way. */
+function bearingDeg(lat1, lon1, lat2, lon2) {
+  const [a, b, d] = [lat1 * DEG_TO_RAD, lat2 * DEG_TO_RAD, (lon2 - lon1) * DEG_TO_RAD];
+  const angle = Math.atan2(Math.sin(d) * Math.cos(b), Math.cos(a) * Math.sin(b) - Math.sin(a) * Math.cos(b) * Math.cos(d));
+  return (angle / DEG_TO_RAD + 360) % 360;
+}
+
+const FLAT_RANGE_KM = 500; // up to here the surface is drawn as if it were flat
+const MAX_RANGE_KM = 20_000; // the other side of the world
 
 const vesselHeading = (v) => v.headingDeg ?? v.courseDeg ?? 0;
 
@@ -81,13 +91,17 @@ export class RadarMapView {
     this._leafletAprsMarkers = new Map();
     this._leafletShips = new Map(); // mmsi -> { marker, trail }
     this._leafletSondes = new Map(); // serial -> { marker, trail }
+    this._leafletFt8 = new Map(); // call -> marker
     this._leafletRefMarker = null;
 
     this.aircraft = [];
     this.vessels = []; // from VesselTracker
     this.sondes = []; // from SondeTracker
+    this.coverage = []; // outline of the range by direction
+    this._leafletCoverage = null;
+    this.ft8Stations = []; // from Ft8Tracker, only those with a position
     this.aprsStations = new Map(); // src -> { src, lat, lon, info, path, symbol, timestamp }
-    this.selected = null; // { kind: "ac"|"ship"|"sonde"|"aprs", id }
+    this.selected = null; // { kind: "ac"|"ship"|"sonde"|"ft8"|"aprs", id }
 
     this._dragging = false;
     this._dragMoved = false;
@@ -151,7 +165,7 @@ export class RadarMapView {
       (e) => {
         e.preventDefault();
         const factor = e.deltaY > 0 ? 1.18 : 0.85;
-        this.rangeKm = Math.max(15, Math.min(500, this.rangeKm * factor));
+        this.rangeKm = Math.max(15, Math.min(MAX_RANGE_KM, this.rangeKm * factor));
         this.render();
       },
       { passive: false }
@@ -260,6 +274,7 @@ export class RadarMapView {
   _syncLeaflet() {
     if (!this._leafletMap || !window.L) return;
     const L = window.L;
+    this._syncLeafletCoverage();
     const activeIcaos = new Set();
 
     for (const ac of this.aircraft) {
@@ -382,6 +397,24 @@ export class RadarMapView {
       this._leafletSondes.delete(serial);
     }
 
+    const heard = new Set();
+    for (const s of this.ft8Stations) {
+      heard.add(s.call);
+      const popup = `<strong>${escapeHtml(s.call)}</strong> (FT8)<br/>${escapeHtml(s.text)}<br/>${s.snrDb} dB · ${escapeHtml(s.grid)} · ${this._ft8Place(s).distance}`;
+      const marker = this._leafletFt8.get(s.call);
+      if (marker) marker.setLatLng([s.lat, s.lon]).setPopupContent(popup);
+      else {
+        const style = { radius: 5, color: "#a78bfa", fillColor: "#8b5cf6", fillOpacity: 0.85, weight: 1.5 };
+        const added = L.circleMarker([s.lat, s.lon], style).bindPopup(popup).bindTooltip(escapeHtml(s.call), { direction: "right" });
+        this._leafletFt8.set(s.call, added.addTo(this._leafletMap));
+      }
+    }
+    for (const [call, marker] of this._leafletFt8) {
+      if (heard.has(call)) continue;
+      marker.remove();
+      this._leafletFt8.delete(call);
+    }
+
     // APRS markers
     for (const st of this.aprsStations.values()) {
       const popup = `<strong>APRS: ${escapeHtml(st.src)}</strong><br/>${escapeHtml(st.comment || st.info)}<br/>${st.lat.toFixed(4)}, ${st.lon.toFixed(4)}`;
@@ -451,6 +484,54 @@ export class RadarMapView {
     else this.render();
   }
 
+  /** points: [{ lat, lon }], closed outline; empty hides it. */
+  setCoverage(points) {
+    this.coverage = points;
+    if (this.engine === "leaflet") this._syncLeafletCoverage();
+    else this.render();
+  }
+
+  _syncLeafletCoverage() {
+    this._leafletCoverage ??= window.L.polygon([], {
+      color: "#a78bfa",
+      weight: 1.5,
+      fillOpacity: 0.08,
+      interactive: false,
+    }).addTo(this._leafletMap);
+    this._leafletCoverage.setLatLngs(this.coverage.map((p) => [p.lat, p.lon]));
+  }
+
+  setFt8Stations(list) {
+    this.ft8Stations = list.filter((s) => s.lat !== null);
+    this._renderTable();
+    this._renderInfoPanel();
+    if (this.engine === "leaflet") this._syncLeaflet();
+    else this.render();
+  }
+
+  /** Shows the whole region between the reference and the stations, and selects one of them. */
+  showFt8Stations(call = null) {
+    const chosen = this.ft8Stations.find((s) => s.call === call);
+    const shown = chosen ? [chosen] : this.ft8Stations;
+    this.selected = chosen ? { kind: "ft8", id: call } : null;
+    this._renderTable();
+    if (!shown.length) return this._renderInfoPanel();
+    const farthest = Math.max(...shown.map((s) => haversineKm(this.refLat, this.refLon, s.lat, s.lon)));
+    this.centerOn(this.refLat, this.refLon, Math.max(120, Math.min(MAX_RANGE_KM, farthest * 1.1)));
+    this._renderInfoPanel();
+    if (this._leafletMap) {
+      const points = [[this.refLat, this.refLon], ...shown.map((s) => [s.lat, s.lon])];
+      this._leafletMap.fitBounds(points, { padding: [30, 30], maxZoom: 9 });
+    }
+  }
+
+  _ft8Place(s) {
+    return {
+      distance: `${formatNumber(Math.round(haversineKm(this.refLat, this.refLon, s.lat, s.lon)))} km`,
+      bearing: `${String(Math.round(bearingDeg(this.refLat, this.refLon, s.lat, s.lon)) % 360).padStart(3, "0")}°`,
+    };
+  }
+
   addAprsStation(pkt) {
     if (!pkt || !pkt.position) return;
     this.aprsStations.set(pkt.src, {
@@ -496,6 +577,7 @@ export class RadarMapView {
         this.aircraft.length === 1 ? t("1 avião") : t("{n} aviões", { n: this.aircraft.length }),
         this.vessels.length === 1 ? t("1 navio") : t("{n} navios", { n: this.vessels.length }),
         ...(this.sondes.length ? [this.sondes.length === 1 ? t("1 sonda") : t("{n} sondas", { n: this.sondes.length })] : []),
+        ...(this.ft8Stations.length ? [`${this.ft8Stations.length} FT8`] : []),
         `${this.aprsStations.size} APRS`,
       ].join(" · ");
     }
@@ -504,7 +586,7 @@ export class RadarMapView {
   _renderTable() {
     this._updateCounts();
     if (!this.tableBodyEl) return;
-    if (this.aircraft.length === 0 && this.vessels.length === 0 && this.sondes.length === 0) {
+    if (this.aircraft.length === 0 && this.vessels.length === 0 && this.sondes.length === 0 && this.ft8Stations.length === 0) {
       this.tableBodyEl.innerHTML =
         `<tr><td colspan="5" class="empty-msg">${t("Nenhuma aeronave ADS-B (sintonize 1090.000 MHz @ 2 MSPS).")}</td></tr>`;
       return;
@@ -538,6 +620,7 @@ export class RadarMapView {
       this.tableBodyEl.appendChild(tr);
     }
     for (const s of this.sondes) this.tableBodyEl.appendChild(this._sondeRow(s));
+    for (const s of this.ft8Stations.slice(0, 200)) this.tableBodyEl.appendChild(this._ft8Row(s));
     for (const v of this.vessels.slice(0, 200)) {
       const tr = document.createElement("tr");
       tr.className = "radar-ac-row";
@@ -558,6 +641,22 @@ export class RadarMapView {
       });
       this.tableBodyEl.appendChild(tr);
     }
+  }
+
+  _ft8Row(s) {
+    const { distance, bearing } = this._ft8Place(s);
+    const tr = document.createElement("tr");
+    tr.className = "radar-ac-row";
+    tr.classList.toggle("selected", this.selected?.kind === "ft8" && this.selected.id === s.call);
+    tr.innerHTML = `
+      <td><strong>${escapeHtml(s.call)}</strong><span class="sub-icao">FT8</span></td>
+      <td>${s.snrDb} dB</td>
+      <td>—</td>
+      <td>${bearing}</td>
+      <td>${distance}</td>
+    `;
+    tr.addEventListener("click", () => this.showFt8Stations(s.call));
+    return tr;
   }
 
   _sondeRow(s) {
@@ -622,6 +721,15 @@ export class RadarMapView {
       const text = sondeText(s);
       const pos = s.lat === null ? t("sem posição") : `${s.lat.toFixed(4)}, ${s.lon.toFixed(4)}`;
       this.infoEl.innerHTML = `<span>● <strong>${escapeHtml(s.serial)}</strong> (RS41) · ${text.altitude} · ${text.climb} · ${text.speed} · ${pos}</span>`;
+    } else if (this.selected.kind === "ft8") {
+      const s = this.ft8Stations.find((x) => x.call === this.selected.id);
+      if (!s) {
+        this.selected = null;
+        this._renderInfoPanel();
+        return;
+      }
+      const { distance, bearing } = this._ft8Place(s);
+      this.infoEl.innerHTML = `<span>● <strong>${escapeHtml(s.call)}</strong> (FT8) · ${escapeHtml(s.text)} · ${s.snrDb} dB · ${escapeHtml(s.grid)} · ${distance} · ${bearing}</span>`;
     } else if (this.selected.kind === "aprs") {
       const st = this.aprsStations.get(this.selected.id);
       if (!st) {
@@ -651,9 +759,19 @@ export class RadarMapView {
   _latLonToXY(lat, lon, w, h) {
     const radiusPx = Math.max(40, Math.min(w, h) * 0.45);
     const pxPerKm = radiusPx / this.rangeKm;
-    const cosLat = Math.max(0.2, Math.cos(this.centerLat * DEG_TO_RAD));
-    const dxKm = (lon - this.centerLon) * KM_PER_DEG_LAT * cosLat;
-    const dyKm = (lat - this.centerLat) * KM_PER_DEG_LAT;
+    let dxKm;
+    let dyKm;
+    if (this.rangeKm > FLAT_RANGE_KM) {
+      // Distances and directions from the center stay right all around the world
+      const km = haversineKm(this.centerLat, this.centerLon, lat, lon);
+      const angle = bearingDeg(this.centerLat, this.centerLon, lat, lon) * DEG_TO_RAD;
+      dxKm = km * Math.sin(angle);
+      dyKm = km * Math.cos(angle);
+    } else {
+      const cosLat = Math.max(0.2, Math.cos(this.centerLat * DEG_TO_RAD));
+      dxKm = (lon - this.centerLon) * KM_PER_DEG_LAT * cosLat;
+      dyKm = (lat - this.centerLat) * KM_PER_DEG_LAT;
+    }
     return {
       x: w * 0.5 + dxKm * pxPerKm,
       y: h * 0.5 - dyKm * pxPerKm,
@@ -684,9 +802,10 @@ export class RadarMapView {
     ctx.strokeStyle = "rgba(56, 189, 248, 0.08)";
     ctx.lineWidth = 1;
     const latStep = this.rangeKm > 180 ? 1.0 : 0.5;
+    const drawGrid = this.rangeKm <= FLAT_RANGE_KM; // farther away, its lines would be curves
     const minLat = Math.floor((this.centerLat - 5) / latStep) * latStep;
     const maxLat = Math.ceil((this.centerLat + 5) / latStep) * latStep;
-    for (let lat = minLat; lat <= maxLat; lat += latStep) {
+    for (let lat = minLat; drawGrid && lat <= maxLat; lat += latStep) {
       const p = this._latLonToXY(lat, this.centerLon, w, h);
       if (p.y < 0 || p.y > h) continue;
       ctx.beginPath();
@@ -696,7 +815,7 @@ export class RadarMapView {
     }
     const minLon = Math.floor((this.centerLon - 6) / latStep) * latStep;
     const maxLon = Math.ceil((this.centerLon + 6) / latStep) * latStep;
-    for (let lon = minLon; lon <= maxLon; lon += latStep) {
+    for (let lon = minLon; drawGrid && lon <= maxLon; lon += latStep) {
       const p = this._latLonToXY(this.centerLat, lon, w, h);
       if (p.x < 0 || p.x > w) continue;
       ctx.beginPath();
@@ -707,7 +826,7 @@ export class RadarMapView {
 
     // Concentric range rings anchored on the reference
     const refPt = this._latLonToXY(this.refLat, this.refLon, w, h);
-    const ringsKm = [25, 50, 100, 200, 350];
+    const ringsKm = [25, 50, 100, 200, 350, 1000, 2500, 5000, 10_000, 15_000];
     ctx.font = "10px ui-monospace, SFMono-Regular, Menlo, monospace";
     for (const rk of ringsKm) {
       const rPx = rk * pxPerKm;
@@ -718,12 +837,12 @@ export class RadarMapView {
       ctx.arc(refPt.x, refPt.y, rPx, 0, Math.PI * 2);
       ctx.stroke();
       ctx.fillStyle = "rgba(148, 163, 184, 0.72)";
-      ctx.fillText(`${rk} km`, refPt.x + 4, refPt.y - rPx + 11);
+      ctx.fillText(`${formatNumber(rk)} km`, refPt.x + 4, refPt.y - rPx + 11);
     }
 
     // Azimuth spokes every 30 deg from reference
     ctx.strokeStyle = "rgba(56, 189, 248, 0.11)";
-    const maxSpoke = Math.min(200 * pxPerKm, Math.max(w, h));
+    const maxSpoke = Math.min(Math.max(200, this.rangeKm) * pxPerKm, Math.max(w, h));
     for (let deg = 0; deg < 360; deg += 30) {
       const rad = deg * DEG_TO_RAD;
       ctx.beginPath();
@@ -739,6 +858,20 @@ export class RadarMapView {
     ctx.fillText("S", cx - 4, h - 6);
     ctx.fillText("W", 6, cy + 4);
     ctx.fillText("E", w - 16, cy + 4);
+
+    if (this.coverage.length) {
+      ctx.beginPath();
+      for (const p of this.coverage) {
+        const pt = this._latLonToXY(p.lat, p.lon, w, h);
+        ctx.lineTo(pt.x, pt.y);
+      }
+      ctx.closePath();
+      ctx.fillStyle = "rgba(167, 139, 250, 0.08)";
+      ctx.fill();
+      ctx.strokeStyle = "rgba(167, 139, 250, 0.7)";
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    }
 
     // Reference position marker
     ctx.strokeStyle = "#38bdf8";
@@ -781,6 +914,20 @@ export class RadarMapView {
       ctx.restore();
 
       this._hitTargets.push({ kind: "aprs", id: st.src, x: pt.x, y: pt.y, data: st });
+    }
+
+    // Draw FT8 stations: the center of the square each one announced
+    for (const s of this.ft8Stations) {
+      const pt = this._latLonToXY(s.lat, s.lon, w, h);
+      if (pt.x < -30 || pt.x > w + 30 || pt.y < -30 || pt.y > h + 30) continue;
+      ctx.fillStyle = this.selected?.kind === "ft8" && this.selected.id === s.call ? "#fbbf24" : "#a78bfa";
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.fillStyle = "#ddd6fe";
+      ctx.font = "bold 10px ui-monospace, monospace";
+      ctx.fillText(s.call, pt.x + 8, pt.y + 3);
+      this._hitTargets.push({ kind: "ft8", id: s.call, x: pt.x, y: pt.y, data: s });
     }
 
     // Draw AIS ships: a hull when under way, a dot for what does not move

@@ -39,3 +39,14 @@ test("The page loads no code from other sites, and Leaflet is the published 1.9.
     assert.ok(sw.includes(`"./vendor/leaflet/${file}"`), `${file} missing from sw.js`);
   }
 });
+
+test("No two elements of the page share an id", async () => {
+  const ids = [...(await read("index.html")).matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+  assert.deepEqual(ids.filter((id, i) => ids.indexOf(id) !== i), []);
+});
+
+test("satellite.js comes with its license and works without internet", async () => {
+  assert.match(await read("vendor/satellite.js/LICENSE.md"), /MIT License/);
+  assert.ok((await read("sw.js")).includes('"./vendor/satellite.js/satellite.js"'));
+  assert.doesNotMatch(await read("vendor/satellite.js/satellite.js"), /\bimport\b[^\n]*from|\bfetch\(/);
+});

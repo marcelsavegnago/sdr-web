@@ -10,6 +10,8 @@ export const EVENT_TYPES = Object.freeze({
   ship: "Navio (AIS)",
   pager: "Pager",
   sonde: "Radiossonda",
+  satellite: "Satélite",
+  ft8: "Radioamador (FT8)",
   sensor: "Sensor 433 MHz",
   rds: "Emissora FM",
   subtone: "Subtom",
@@ -257,6 +259,9 @@ export class DecodeEvents {
     for (const s of d.sondeFrames || []) {
       const detail = s.altitudeM === undefined ? "RS41" : `RS41 · ${t("{m} m de altitude", { m: formatNumber(Math.round(s.altitudeM)) })}`;
       this._sighting(`w${s.serial}`, { type: "sonde", text: s.serial, detail }, ctx);
+    }
+    for (const m of d.ft8Messages || []) {
+      if (m.from) this._sighting(`h${m.from}|${m.dialHz}`, { type: "ft8", text: m.from, detail: `${m.text} · ${m.snrDb} dB` }, ctx);
     }
     for (const p of d.ismPackets || []) {
       const hum = p.humidity == null ? "" : ` · ${p.humidity} %`;

@@ -171,11 +171,13 @@ Os ajustes de som, o visual e o último canal ficam salvos no navegador. Os ganh
 | Navios (AIS) | 161,975 MHz (162,025 MHz vem junto) | NFM | Mapa e Decodif. |
 | Pagers (POCSAG) | Varia. No Brasil, foram reservados canais em 929 e 931 MHz | NFM | Decodif. |
 | Balões meteorológicos (radiossondas RS41) | 400 a 406 MHz, varia | NFM | Mapa e Decodif. |
-| Imagens da Estação Espacial (SSTV) | 145,800 MHz | NFM | Decodif. |
+| Radioamadores do mundo todo (FT8) | 14,074 MHz de dia, 7,074 MHz à noite e outras | USB | Mapa e Decodif. |
+| Imagens da Estação Espacial (SSTV) | 437,550 MHz | NFM | Decodif., cartão **Satélites** |
+| Voz por satélite (radioamadores) | 435 a 438 MHz | NFM | Decodif., cartão **Satélites** |
 | Radioamador VHF e UHF | 144 a 148 e 430 a 440 MHz | NFM | Som |
 | Sensores de temperatura Nexus/Rubicson e Prologue | 433,920 MHz | AM | Decodif. |
 
-Alguns sinais são raros. A Estação Espacial só envia imagens em eventos anunciados e enquanto passa sobre você. ACARS costuma exigir um aeroporto ou uma rota por perto. Os satélites NOAA APT foram desligados em 2025, então esse decodificador só funciona no Demo.
+Alguns sinais são raros. A Estação Espacial só envia imagens em [eventos anunciados](https://www.ariss.org/upcoming-sstv-events.html) e enquanto passa sobre você. ACARS costuma exigir um aeroporto ou uma rota por perto. Os satélites NOAA APT foram desligados em 2025, então esse decodificador só funciona no Demo.
 
 **Navios (AIS):** na aba **Decodif.**, no cartão **AIS (navios)**, clique em **Sintonizar** e depois em **Mapa**. Só funciona perto do mar ou de rios com navegação comercial, em geral a algumas dezenas de quilômetros. Navios em movimento aparecem em segundos, mas o nome pode demorar até seis minutos. Não use para navegar.
 
@@ -189,7 +191,28 @@ Alguns sinais são raros. A Estação Espacial só envia imagens em eventos anun
 
 Quanto mais alto o balão, mais longe ele é ouvido. Uma antena para 400 MHz, em lugar aberto, ajuda muito. A altitude é a do GPS, que pode diferir alguns metros da altitude acima do mar.
 
-Os decodificadores de navios, de pagers e de radiossondas foram testados só com sinais simulados. Conte se funcionou com o seu rádio.
+**Radioamadores do mundo todo (FT8):** modo digital feito para sinais fracos. Cada estação transmite por cerca de 13 segundos, em períodos de 15, uma mensagem curta como `CQ PY2ABC GG66`: "chamada geral, aqui é PY2ABC, no quadrado GG66". Dezenas delas cabem no mesmo canal, e o SDR Web lê todas juntas.
+
+1. Na aba **Decodif.**, no cartão **FT8 (radioamadores)**, escolha a frequência e clique em **Sintonizar**. De dia, comece por 14,074 MHz; à noite, por 7,074 MHz.
+2. Espere até 30 segundos. Depois, as mensagens chegam a cada 15 segundos, com a força do sinal em dB. Números negativos são normais: o FT8 é lido até perto de -20 dB.
+3. Clique em **Mapa** para ver de onde vêm. Cada estação aparece no centro do quadrado que informou, que tem cerca de 100 por 200 km. Quem ainda não informou o seu quadrado fica só na lista.
+
+As distâncias contam a partir da **Referência** do mapa (veja a [seção 8](#8-aviões-no-mapa-ads-b)). Em **Proa**, a tabela mostra a direção da estação.
+
+- **Antena:** precisa ser para ondas curtas. Um fio de uns 10 metros, esticado do lado de fora ou junto a uma janela, já serve para tentar. Antenas de VHF, UHF ou de aviões recebem muito pouco. Em 50,313 MHz, uma telescópica longa serve, mas essa faixa só abre de vez em quando.
+- **Receptor:** o HackRF alcança todas as frequências da lista. Um RTL-SDR com R820T só recebe a partir de 24 MHz: use 24,915, 28,074 ou 50,313 MHz.
+- **Nada aparece?** Confira o modo USB, afaste o fio de carregadores e computadores e tente outra faixa ou outro horário.
+
+**Satélites:** eles só são ouvidos enquanto passam sobre você, por até uns 10 minutos.
+
+1. Na aba **Decodif.**, no cartão **Satélites**, clique em **Mudar posição** e informe onde você está. Basta a cidade.
+2. Clique em **Calcular passagens**. A lista mostra o horário, o caminho no céu (por exemplo, SO → S → L) e a altura máxima: 90° é bem acima da sua cabeça, e abaixo de 20° prédios e morros costumam atrapalhar.
+3. Durante a passagem, clique em **Acompanhar**. O aplicativo sintoniza e corrige a frequência, que muda com o movimento. Para deixar por conta dele, marque **Sintonizar sozinho em cada passagem**: no fim, ele volta ao canal ou ao scanner de antes. Se você mexer na sintonia, ele para de acompanhar. O computador precisa ficar ligado, com a página aberta e o rádio conectado.
+4. As imagens recebidas ficam no cartão **SSTV**. Clique em uma para baixar.
+
+Em **Satélites e canais**, escolha o que acompanhar. A antena precisa ver o céu: use a janela voltada para o caminho do satélite, ou um lugar aberto. Para 437 MHz, uma antena telescópica rende mais com cerca de 17 cm, e para 145 MHz, com 49 cm. Se a frequência do seu rádio for deslocada, corrija antes com **Medir com uma FM** ([seção 6](#6-sintonize-e-ajuste-o-som)).
+
+O FT8 foi testado com gravações reais de outros receptores, mas ainda não com um HackRF. Os decodificadores de navios, de pagers e de radiossondas foram testados só com sinais simulados, e a recepção de satélites ainda não foi confirmada com um de verdade. Conte se funcionou com o seu rádio.
 
 O SDR Web não decodifica rádios digitais de voz, como DMR e P25, nem comunicações cifradas.
 
@@ -199,6 +222,37 @@ O SDR Web não decodifica rádios digitais de voz, como DMR e P25, nem comunica�
 2. Clique em **✈ Radar ADS-B**. O aplicativo ajusta a frequência, a taxa e o ganho. No computador, a tela passa para **Dividido**, com o espectro em cima e o mapa embaixo, e o painel abre na aba **Decodif.** No celular, aparece só o mapa.
 3. Na barra do mapa, clique em **Referência** e digite a sua posição, ou use **Usar minha localização**. As distâncias são contadas a partir dela. Sem isso, o centro é o aeroporto de Ribeirão Preto.
 4. Espere alguns minutos. Um avião pode aparecer na tabela antes de aparecer no mapa, porque a posição vem em mensagens separadas.
+
+### Até onde você recebe
+
+O cartão **Alcance por direção**, na aba **Decodif.**, guarda o avião mais distante recebido em cada direção. O mesmo desenho aparece no mapa, em roxo: o botão **Alcance** mostra ou esconde.
+
+- Defina antes a sua posição em **Referência**. Cada lugar tem o seu gráfico.
+- Deixe recebendo por alguns dias. Uma direção vazia pode ser só falta de avião. Uma direção sempre mais curta que as outras costuma ser um prédio, um morro ou a parede do lado oposto da antena.
+- Passe o mouse sobre uma direção, ou toque nela, para ver a distância e a altitude do avião. A curvatura da Terra limita o alcance a uns 400 km, mesmo com aviões altos.
+- **Exportar…** baixa a imagem ou uma planilha. Leia o aviso antes de publicar: o arquivo não leva as suas coordenadas, mas ajuda a descobrir onde a antena está.
+
+### Compare duas antenas
+
+O cartão **Comparar antenas**, logo abaixo, mede qual delas recebe mais mensagens de aviões.
+
+1. Clique em **✈ Radar ADS-B** com a primeira antena conectada. Dê um nome a cada antena.
+2. Clique em **Medir** e espere 1 minuto, sem mexer em nada.
+3. Troque a antena, no mesmo lugar, e clique em **Medir** na outra. Se você usa a alimentação de antena, desligue-a antes de soltar o cabo.
+4. Volte à primeira antena e meça de novo.
+
+A terceira medida existe porque os aviões mudam a cada minuto: sem ela, a segunda antena pode parecer melhor só porque chegaram mais voos. O aplicativo compara avião por avião e diz o quanto confiar:
+
+| Resultado | O que significa |
+| --- | --- |
+| **Resultado confiável** | A diferença se manteve ao voltar à primeira antena e é maior do que os aviões explicariam. Ainda assim, cerca de 1 em cada 20 pode estar errado |
+| **Indício** | Há diferença, mas faltam medidas ou aviões para confirmar |
+| **Sem diferença prática** | As duas são equivalentes, com menos de 25% de diferença |
+| **Inconclusivo** ou **Poucos aviões** | Não dá para saber ainda. Meça mais vezes ou em outro horário |
+
+O resultado vale para 1090 MHz, naquele lugar. Uma antena melhor para aviões pode ser pior em FM ou VHF. Com três medidas ou mais, ele também vai para o **Registro**.
+
+### O mapa de ruas e o fim da recepção
 
 O botão **Mapa Dark** troca o radar simples, que funciona sem internet, por um mapa de ruas, que precisa dela.
 
@@ -295,19 +349,19 @@ O computador com o rádio pode mandar o som e o espectro para outro navegador, c
 
 **Atualizar:** basta abrir ou recarregar a página com internet. Suas memórias, gravações e ajustes continuam.
 
-**Sem internet:** depois da primeira visita, o aplicativo abre e recebe sem conexão. Só o mapa de ruas precisa de internet.
+**Sem internet:** depois da primeira visita, o aplicativo abre e recebe sem conexão. Só o mapa de ruas e a atualização das órbitas dos satélites precisam de internet.
 
 **No seu próprio computador:** baixe o arquivo **Source code (zip)** de uma [versão publicada](https://github.com/marcelsavegnago/sdr-web/releases), extraia, abra um terminal na pasta e rode `python3 -m http.server 8000` (no Windows, `py -m http.server 8000`). Depois, abra `http://localhost:8000`. Abrir o `index.html` com dois cliques não funciona. Memórias e gravações não passam de um endereço para outro.
 
 ## 16. Privacidade e lei
 
-O SDR Web não tem servidor nem conta. O sinal, as gravações, o registro e a sua posição ficam no seu navegador. A página é carregada do GitHub, e o mapa de ruas busca imagens em servidores externos, que assim ficam sabendo a região que você está vendo.
+O SDR Web não tem servidor nem conta. O sinal, as gravações, o registro, a sua posição e o gráfico de alcance ficam no seu navegador. A página é carregada do GitHub, e o mapa de ruas busca imagens em servidores externos, que assim ficam sabendo a região que você está vendo. Se você usar o cartão **Satélites**, as órbitas são buscadas no site [CelesTrak](https://celestrak.org), que fica sabendo quais satélites você escolheu, mas não a sua posição.
 
 A exceção é o [acesso remoto](#ouvir-de-outro-aparelho-acesso-remoto), se você o usar: o som, o espectro, os ajustes do rádio e o nome da emissora vão, cifrados, direto para o navegador de quem você convidou. Isso pode revelar a sua região, e cada lado pode descobrir o endereço de internet (IP) do outro. Se você marcar que os aparelhos estão em redes diferentes, os dois navegadores também consultam um servidor público da Cloudflare, que vê o endereço IP de cada um, mas não o som nem os controles. A posição de referência e a lista de aviões não são enviadas.
 
 Receber não é o mesmo que poder divulgar. No Brasil, a [Lei 4.117/1962](https://www.planalto.gov.br/ccivil_03/leis/L4117Compilada.htm), nos artigos 55 a 57, protege as comunicações dirigidas a terceiros. Conheça a regra do seu país antes de ouvir, gravar ou compartilhar. Este manual não é orientação jurídica.
 
-Antes de publicar uma gravação ou uma captura de tela, lembre que emissoras locais e aviões com posição revelam a sua região.
+Antes de publicar uma gravação ou uma captura de tela, lembre que emissoras locais, aviões com posição e o gráfico de alcance revelam a sua região.
 
 ## 17. Pedir ajuda
 

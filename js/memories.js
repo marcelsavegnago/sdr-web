@@ -108,6 +108,26 @@ export const DEFAULT_MEMORIES = Object.freeze([
     notes: "Balões meteorológicos, de 400 a 406 MHz. No Demo, sinal simulado",
   },
   {
+    id: "mem-ft8-20m",
+    name: "FT8 20 m",
+    freqHz: 14_074_000,
+    mode: "USB",
+    bandwidthHz: 3_000,
+    group: "Digital",
+    scan: false,
+    notes: "Radioamadores do mundo todo, mais ativo de dia. No Demo, sinal simulado",
+  },
+  {
+    id: "mem-ft8-40m",
+    name: "FT8 40 m",
+    freqHz: 7_074_000,
+    mode: "USB",
+    bandwidthHz: 3_000,
+    group: "Digital",
+    scan: false,
+    notes: "Radioamadores do mundo todo, mais ativo à noite",
+  },
+  {
     id: "mem-ham-vhf",
     name: "HAM VHF Simplex",
     freqHz: 146_520_000,
@@ -139,10 +159,10 @@ export const DEFAULT_MEMORIES = Object.freeze([
   },
   {
     id: "mem-iss-sstv",
-    name: "ISS SSTV 145.800 MHz",
-    freqHz: 145_800_000,
+    name: "ISS SSTV 437.550 MHz",
+    freqHz: 437_550_000,
     mode: "NFM",
-    bandwidthHz: 12_500,
+    bandwidthHz: 16_000,
     group: "Satélites",
     scan: false,
     notes: "Estação Espacial Internacional · SSTV (PD120 / Robot 36)",
@@ -338,6 +358,13 @@ export class MemoryStore {
               const aprs = valid.find((m) => m.id === "mem-aprs-br" && m.name === "APRS Brasil" && m.freqHz === 144_390_000);
               if (aprs) {
                 aprs.freqHz = DEFAULT_MEMORIES.find((m) => m.id === aprs.id).freqHz;
+                merged = true;
+              }
+              // The ISS moved its images to UHF in 2026
+              const iss = valid.find((m) => m.id === "mem-iss-sstv" && m.name === "ISS SSTV 145.800 MHz" && m.freqHz === 145_800_000);
+              if (iss) {
+                const { name, freqHz, bandwidthHz } = DEFAULT_MEMORIES.find((m) => m.id === iss.id);
+                Object.assign(iss, { name, freqHz, bandwidthHz });
                 merged = true;
               }
               for (const preset of DEFAULT_MEMORIES) {

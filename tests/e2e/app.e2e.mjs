@@ -7,6 +7,8 @@ import { readFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { extname, join, normalize } from "node:path";
 import { fileURLToPath } from "node:url";
+import { DEFAULT_RADAR_REF } from "../../js/adsb.js";
+import { lookAt, toSatrec } from "../../js/satellites.js";
 
 const { chromium } = createRequire(import.meta.url)("playwright");
 const root = fileURLToPath(new URL("../../", import.meta.url));
@@ -126,6 +128,107 @@ test("One-click ADS-B shows the Demo aircraft on the radar", async () => {
   await page.click("#btnRadarClearTrails");
 });
 
+/** Sends ADS-B positions through the same path as decoded frames: one aircraft every 40 degrees. */
+const feedAircraft = (frames) =>
+  page.evaluate(async (count) => {
+    const { destination } = await import("./js/coverage.js");
+    const { encodeAdsbDf17, parseAdsbFrame } = await import("./js/adsb.js");
+    const { radar } = window.__sdrApp;
+    const ref = radar.getReference();
+    const out = [];
+    for (let i = 0; i < 9; i++) {
+      const { lat, lon } = destination(ref.lat, ref.lon, i * 40 + 5, 100 + i * 10);
+      for (let k = 0; k < count + i; k++) {
+        const bytes = encodeAdsbDf17({ kind: "position", icao: `E4000${i}`, altitudeFt: 30_000, lat, lon, isOdd: k % 2 === 1 });
+        out.push(parseAdsbFrame(bytes, Date.now()));
+      }
+    }
+    radar.handleAdsbFrames(out);
+  }, frames);
+
+test("The range chart shows each direction, warns before exporting and draws on both maps", async () => {
+  await page.click("#btnDemo");
+  await page.click("#btnQuickAdsb");
+  await waitText("adsbTopCount", /3/);
+  await feedAircraft(4);
+  await waitText("coverageBadge", /^180 km$/);
+  assert.equal(await page.locator("#coverageDefaultRef").isVisible(), true);
+  assert.equal(await page.locator("#btnCoverageCsv").isVisible(), false);
+  await page.click("#btnCoverageExport");
+  assert.match(await text("coverageExportBox"), /revelar onde você mora/);
+  const [download] = await Promise.all([page.waitForEvent("download"), page.click("#btnCoverageCsv")]);
+  const csv = await readFile(await download.path(), "utf8");
+  assert.match(csv, /^320,330,180,30000$/m);
+  const [image] = await Promise.all([page.waitForEvent("download"), page.click("#btnCoveragePng")]);
+  assert.equal(image.suggestedFilename(), "sdr-web-alcance.png");
+  await page.locator('#coverageChart [data-sector="32"]').hover();
+  await waitText("coverageText", /320° – 330° \(noroeste\): 180 km/);
+  // The Demo is not kept
+  assert.equal(await page.evaluate(() => localStorage.getItem("sdr-web-coverage-v1")), null);
+  await page.click("#btnRadarEngine");
+  assert.ok(await page.evaluate(() => window.__sdrApp.radarMap._leafletCoverage.getLatLngs()[0].length > 30));
+  await page.click("#btnRadarRange");
+  assert.equal(await page.evaluate(() => window.__sdrApp.radarMap._leafletCoverage.getLatLngs()[0].length), 0);
+  // Another place starts another chart
+  await page.click("#btnCoverageRef");
+  await page.fill("#radarRefLat", "10");
+  await page.click('#radarRefForm button[type="submit"]');
+  await page.waitForFunction(() => document.getElementById("coverageDefaultRef").classList.contains("hidden"));
+});
+
+test("The range received with a radio survives a reload", async () => {
+  await page.click("#btnDemo");
+  await page.click("#btnQuickAdsb");
+  await waitText("adsbTopCount", /3/);
+  await page.evaluate(() => {
+    const { state } = window.__sdrApp;
+    state.deviceType = "hackrf"; // same samples, as if they came from a radio
+    state.device = Object.create(state.device);
+  });
+  await feedAircraft(4);
+  await waitText("coverageBadge", /^180 km$/);
+  assert.equal(await page.locator("#coverageSimulated").isVisible(), false);
+  await page.reload();
+  await openTab("decoders");
+  assert.equal(await text("coverageBadge"), "180 km");
+  page.once("dialog", (d) => d.accept());
+  await page.click("#btnCoverageClear");
+  assert.equal(await text("coverageBadge"), "—");
+  await page.reload();
+  assert.equal(await text("coverageBadge"), "—");
+});
+
+test("Comparing antennas alternates them, stops when the gain changes and gives a verdict", async () => {
+  await openTab("decoders");
+  await page.click("#btnMeasureA");
+  await waitText("antennaStatus", /conecte o rádio antes/);
+  await page.click("#btnDemo");
+  await page.click("#btnQuickAdsb");
+  await waitText("adsbTopCount", /3/);
+  await page.fill("#antennaNameB", "Antena 6");
+  await page.evaluate(() => (document.querySelector("#antennaDuration option").value = "2"));
+  await page.selectOption("#antennaDuration", "2");
+  const measure = async (letter, frames) => {
+    await page.click(`#btnMeasure${letter}`);
+    await feedAircraft(frames);
+    await page.waitForFunction(() => !document.getElementById("btnMeasureA").disabled);
+  };
+  await measure("A", 40);
+  await waitText("antennaStatus", /troque para Antena 6/);
+  await measure("B", 200);
+  await waitText("antennaVerdict", /^Indício: Antena 6 recebeu/);
+  await measure("A", 40);
+  await waitText("antennaVerdict", /^Resultado confiável: Antena 6 recebeu/);
+  await page.click("#btnMeasureB");
+  await page.evaluate(() => (window.__sdrApp.state.lnaGain = 8));
+  await waitText("antennaStatus", /o ganho mudou/);
+  assert.match(await text("antennaTable"), /2 \(\d s\)1 \(\d s\)/);
+  await page.click("#btnAntennaRestart");
+  assert.equal(await page.locator("#antennaTable").isVisible(), false);
+  await openTab("log");
+  await waitText("eventList", /Comparação de antenas/);
+});
+
 test("Demo ACARS, APRS, ISM, SSTV and NOAA reach the decoder panels", async () => {
   await page.click("#btnDemo");
   await waitText("statusText", /Demo/);
@@ -177,6 +280,23 @@ test("The Demo radiosonde reaches its panel and the map", async () => {
   assert.equal(await page.locator("#radarAcTableBody tr").count(), 1);
   await page.click("#btnDecClear");
   assert.match(await text("sondeCountBadge"), /^0 sondas/);
+});
+
+test("The Demo FT8 stations reach their list and the map", async () => {
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  await openTab("decoders");
+  await page.click("#btnQuickFt8");
+  await waitText("ft8Status", /^Ouvindo/);
+  await page.waitForFunction(() => /Q[1-7][A-Z]+/.test(document.getElementById("ft8List").textContent), null, { timeout: 45_000 });
+  await waitText("ft8Status", /[1-9]\d* mensagens/);
+  assert.match(await text("ft8List"), /[A-R]{2}\d\d · [\d.]+ km · 14\.074 MHz/);
+  await page.click("#btnOpenMapFromFt8");
+  await waitText("radarCountBadge", /[1-9]\d* FT8/);
+  await page.click("#radarAcTableBody tr");
+  await waitText("radarInfo", /Q[1-7][A-Z]+ \(FT8\)/);
+  await page.click("#btnDecClear");
+  assert.match(await text("ft8CountBadge"), /^0 estações/);
 });
 
 test("A manual recording appears in the list", async () => {
@@ -916,6 +1036,61 @@ test("The page follows the browser's language, and changes at once without stopp
   } finally {
     await context.close();
   }
+});
+
+/** Made-up elements that put a satellite high over the default position at this moment. */
+function overheadCsv(id) {
+  const fields = {
+    OBJECT_NAME: "TEST", EPOCH: new Date().toISOString().slice(0, -1), MEAN_MOTION: 15.49, ECCENTRICITY: 0.0007, INCLINATION: 51.63,
+    RA_OF_ASC_NODE: 0, ARG_OF_PERICENTER: 0, MEAN_ANOMALY: 0, NORAD_CAT_ID: id, BSTAR: 0.0001, MEAN_MOTION_DOT: 0, MEAN_MOTION_DDOT: 0,
+  };
+  let best = -90;
+  let found;
+  for (let node = 0; node < 360; node += 4) {
+    for (let anomaly = 0; anomaly < 360; anomaly += 4) {
+      const omm = { ...fields, RA_OF_ASC_NODE: node, MEAN_ANOMALY: anomaly };
+      const { elevation } = lookAt(toSatrec(omm), DEFAULT_RADAR_REF, Date.now());
+      if (elevation > best) [best, found] = [elevation, omm];
+    }
+  }
+  assert.ok(best > 50, String(best));
+  return `${Object.keys(found)}\r\n${Object.values(found)}\r\n`;
+}
+
+test("Satellites: nothing is asked before it is wanted; a pass is followed alone, keeps its image and gives the radio back", async () => {
+  const asked = [];
+  await page.context().route(/celestrak\.org/, (route) => {
+    const url = new URL(route.request().url());
+    asked.push(url.search);
+    const id = Number(url.searchParams.get("CATNR"));
+    return id === 25544 ? route.fulfill({ body: overheadCsv(id), headers: { "access-control-allow-origin": "*" } }) : route.fulfill({ status: 404 });
+  });
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  await openTab("decoders");
+  assert.equal(asked.length, 0);
+  await page.click("#btnSatLoad");
+  await waitText("satBadge", /ISS agora/);
+  await waitText("satStatus", /órbita de UmKA-1/);
+  assert.deepEqual(asked, ["?CATNR=25544&FORMAT=csv", "?CATNR=57172&FORMAT=csv"]);
+  const tuned = () => page.evaluate(() => (({ centerFreqHz, offsetHz, mode }) => [centerFreqHz + offsetHz, mode])(window.__sdrApp.state));
+  await page.evaluate(() => window.__sdrApp.tuneToFrequency(99_500_000));
+  await page.check("#satAutoToggle");
+  await waitText("satLiveText", /^ISS: \d+° de altura/);
+  assert.deepEqual(await tuned(), [437_550_000, "NFM"]);
+  await page.waitForFunction(() => window.__sdrApp.state.sstvLinesDrawn > 60, null, { timeout: 60_000 });
+  // The user's own channel is what stays saved
+  assert.equal(await page.evaluate(() => JSON.parse(localStorage.getItem("sdr-web-settings-v1")).freqHz), 99_500_000);
+  await page.click("#btnSatStop");
+  await page.waitForFunction(() => window.__sdrApp.state.mode === "WFM");
+  assert.deepEqual(await tuned(), [99_500_000, "WFM"]);
+  await page.waitForSelector("#sstvGallery img");
+  await openTab("log");
+  await waitText("eventList", /ISS/);
+  assert.match(await text("eventList"), /1 imagem/);
+  // Given up by the user: it is not taken again by itself
+  await page.waitForTimeout(1500);
+  assert.deepEqual(await tuned(), [99_500_000, "WFM"]);
 });
 
 // ---- Remote access: two pages, the owner's and the visitor's ----

@@ -12,6 +12,29 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 - O acesso remoto na mesma rede foi testado com um HackRF, entre duas abas do mesmo computador: som, sintonia e ganho funcionaram, sem perdas na recepção.
 - O aviso "O dono do rádio só permitiu ouvir" some quando o dono libera o controle.
 
+## Versão 41
+
+- **Alcance por direção:** um gráfico na aba **Decodif.**, também desenhado no mapa, mostra o avião mais distante recebido em cada direção. Ele se acumula com o tempo, e cada posição de referência tem o seu.
+- O alcance fica só no seu navegador. Dá para exportar como imagem ou planilha, com um aviso: o formato pode ajudar a descobrir onde a antena está.
+- **Comparar antenas:** mede duas antenas alternadamente pelas mensagens de aviões e diz se o resultado é confiável, só um indício ou inconclusivo, porque os aviões mudam entre uma medida e outra.
+- As duas novidades foram testadas só com aviões simulados.
+
+## Versão 40
+
+- **Satélites:** o novo cartão, na aba Decodif., mostra quando a Estação Espacial e outros satélites passam sobre você nas próximas 24 horas, em que direção e a que altura. A sua posição não sai do navegador.
+- **Sintonia automática:** se você marcar a opção, o aplicativo sintoniza cada passagem, corrige a frequência enquanto o satélite se move (efeito Doppler) e depois volta ao canal ou ao scanner de antes.
+- **Imagens da Estação Espacial:** o botão e o canal pronto passam para 437,550 MHz, a frequência das séries de 2026. Antes era 145,800 MHz.
+- As imagens SSTV recebidas ficam guardadas no navegador, com data e frequência. Antes, cada imagem apagava a anterior.
+- As passagens foram conferidas com outro programa de órbitas. A recepção de um satélite de verdade ainda não foi testada: [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).
+
+## Versão 39
+
+- **FT8, para ouvir radioamadores do mundo todo.** O SDR Web lê ao mesmo tempo as dezenas de estações que dividem um canal e mostra indicativo, força do sinal, mensagem e distância, com as estações no mapa. Só recepção.
+- Na aba **Decodif.**, escolha a frequência no cartão **FT8 (radioamadores)** e clique em **Sintonizar**. No Demo, use 14,074 MHz. É preciso uma antena para ondas curtas.
+- O relógio do computador não precisa estar certo: se estiver errado, o aplicativo ainda lê as mensagens e avisa.
+- O radar agora se afasta até o outro lado do mundo, com a direção de cada estação FT8 na tabela.
+- Medido com 60 gravações reais de outros receptores: leu 90% das mensagens que o programa WSJT-X leu nelas. Ainda falta confirmar com um HackRF: [conte como foi](https://github.com/marcelsavegnago/sdr-web/issues).
+
 ## Versão 38
 
 - **Acesso remoto:** ouça e controle o rádio de outro navegador, como o do celular, por um convite criado em **Rádio → Compartilhar este rádio…**. A conexão é direta e cifrada, sem servidor. Nesta versão, os dois aparelhos precisam estar na mesma rede.

@@ -94,7 +94,9 @@ export const VIS_TO_MODE = Object.freeze({
   95: "pd120",
 });
 
-export const SSTV_ISS_FREQ_HZ = 145_800_000;
+// The ISS sent its images in 145.800 MHz for years; the 2026 series were in 437.550 MHz
+export const SSTV_ISS_FREQ_HZ = 437_550_000;
+export const SSTV_FREQS_HZ = Object.freeze([SSTV_ISS_FREQ_HZ, 145_800_000, 437_625_000]);
 
 function clampByte(v) {
   return v < 0 ? 0 : v > 255 ? 255 : Math.round(v);

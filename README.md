@@ -103,15 +103,19 @@ All screenshots below were captured from the running app in **Demo** mode, using
 | **AIS** | Receives both channels at once (9600-baud GMSK), checks CRC-16, and shows ships on the map with name, speed, course, type, and destination, plus base stations and buoys. Exports NMEA 0183. Tested with simulated signals only. | 161.975 and 162.025 MHz NFM |
 | **POCSAG** | Reads pagers at 512, 1200, and 2400 baud, correcting up to two bits per codeword (BCH): address, function, and text or numeric message. Tested with simulated signals only. | 439.9875 MHz NFM (Demo and the DAPNET amateur network) |
 | **RS41** | Receives Vaisala RS41 weather balloon radiosondes (4800-baud GFSK), corrects errors with Reed-Solomon, checks the CRC-16 of each block, and shows serial number, position, altitude, climb rate, and track on the map. Tested with simulated signals only. | 400 to 406 MHz NFM (403.000 MHz in the Demo) |
+| **FT8** | Reads dozens of amateur stations from around the world in one voice channel, down to about -20 dB, without needing an exact clock: callsign, signal, message, and distance, with the stations on the map. In 60 real recordings, it read 90% of the messages that WSJT-X read. Not yet tested with a HackRF. | 14.074 MHz USB (Demo), 7.074 MHz at night, and other bands |
 | **RDS** | Extracts the 57 kHz subcarrier from WFM and decodes FM station data: PI, station name (PS), and RadioText (RT). | 99.500 MHz WFM |
 | **CW Morse** | Uses a 700 Hz Goertzel filter and an adaptive threshold, automatically estimating speed from 8 to 35 WPM. | 144.100 MHz CW |
 | **ISM 433.92 MHz** | Decodes OOK/PPM weather telemetry from **Nexus/Rubicson** and **Prologue** sensors: ID, channel, temperature, humidity, and battery status. Export as JSON or CSV. | 433.920 MHz AM |
 | **CTCSS / DCS** | Detects **50 CTCSS tones** (67.0–254.1 Hz) and **104 DCS codes** (normal and inverted) in narrowband FM before voice filtering. | 146.520 MHz (88.5 Hz), 438.950 MHz (123.0 Hz) |
-| **SSTV** | Automatically detects VIS codes and renders **Martin M1/M2**, **Scottie S1/S2**, **Robot 36**, and **PD120** line by line. Includes manual mode selection, slant correction, and PNG download. | 145.800 MHz NFM |
+| **SSTV** | Automatically detects VIS codes and renders **Martin M1/M2**, **Scottie S1/S2**, **Robot 36**, and **PD120** line by line. Includes manual mode selection, slant correction, and PNG download. Received images are kept in the browser. | 437.550 MHz NFM (ISS) |
 | **NOAA APT** | Demodulates the 2400 Hz AM subcarrier and locks onto Sync A/B. Switch between black-and-white, MSA false-color, and thermal IR palettes, then download a PNG. NOAA shut down its APT satellites (15, 18, and 19) in 2025, so this works with the simulated Demo signal. | 137.100 MHz wide NFM (Demo) |
 
 - **Interactive radar map:** switch between **Spectrum**, **Radar Map**, and **Split** views. Aircraft markers rotate with their heading and leave flight trails; the accompanying table lists altitude, speed, heading, and distance, and ships and APRS stations appear on the same map.
 - **Two map engines:** an online dark map powered by **Leaflet** and OpenStreetMap, or a built-in **offline vector radar** that needs no internet connection. Use the **Reference** button to set your receiver position, which is stored only in your browser; the default is the public location of Ribeirão Preto Airport (SBRP).
+- **Range by direction:** a polar chart, also drawn on the map, keeps the farthest aircraft received in each direction. It is stored only in your browser, and exporting it warns that the shape can help to locate the antenna.
+- **Antenna comparison:** measures two antennas in turns by the ADS-B messages received, and says whether the result is reliable or could come only from the aircraft that flew by.
+- **Satellites:** upcoming passes of the ISS and other satellites over your position, with time, direction, and height. During a pass, the app tunes in, corrects the Doppler shift, and returns to the previous channel or scan, by itself if you allow it. Reception from a real satellite has not been confirmed yet.
 - **One-click ADS-B:** the **✈ ADS-B Radar** button tunes to 1090 MHz, sets 2 MSPS, applies high receiver gain, enables the decoder, and opens the radar (split view on larger screens).
 - **Decoder exports:** export decoded messages as TXT or JSON.
 
@@ -121,7 +125,7 @@ SDR Web is a **100% passive receiver**.
 
 - The WebUSB drivers for [HackRF One](js/hackrf.js) and [RTL-SDR](js/rtlsdr.js) contain **no transmission commands**. The HackRF driver implements only the **OFF (0)** and **RECEIVE (1)** transceiver modes and rejects any other mode; automated tests verify this restriction.
 - The **ISM 433.92 MHz** decoder is limited to **weather telemetry** (temperature, humidity, battery, and channel). Unrecognized OOK bursts are reported only as aggregate RF statistics, such as pulse width and SNR.
-- Signal processing happens locally in your browser. The project has no backend, and only the optional remote access sends reception to another browser, the one you invite; the online map requests map tiles from external providers, while the vector radar works offline.
+- Signal processing happens locally in your browser. The project has no backend, and only the optional remote access sends reception to another browser, the one you invite; the online map requests map tiles from external providers, while the vector radar works offline. The Satellites card gets orbital elements from CelesTrak, which receives the satellite number but not your position.
 - Signal encoders exist only to generate simulated Demo signals and to support testing. They do not transmit anything.
 
 Use SDR Web in accordance with the radio and privacy laws of your country. Some frequencies and communications are restricted or protected; you are responsible for ensuring that your reception, recording, and sharing of signals are lawful.
@@ -201,7 +205,7 @@ Shortcuts are ignored while you are typing in an input or using a dropdown, and 
 
 ## Project architecture
 
-SDR Web is a static site built with **pure ES Modules**. There are no npm dependencies, bundlers, or build steps; Leaflet, used by the optional online map, is included in [`vendor/leaflet/`](vendor/leaflet/).
+SDR Web is a static site built with **pure ES Modules**. There are no npm dependencies, bundlers, or build steps; Leaflet, used by the optional online map, and the orbit calculations of satellite.js are included in [`vendor/`](vendor/).
 
 ```text
 HackRF One / RTL-SDR (WebUSB) ─┐
@@ -250,10 +254,14 @@ sdr-web/
 | [`js/ais.js`](js/ais.js) | AIS receiver, message parser, and ship tracking |
 | [`js/pocsag.js`](js/pocsag.js) | POCSAG pager decoder |
 | [`js/rs41.js`](js/rs41.js) | RS41 radiosonde decoder and tracking |
+| [`js/ft8.js`](js/ft8.js) | FT8 receiver and station tracking |
+| [`js/ft8-message.js`](js/ft8-message.js) | FT8 messages, CRC, and error correcting code |
 | [`js/fsk.js`](js/fsk.js) | Finds the start of transmissions for AIS and POCSAG |
 | [`js/map.js`](js/map.js) | Offline vector radar and Leaflet dark map |
 | [`vendor/leaflet/`](vendor/leaflet/) | Unmodified Leaflet 1.9.4, under its own [BSD 2-Clause license](vendor/leaflet/LICENSE) |
 | [`js/radar-ref.js`](js/radar-ref.js) | Radar reference position |
+| [`js/coverage.js`](js/coverage.js) | Range by direction, by place |
+| [`js/antenna-compare.js`](js/antenna-compare.js) | Statistics of the antenna comparison |
 | [`js/settings.js`](js/settings.js) | Settings and last channel, stored in the browser |
 | [`js/version.js`](js/version.js) | App version number |
 | [`js/recordings.js`](js/recordings.js) | Recordings list and space limit |
@@ -272,6 +280,8 @@ sdr-web/
 | [`js/ctcss.js`](js/ctcss.js) | CTCSS and DCS sub-audible signaling detector |
 | [`js/sstv.js`](js/sstv.js) | SSTV decoder and simulated image generator |
 | [`js/noaa.js`](js/noaa.js) | NOAA APT decoder, color palettes, and simulated satellite signal |
+| [`js/satellites.js`](js/satellites.js) | Satellite list, orbital elements, passes, Doppler shift, and automatic tuning |
+| [`vendor/satellite.js/`](vendor/satellite.js/) | The parts of satellite.js 7.2.0 used here, under its own [MIT license](vendor/satellite.js/LICENSE.md) |
 
 ## Running locally and tests
 
@@ -316,3 +326,5 @@ To add a language, copy [`js/lang/en.js`](js/lang/en.js), translate the values (
 Released under the [MIT License](LICENSE). Copyright (c) 2026 Marcel Savegnago.
 
 The optional online map uses [Leaflet](https://leafletjs.com/) and map data by [OpenStreetMap](https://www.openstreetmap.org/copyright) contributors, with tiles from the [OpenStreetMap standard server](https://operations.osmfoundation.org/policies/tiles/).
+
+Satellite passes use [satellite.js](https://github.com/shashwatak/satellite-js) and orbital elements from [CelesTrak](https://celestrak.org/).
