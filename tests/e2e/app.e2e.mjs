@@ -418,7 +418,7 @@ test("The Demo P25 and NXDN networks show who is on the air, without the voice",
   await waitText("p25Badge", /RECEBENDO/);
   await waitText("p25Network", /^ABCDE\.123$/);
   assert.equal(await text("p25Code"), "5A1");
-  assert.equal(await text("p25Site"), "1-4");
+  await waitText("p25Site", /^1-4$/);
   await waitText("p25Now", /Agora: alguém falando \(em grupo\)/);
   await waitText("p25Calls", /individual, cifrada, AES-256/);
   await waitText("p25Data", /Pacotes de dados em 438\.2000 MHz: localização \(GPS\): \d+/);

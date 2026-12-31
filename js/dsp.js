@@ -1050,7 +1050,7 @@ export class DspEngine {
       demod: new SdrDemodulator(audioSampleRate),
       resampler: new LinearResampler(),
       tapResampler: new LinearResampler(),
-      identifiers: [["DMR", new DmrDecoder()], ["P25", new P25Decoder()], ["NXDN", new NxdnDecoder()]],
+      identifiers: [["P25", new P25Decoder()], ["DMR", new DmrDecoder()], ["NXDN", new NxdnDecoder()]],
     }));
     this.averaging = 0.62;
     this.peakHold = false;
@@ -1504,16 +1504,24 @@ export class DspEngine {
       if (runPocsag && subBuf && subBuf.length) {
         pocsagMessages = this.pocsagDecoder.process(subBuf, effAudioRate);
       }
-      if (runDmr && subBuf && subBuf.length) {
-        dmrCalls = this.dmrDecoder.process(subBuf, tunedFreqHz);
-        dmrPackets = this.dmrDecoder.packets;
-        dmr = this.dmrDecoder.getStatus();
-      }
       if (subBuf && subBuf.length) {
+        // P25 goes first: it has the surest check, and while it is there the others can only be mistaken
+        let isP25 = false;
         for (const system of digitalSystems) {
           const decoder = this.digitalDecoders[system];
+          if (isP25) {
+            decoder.reset();
+            continue;
+          }
           const calls = decoder.process(subBuf, tunedFreqHz);
           digital[system] = { calls, packets: decoder.packets, status: decoder.getStatus() };
+          isP25 ||= system === "p25" && digital.p25.status.receiving;
+        }
+        if (runDmr && isP25) this.dmrDecoder.reset();
+        else if (runDmr) {
+          dmrCalls = this.dmrDecoder.process(subBuf, tunedFreqHz);
+          dmrPackets = this.dmrDecoder.packets;
+          dmr = this.dmrDecoder.getStatus();
         }
       }
       if (runRs41 && subBuf && subBuf.length) {

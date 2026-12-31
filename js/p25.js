@@ -34,6 +34,8 @@ const STANDARD = 0;
 
 const LINK = { GROUP: 0, INDIVIDUAL: 3, SITE: 0x63, NETWORK: 0x64 }; // the last two have the bit of the short format
 const CONTROL = { PHASE_2: 0x33, SITE: 0x3a, NETWORK: 0x3b };
+const RESERVED_SYSTEMS = [0, 0xfff]; // all zeros and all ones are not numbers of real networks
+const RESERVED_WACNS = [0, 0xfffff];
 const FORMAT_RESPONSE = 3;
 const TRUNKING_FORMATS = [0x15, 0x17]; // control messages that do not fit in one block
 /** What a data packet carries, by its service access point. */
@@ -104,6 +106,9 @@ const GOLAY = Array.from({ length: 4096 }, (_, data) => {
   return (code << 1) | (countOnes(code) & 1);
 });
 
+/** Repairing all that the code can takes noise for a message: this much of it is kept to check the result. */
+const SPARE_PARITY = 3;
+
 /** The bytes of a message sent as values of six bits, or null. words: as received, each with `hexes` values. */
 function decodeHexes(words, codewords, maxErrors, hexes, code) {
   const size = words.length * hexes;
@@ -117,9 +122,22 @@ function decodeHexes(words, codewords, maxErrors, hexes, code) {
       else received[at] = (data >> (6 * (hexes - 1 - k))) & 63;
     }
   });
-  if (doubtful.length > code.parityBytes || code.correct(received, doubtful) < 0) return null;
+  if (doubtful.length > code.parityBytes - SPARE_PARITY) return null;
+  const before = received.slice();
+  if (code.correct(received, doubtful) < 0) return null;
+  const errors = received.reduce((n, value, at) => n + (value !== before[at] && !doubtful.includes(at) ? 1 : 0), 0);
+  if (2 * errors + doubtful.length > code.parityBytes - SPARE_PARITY) return null;
   return toBytes(Array.from(received.slice(code.parityBytes).reverse()).flatMap((h) => toBits(h, 6)));
 }
+
+/** How each message of a call is protected: the short code of its words, and the one over them all. */
+const MESSAGES = {
+  link: [HAMMING, 1, 1, RS_LINK],
+  cipher: [HAMMING, 1, 1, RS_CIPHER],
+  end: [GOLAY, 3, 2, RS_LINK],
+  header: [GOLAY.slice(0, 64), 3, 1, RS_HEADER],
+};
+export const decodeCallMessage = (name, words) => decodeHexes(words, ...MESSAGES[name]);
 
 function encodeHexes(bytes, codewords, hexes, code) {
   const bits = [...bytes].flatMap((b) => toBits(b, 8));
@@ -189,6 +207,7 @@ export class P25Decoder extends DigitalRadioDecoder {
 
   _forgetNetwork() {
     super._forgetNetwork(); // { wacn, system, rfss, site }, with null in what was not heard yet
+    this.announced = {}; // the last network and site heard, still to be confirmed
     this.controlChannel = false;
     this.phase2 = false;
   }
@@ -273,7 +292,7 @@ export class P25Decoder extends DigitalRadioDecoder {
     else {
       // The end has nothing more about the call, but may tell the network
       this._endVoice();
-      if (duid === DUID.END_WITH_LINK) this._linkControl(decodeHexes(this._words(symbols, Array.from({ length: 12 }, (_, i) => BODY + 12 * i), 12), GOLAY, 3, 2, RS_LINK));
+      if (duid === DUID.END_WITH_LINK) this._linkControl(decodeCallMessage("end", this._words(symbols, Array.from({ length: 12 }, (_, i) => BODY + 12 * i), 12)));
     }
     return true;
   }
@@ -306,15 +325,15 @@ export class P25Decoder extends DigitalRadioDecoder {
   _header(symbols) {
     this._endVoice();
     const words = this._words(symbols, Array.from({ length: 36 }, (_, i) => BODY + 9 * i), 9);
-    const bytes = decodeHexes(words, GOLAY.slice(0, 64), 3, 1, RS_HEADER);
+    const bytes = decodeCallMessage("header", words);
     if (bytes) this._cipher(bytes[10], bytes);
   }
 
   _voiceFrame(duid, symbols, start) {
     this._voice(start, start + 864 * SPS);
     const words = this._words(symbols, LINK_WORDS, 5);
-    if (duid === DUID.VOICE_1) return this._linkControl(decodeHexes(words, HAMMING, 1, 1, RS_LINK));
-    const bytes = decodeHexes(words, HAMMING, 1, 1, RS_CIPHER);
+    if (duid === DUID.VOICE_1) return this._linkControl(decodeCallMessage("link", words));
+    const bytes = decodeCallMessage("cipher", words);
     if (bytes) this._cipher(bytes[9], bytes);
   }
 
@@ -337,7 +356,14 @@ export class P25Decoder extends DigitalRadioDecoder {
     if (bytes[2] & SERVICE_PRIVACY) this.encryption ??= "unknown";
   }
 
+  /** Only what was told twice in a row, as the stations keep repeating it. */
   _learn(fields) {
+    if (RESERVED_SYSTEMS.includes(fields.system) || RESERVED_WACNS.includes(fields.wacn)) return;
+    const kind = "wacn" in fields ? "network" : "site";
+    const text = JSON.stringify(fields);
+    const again = this.announced[kind] === text;
+    this.announced[kind] = text;
+    if (!again) return;
     const { network } = this;
     const same = network && (network.system === null || network.system === fields.system);
     this.network = { wacn: null, system: null, rfss: null, site: null, ...(same ? network : {}), ...fields };
