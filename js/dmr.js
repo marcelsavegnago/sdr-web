@@ -262,7 +262,7 @@ function networkBits({ model, net, site }) {
 
 const PULSE = rootRaisedCosine(SPS); // half of the pulse shape, at each end of the link
 
-const newSlot = () => ({ activity: "idle", activeAt: -Infinity, call: null, emergency: false, encryption: null, voiceAt: null, heardAt: -Infinity, fragments: [], packet: null });
+const newSlot = () => ({ activity: "idle", activeAt: -Infinity, call: null, emergency: false, encryption: null, voiceAt: null, doubtful: false, heardAt: -Infinity, fragments: [], packet: null });
 
 export class DmrDecoder {
   constructor() {
@@ -337,8 +337,8 @@ export class DmrDecoder {
       restChannel: this.restChannel,
       controlChannel: this.controlChannel,
       maker: this.maker,
-      slots: this.slots.map(({ activity, call, emergency, encryption }) =>
-        known ? { activity, call, emergency, encryption } : { activity: "idle", call: null, emergency: false, encryption: null }
+      slots: this.slots.map(({ activity, call, emergency, encryption, doubtful }) =>
+        known && !doubtful ? { activity, call, emergency, encryption } : { activity: "idle", call: null, emergency: false, encryption: null }
       ),
     };
   }
@@ -451,6 +451,7 @@ export class DmrDecoder {
       this._vote(header >> 3);
       if (header >> 3 !== this.colorCode) return false;
       slot.heardAt = track.at;
+      slot.doubtful = false;
       this._embedded(slot, header & 3, [...bits.slice(at + 8, at + 40)]);
       return true;
     }
@@ -475,7 +476,9 @@ export class DmrDecoder {
     }
   }
 
+  /** A sync word alone may be noise in a weak signal: a real call always has more than that. */
   _voice(slot, at) {
+    slot.doubtful = slot.activity !== "voice";
     if (slot.voiceAt === null) slot.voiceAt = at;
     slot.activity = "voice";
     slot.heardAt = at;
@@ -499,6 +502,7 @@ export class DmrDecoder {
     if (activity === "voice") {
       slot.activity = "voice";
       slot.heardAt = at;
+      slot.doubtful = false;
     } else if (activity !== "idle") {
       slot.activity = activity;
       slot.activeAt = at;
@@ -678,7 +682,7 @@ export class DmrDecoder {
   }
 
   _endVoice(slot, index) {
-    if (slot.voiceAt !== null && this.known) {
+    if (slot.voiceAt !== null && !slot.doubtful && this.known) {
       this.calls.push({
         slot: this.source === "mobile" ? null : index + 1, // a radio alone does not tell its slot
         seconds: (slot.heardAt - slot.voiceAt) / RATE + 0.06,
@@ -691,6 +695,7 @@ export class DmrDecoder {
       });
     }
     slot.voiceAt = null;
+    slot.doubtful = false;
     slot.call = null;
     slot.emergency = false;
     slot.encryption = null;

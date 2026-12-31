@@ -126,6 +126,14 @@ test("Noise is never taken for a DMR signal", () => {
   assert.ok(states.every((s) => !s.receiving && s.colorCode === null));
 });
 
+test("A voice sync word alone, as noise may imitate, is not a call", () => {
+  const listen = (bursts) => receive(generateDmrSignal(encodeRepeater({ colorCode: 1, slots: [[...idle(8), ...bursts, ...idle(20)], []] })));
+  const alone = listen([{ kind: "voice", part: 0 }]);
+  assert.equal(alone.calls.length, 0);
+  assert.ok(alone.states.every((s) => s.slots[0].activity === "idle"));
+  assert.equal(listen(voiceBursts(1).slice(0, 4)).calls.length, 1); // a very short one, but real
+});
+
 test("Another frequency starts from zero", () => {
   const decoder = new DmrDecoder();
   assert.equal(receive(generateDmrSignal(encodeRepeater({ colorCode: 2, slots: [idle(10), []] })), { decoder }).status.colorCode, 2);

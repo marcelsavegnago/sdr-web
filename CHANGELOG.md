@@ -4,6 +4,10 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 57
+
+- **DMR:** com sinal fraco, um trecho de ruído podia aparecer como uma fala de 0,1 segundo e entrar no total. Agora a fala só conta quando há mais de um sinal dela.
+
 ## Versão 56
 
 - **P25:** com sinal fraco, a rede e o local do canal de controle voltam a aparecer mais rápido. Na versão 55, podiam levar mais de 40 segundos.
