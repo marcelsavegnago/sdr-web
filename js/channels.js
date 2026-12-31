@@ -21,7 +21,7 @@ export function sanitizeChannels(raw) {
 /** Runs in the DSP worker: one demodulator per watched channel. */
 export class ChannelBank {
   constructor(createReceiver) {
-    this.createReceiver = createReceiver; // () => { demod, resampler, tapResampler, dmr }
+    this.createReceiver = createReceiver; // () => { demod, resampler, tapResampler, identifiers }
     this.receivers = new Map(); // freqHz -> receiver
   }
 
@@ -51,23 +51,24 @@ export class ChannelBank {
 
   _closed(rx) {
     rx.tapResampler.reset();
-    rx.dmr.reset();
-    rx.digital = false;
+    for (const [, decoder] of rx.identifiers) decoder.reset();
+    rx.digital = null;
   }
 
-  /** Whether the transmission is DMR, which is only noise to the ear. Known after a fraction of a second. */
-  _isDigital(rx, audioRate, open) {
-    const { demod, tapResampler, dmr } = rx;
+  /** Name of the digital radio system, which is only noise to the ear, or null. Known after a fraction of a second. */
+  _digitalSystem(rx, audioRate, open) {
+    const { demod, tapResampler, identifiers } = rx;
     const tap = demod._subBuf?.subarray(0, demod._subIdx);
     demod._subBuf = null;
     if (!open || !tap) {
       if (rx.open) this._closed(rx);
     } else if (!rx.digital) {
-      dmr.process(tapResampler.process(tap, audioRate, demod.audioSampleRate));
-      rx.digital = dmr.getStatus().receiving;
+      const samples = tapResampler.process(tap, audioRate, demod.audioSampleRate);
+      for (const [, decoder] of identifiers) decoder.process(samples);
+      rx.digital = identifiers.find(([, decoder]) => decoder.getStatus().receiving)?.[0] ?? null;
     }
     rx.open = open;
-    return rx.digital === true;
+    return rx.digital ?? null;
   }
 
   /** noiseDensity: noise power per Hz. Returns one result per channel; audio is null when closed. */
@@ -77,7 +78,7 @@ export class ChannelBank {
       const { demod, resampler } = rx;
       const offsetHz = freqHz - centerFreqHz;
       if (Math.abs(offsetHz) + demod.bandwidthHz / 2 > sampleRate * USABLE_BAND || noiseDensity === null) {
-        results.push({ freqHz, inBand: false, open: false, dmr: false, snrDb: 0, audio: null });
+        results.push({ freqHz, inBand: false, open: false, digital: null, snrDb: 0, audio: null });
         continue;
       }
       demod.setOffsetHz(offsetHz);
@@ -92,7 +93,7 @@ export class ChannelBank {
         freqHz,
         inBand: true,
         open: res.squelchOpen,
-        dmr: this._isDigital(rx, res.audioRate, res.squelchOpen),
+        digital: this._digitalSystem(rx, res.audioRate, res.squelchOpen),
         snrDb: Math.max(0, res.signalDb - demod.noiseDb),
         audio: res.squelchOpen ? audio : null,
       });

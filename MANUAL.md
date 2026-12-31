@@ -172,6 +172,7 @@ Os ajustes de som, o visual e o último canal ficam salvos no navegador. Os ganh
 | Navios (AIS) | 161,975 MHz (162,025 MHz vem junto) | NFM | Mapa e Decodif. |
 | Pagers (POCSAG) | Varia. No Brasil, foram reservados canais em 929 e 931 MHz | NFM | Decodif. |
 | Rádio digital de empresas e serviços (DMR), sem a voz | Varia, em VHF e UHF | NFM | Decodif. |
+| Rádio digital P25 e NXDN, sem a voz | Varia, em VHF e UHF | NFM | Decodif. |
 | Balões meteorológicos (radiossondas RS41) | 400 a 406 MHz, varia | NFM | Mapa e Decodif. |
 | Radioamadores do mundo todo (FT8) | 14,074 MHz de dia, 7,074 MHz à noite e outras | USB | Mapa e Decodif. |
 | Imagens da Estação Espacial (SSTV) | 437,550 MHz | NFM | Decodif., cartão **Satélites** |
@@ -195,7 +196,15 @@ Alguns sinais são raros. A Estação Espacial só envia imagens em [eventos anu
 - **Canal de repouso da rede:** nas redes Capacity Plus, é o canal onde os rádios esperam a próxima chamada. O número é o que a própria rede usa, não uma frequência. Nas redes XPT aparece a **repetidora livre**.
 - **Pacotes de dados:** quantos passaram, por tipo: mensagens de texto, localização, registro de rádios, avisos curtos e outros. O SDR Web não abre o texto nem a posição. Pacotes cifrados ou de formato próprio do fabricante entram em **outros ou não identificados**.
 
-A lista embaixo mostra as falas mais recentes, com a duração, e acima dela fica o total de cada canal desde a última limpeza. O SDR Web não abre a voz nem guarda os números de quem fala: veja a [seção 16](#16-privacidade-e-lei). Se o cartão não reconhecer o sinal, centralize melhor a sintonia ou aumente o ganho; ele também pode ser de outro sistema digital. Para experimentar, use 438,500 MHz no Demo. O código de cor e a detecção de fala já funcionaram com redes reais, em um HackRF. Falta confirmar com sinal real o número e o tipo da rede, o aviso de cifra e os pacotes de dados: conte se apareceram no seu.
+A lista embaixo mostra as falas mais recentes, com a duração, e acima dela fica o total de cada canal desde a última limpeza. O SDR Web não abre a voz nem guarda os números de quem fala: veja a [seção 16](#16-privacidade-e-lei). Se o cartão não reconhecer o sinal, centralize melhor a sintonia ou aumente o ganho; ele também pode ser de outro sistema digital, como P25 ou NXDN, que têm cartões próprios. Para experimentar, use 438,500 MHz no Demo. O código de cor e a detecção de fala já funcionaram com redes reais, em um HackRF. Falta confirmar com sinal real o número e o tipo da rede, o aviso de cifra e os pacotes de dados: conte se apareceram no seu.
+
+**Rádio digital (P25 e NXDN):** outros dois sistemas digitais. O P25 é comum em órgãos públicos e segurança; o NXDN, em empresas. No alto-falante, também soam como um zumbido áspero. Deixe em NFM, com 12,5 kHz de largura, e o SDR Web descobre sozinho qual deles é. Os cartões **P25 (rádio digital)** e **NXDN (rádio digital)** funcionam como o do DMR:
+
+- **NAC** (P25) ou **RAN** (NXDN): o código de acesso, que separa redes na mesma frequência.
+- **Rede** e **Local:** o número da rede e o da estação que você está ouvindo, quando ela se anuncia. No P25, a rede aparece como `ABCDE.123` e o local como `1-4`. Se aparecer **não informada**, espere alguns segundos: nem toda rede se anuncia.
+- **Agora:** se o canal está livre, com dados, com alguém falando ou se é o **controle da rede**, um canal que fica sempre no ar e organiza os outros. Se a fala for cifrada, o cartão avisa e mostra o tipo quando a transmissão informa.
+
+Redes P25 mais novas usam também a Fase 2, que o SDR Web não lê: nesse caso, o cartão avisa, mas as falas não aparecem. Também ficam de fora as redes NXDN do Tipo D (como parte das IDAS, da Icom). Para experimentar, use 438,200 MHz (P25) e 438,300 MHz (NXDN) no Demo. Os dois decodificadores já leram gravações públicas de redes reais, mas ainda falta confirmar ao vivo: conte se funcionou com o seu rádio.
 
 **Aviação digital (VDL2):** é a rede que vem substituindo o ACARS. Na aba **Decodif.**, no cartão **VDL2 (aviação, 136 MHz)**, clique em **Sintonizar**. O canal de 136,975 MHz é o mesmo no mundo todo; os outros mudam de país para país, por isso o SDR Web procura sozinho em todos os canais de 136,600 a 136,975 MHz que couberem na faixa recebida, e o cartão mostra em quais chegou alguma coisa. Se aparecer **Percebidas, mas sem leitura**, o sinal chega, mas fraco ou com interferência: mude a antena de lugar ou ajuste o ganho. Se continuar **nenhuma transmissão VDL2 percebida**, o rádio não captou nenhum sinal desse tipo forte o bastante para ser reconhecido. Cada transmissão dura uma fração de segundo e, no alto-falante, soa como um chiado curto. A antena pode ser a mesma da faixa aérea; perto de um aeroporto, ou com aviões à vista, a chance é maior. Muitas mensagens são só dados da rede, sem texto. O decodificador já leu uma gravação pública de tráfego real, mas ainda falta confirmar ao vivo: conte se funcionou com o seu rádio.
 
@@ -238,7 +247,7 @@ O sinal soa como chiado, mesmo quando está bom: guie-se pelo cartão. **SINAL F
 
 O FT8 foi testado com gravações reais de outros receptores e já recebeu uma estação real com um HackRF, em 7,074 MHz. Os decodificadores de navios, de pagers e de radiossondas foram testados só com sinais simulados, e a recepção de satélites ainda não foi confirmada com um de verdade. Conte se funcionou com o seu rádio.
 
-O SDR Web não abre a voz de rádios digitais, como DMR e P25, nem comunicações cifradas. Do DMR, mostra só os dados técnicos: o tipo da rede, se há alguém falando, se a fala é cifrada e quantos pacotes de dados passaram.
+O SDR Web não abre a voz de rádios digitais, como DMR, P25 e NXDN, nem comunicações cifradas. Do DMR, do P25 e do NXDN, mostra só os dados técnicos: o tipo da rede, se há alguém falando, se a fala é cifrada e quantos pacotes de dados passaram.
 
 ## 8. Aviões no mapa (ADS-B)
 
@@ -330,7 +339,7 @@ Dá para receber até 4 canais de voz, além do que você está ouvindo.
 
 Todos precisam caber na faixa que o rádio recebe de uma vez: cerca de 1,7 MHz na taxa de 2 MSPS. A lista avisa quando um canal está *fora da faixa recebida*. No HackRF, uma **Taxa de amostragem** maior alarga a faixa, mas exige mais do computador.
 
-Cada transmissão é gravada e vai para o Registro. As de rádio digital DMR vão só para o Registro, porque a gravação seria apenas ruído. **OUVIR** soma aquele canal ao som.
+Cada transmissão é gravada e vai para o Registro. As de rádio digital (DMR, P25 e NXDN) vão só para o Registro, porque a gravação seria apenas ruído. **OUVIR** soma aquele canal ao som.
 
 ## 11. Gravações
 

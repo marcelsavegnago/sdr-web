@@ -640,6 +640,8 @@
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="ais">AIS</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="pocsag">POCSAG</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="dmr">DMR</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="p25">P25</button>
+                <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="nxdn">NXDN</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="rs41">RS41</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="ft8">FT8</button>
                 <button type="button" class="mode-btn" aria-pressed="false" data-decoder-mode="cw">CW</button>
@@ -790,6 +792,42 @@
               <p class="ism-note hidden" id="dmrTotals"></p>
               <p class="ism-note hidden" id="dmrData"></p>
               <div class="aprs-feed hidden" id="dmrCalls"></div>
+              <p class="ism-note">Mostra só dados técnicos: não abre a voz, as mensagens nem as posições, não decifra nada e não guarda os números de quem fala.</p>
+            </div>
+
+            <!-- P25 Card -->
+            <div class="dec-card" id="p25Card">
+              <div class="dec-card-head">
+                <strong>P25 (rádio digital)</strong>
+                <span class="dec-badge" id="p25Badge" data-sync="false">SEM SINAL</span>
+              </div>
+              <div class="rds-grid">
+                <div><span class="t-lbl">NAC</span><strong id="p25Code">—</strong></div>
+                <div><span class="t-lbl">REDE</span><strong id="p25Network">—</strong></div>
+                <div><span class="t-lbl">LOCAL</span><strong id="p25Site">—</strong></div>
+              </div>
+              <div class="rds-rt" id="p25Now">Sintonize em NFM um canal de rádio P25 (438.200 MHz no Demo).</div>
+              <p class="ism-note hidden" id="p25Totals"></p>
+              <p class="ism-note hidden" id="p25Data"></p>
+              <div class="aprs-feed hidden" id="p25Calls"></div>
+              <p class="ism-note">Mostra só dados técnicos: não abre a voz, as mensagens nem as posições, não decifra nada e não guarda os números de quem fala.</p>
+            </div>
+
+            <!-- NXDN Card -->
+            <div class="dec-card" id="nxdnCard">
+              <div class="dec-card-head">
+                <strong>NXDN (rádio digital)</strong>
+                <span class="dec-badge" id="nxdnBadge" data-sync="false">SEM SINAL</span>
+              </div>
+              <div class="rds-grid">
+                <div><span class="t-lbl">RAN</span><strong id="nxdnCode">—</strong></div>
+                <div><span class="t-lbl">REDE</span><strong id="nxdnNetwork">—</strong></div>
+                <div><span class="t-lbl">LOCAL</span><strong id="nxdnSite">—</strong></div>
+              </div>
+              <div class="rds-rt" id="nxdnNow">Sintonize em NFM um canal de rádio NXDN (438.300 MHz no Demo).</div>
+              <p class="ism-note hidden" id="nxdnTotals"></p>
+              <p class="ism-note hidden" id="nxdnData"></p>
+              <div class="aprs-feed hidden" id="nxdnCalls"></div>
               <p class="ism-note">Mostra só dados técnicos: não abre a voz, as mensagens nem as posições, não decifra nada e não guarda os números de quem fala.</p>
             </div>
 

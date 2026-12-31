@@ -409,6 +409,34 @@ test("The Demo DMR repeater shows its network and who is on the air, without the
   assert.equal(await page.evaluate(() => window.__sdrApp.state.dmrCalls.length + window.__sdrApp.state.dmrTotals.size + window.__sdrApp.state.dmrData.size), 0);
 });
 
+test("The Demo P25 and NXDN networks show who is on the air, without the voice", async () => {
+  await page.click("#btnDemo");
+  await waitText("statusText", /Demo/);
+  await openTab("decoders");
+  const tune = (name, freqHz) => page.evaluate((m) => window.__sdrApp.tuneToMemory({ id: "x", mode: "NFM", bandwidthHz: 12_500, ...m }), { name, freqHz });
+  await tune("P25", 438_200_000);
+  await waitText("p25Badge", /RECEBENDO/);
+  await waitText("p25Network", /^ABCDE\.123$/);
+  assert.equal(await text("p25Code"), "5A1");
+  assert.equal(await text("p25Site"), "1-4");
+  await waitText("p25Now", /Agora: alguém falando \(em grupo\)/);
+  await waitText("p25Calls", /individual, cifrada, AES-256/);
+  await waitText("p25Data", /Pacotes de dados em 438\.2000 MHz: localização \(GPS\): \d+/);
+  await tune("NXDN", 438_300_000);
+  await waitText("p25Badge", /SEM SINAL/);
+  await waitText("nxdnBadge", /RECEBENDO/);
+  await waitText("nxdnNetwork", /^42$/);
+  assert.equal(await text("nxdnCode"), "7");
+  assert.equal(await text("nxdnSite"), "3");
+  await waitText("nxdnNow", /Repetidora · 6,25 kHz/);
+  await waitText("nxdnCalls", /fala de \d,\d s/);
+  await waitText("nxdnTotals", /Falas em 438\.3000 MHz: \d+ \(\d+ s\)/);
+  await page.click("#btnDecClear");
+  assert.equal(await page.isVisible("#nxdnCalls"), false);
+  await page.click("#btnDisconnect");
+  await waitText("nxdnBadge", /SEM SINAL/);
+});
+
 test("The Demo radiosonde reaches its panel and the map", async () => {
   await page.click("#btnDemo");
   await waitText("statusText", /Demo/);

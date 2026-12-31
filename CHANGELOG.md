@@ -4,6 +4,15 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 54
+
+- **P25 e NXDN:** o SDR Web reconhece mais dois sistemas de rádio digital, além do DMR, com um cartão para cada um. Eles mostram o código de acesso (NAC no P25, RAN no NXDN), o número da rede e do local, se há alguém falando, por quanto tempo, se a fala é cifrada e quantos pacotes de dados passaram.
+- Valem os mesmos limites do DMR: o SDR Web não abre a voz, as mensagens nem as posições, não decifra nada e não guarda os números de quem fala.
+- No NXDN, são lidas as duas velocidades: a de canais de 6,25 kHz e a de 12,5 kHz. No P25, só a Fase 1; quando a rede também usa a Fase 2, o cartão avisa.
+- **Canais vigiados:** transmissões P25 e NXDN aparecem com o nome do sistema e, como as de DMR, não são gravadas.
+- No Demo, use 438,200 MHz (P25) e 438,300 MHz (NXDN).
+- Os dois já leram gravações públicas de redes reais, feitas com outros receptores. Falta confirmar com um rádio ligado ao SDR Web.
+
 ## Versão 53
 
 - **DMR, tipo de rede:** o cartão reconhece Capacity Plus, Linked Capacity Plus e Connect Plus (Motorola), XPT (Hytera) e Tier III, quando a rede se anuncia. No Capacity Plus, mostra o canal de repouso, onde os rádios esperam chamadas; no XPT, a repetidora livre.

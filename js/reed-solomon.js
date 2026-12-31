@@ -1,26 +1,28 @@
-// Reed-Solomon codes over GF(256), shared by the decoders that use them. Polynomials and
+// Reed-Solomon codes over GF(256), or a smaller field, shared by the decoders that use them. Polynomials and
 // codewords have the lowest power first, so a systematic codeword starts with its parity.
 
 export class ReedSolomon {
   /**
    * fieldPolynomial: with its x^8 term. The roots are a^firstRoot and the ones that follow,
-   * where a is the element x raised to rootStep.
+   * where a is the element x raised to rootStep. symbolBits: 8, or less for a smaller field,
+   * whose polynomial then has the term of that power.
    */
-  constructor({ fieldPolynomial, firstRoot = 0, parityBytes, rootStep = 1 }) {
+  constructor({ fieldPolynomial, firstRoot = 0, parityBytes, rootStep = 1, symbolBits = 8 }) {
     this.parityBytes = parityBytes;
     this.firstRoot = firstRoot;
-    this.exp = new Uint8Array(510);
-    this.log = new Uint8Array(256);
-    for (let i = 0, x = 1; i < 255; i++) {
-      this.exp[i] = this.exp[i + 255] = x;
+    this.order = 2 ** symbolBits - 1;
+    this.exp = new Uint8Array(2 * this.order);
+    this.log = new Uint8Array(this.order + 1);
+    for (let i = 0, x = 1; i < this.order; i++) {
+      this.exp[i] = this.exp[i + this.order] = x;
       this.log[x] = i;
-      for (let k = 0; k < rootStep; k++) x = (x << 1) ^ (x & 0x80 ? fieldPolynomial : 0);
+      for (let k = 0; k < rootStep; k++) x = (x << 1) ^ (x >> (symbolBits - 1) ? fieldPolynomial : 0);
     }
     this.generator = Array.from({ length: parityBytes }, (_, i) => [this._power(firstRoot + i), 1]).reduce((g, root) => this._polyMul(g, root), [1]);
   }
 
   _power(n) {
-    return this.exp[((n % 255) + 255) % 255];
+    return this.exp[((n % this.order) + this.order) % this.order];
   }
 
   _mul(a, b) {
@@ -28,7 +30,7 @@ export class ReedSolomon {
   }
 
   _divide(a, b) {
-    return a ? this.exp[this.log[a] + 255 - this.log[b]] : 0;
+    return a ? this.exp[this.log[a] + this.order - this.log[b]] : 0;
   }
 
   _polyMul(a, b, maxTerms = a.length + b.length - 1) {

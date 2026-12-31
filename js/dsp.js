@@ -7,6 +7,8 @@ import { AcarsDecoder } from "./acars.js";
 import { AisDecoder, AIS_CENTER_HZ } from "./ais.js";
 import { PocsagDecoder } from "./pocsag.js";
 import { DmrDecoder } from "./dmr.js";
+import { NxdnDecoder } from "./nxdn.js";
+import { P25Decoder } from "./p25.js";
 import { LrptDecoder, LRPT_FREQ_HZ, LRPT_PASS_HZ } from "./lrpt.js";
 import { Rs41Decoder, RS41_BAND_HZ } from "./rs41.js";
 import { Vdl2Decoder, VDL2_CHANNELS_HZ, VDL2_SPACING_HZ } from "./vdl2.js";
@@ -1044,7 +1046,12 @@ export class DspEngine {
     this.fft = new FFT(fftSize);
     this.noiseMeter = new NoiseMeter();
     this.demod = new SdrDemodulator(audioSampleRate);
-    this.channels = new ChannelBank(() => ({ demod: new SdrDemodulator(audioSampleRate), resampler: new LinearResampler(), tapResampler: new LinearResampler(), dmr: new DmrDecoder() }));
+    this.channels = new ChannelBank(() => ({
+      demod: new SdrDemodulator(audioSampleRate),
+      resampler: new LinearResampler(),
+      tapResampler: new LinearResampler(),
+      identifiers: [["DMR", new DmrDecoder()], ["P25", new P25Decoder()], ["NXDN", new NxdnDecoder()]],
+    }));
     this.averaging = 0.62;
     this.peakHold = false;
     this.decoderMode = "auto"; // "auto" | "off" | one decoder: "cw", "aprs", "ais"...
@@ -1059,6 +1066,7 @@ export class DspEngine {
     this.aisDecoder = new AisDecoder(() => new ChannelTuner());
     this.pocsagDecoder = new PocsagDecoder();
     this.dmrDecoder = new DmrDecoder();
+    this.digitalDecoders = { p25: new P25Decoder(), nxdn: new NxdnDecoder() };
     this.rs41Decoder = new Rs41Decoder();
     this.vdl2Decoder = new Vdl2Decoder(() => new ChannelTuner());
     this.ft8Decoder = new Ft8Decoder(new ChannelTuner());
@@ -1242,6 +1250,7 @@ export class DspEngine {
     if (which === "all" || which === "ais") this.aisDecoder.reset();
     if (which === "all" || which === "pocsag") this.pocsagDecoder.reset();
     if (which === "all" || which === "dmr") this.dmrDecoder.reset();
+    for (const [system, decoder] of Object.entries(this.digitalDecoders)) if (which === "all" || which === system) decoder.reset();
     if (which === "all" || which === "rs41") this.rs41Decoder.reset();
     if (which === "all" || which === "vdl2") this.vdl2Decoder.reset();
     if (which === "all" || which === "ft8") this.ft8Decoder.reset();
@@ -1273,10 +1282,10 @@ export class DspEngine {
     return this.decoderMode === "rs41" || (this.decoderMode === "auto" && tuned >= RS41_BAND_HZ[0] && tuned <= RS41_BAND_HZ[1]);
   }
 
-  /** DMR: in "auto", on any narrowband FM channel that is not of another digital signal. */
-  isDmrActive(sampleRate) {
+  /** Digital radios ("dmr", "p25" or "nxdn"): in "auto", on any narrowband FM channel that is not of another digital signal. */
+  isDigitalActive(system, sampleRate) {
     if (this.demod.mode !== "NFM") return false;
-    if (this.decoderMode === "dmr") return true;
+    if (this.decoderMode === system) return true;
     return this.decoderMode === "auto" && !this.isAisActive(sampleRate) && !this.isRs41Active() && !this._onLrptChannel();
   }
 
@@ -1366,8 +1375,9 @@ export class DspEngine {
     const runAis = this.isAisActive(sampleRate);
     const runRs41 = this.isRs41Active();
     const runPocsag = this.demod.mode === "NFM" && (this.decoderMode === "pocsag" || (this.decoderMode === "auto" && !runAis && !runRs41));
-    const runDmr = this.isDmrActive(sampleRate);
-    const tapDiscriminator = runSubtone || runPocsag || runRs41 || runDmr;
+    const runDmr = this.isDigitalActive("dmr", sampleRate);
+    const digitalSystems = Object.keys(this.digitalDecoders).filter((system) => this.isDigitalActive(system, sampleRate));
+    const tapDiscriminator = runSubtone || runPocsag || runRs41 || runDmr || digitalSystems.length > 0;
     if (tapDiscriminator) {
       const pairs = iqInterleaved.length >>> 1;
       this.demod._subBuf = new Float32Array(pairs + 16);
@@ -1446,6 +1456,7 @@ export class DspEngine {
     let dmr = null; // null while DMR is not being looked for
     let dmrCalls = [];
     let dmrPackets = [];
+    const digital = {}; // of P25 and NXDN, only while they are being looked for
     let sondeFrames = [];
     let vdl2Frames = [];
     let vdl2Unread = null; // null while VDL2 is not being looked for
@@ -1497,6 +1508,13 @@ export class DspEngine {
         dmrCalls = this.dmrDecoder.process(subBuf, tunedFreqHz);
         dmrPackets = this.dmrDecoder.packets;
         dmr = this.dmrDecoder.getStatus();
+      }
+      if (subBuf && subBuf.length) {
+        for (const system of digitalSystems) {
+          const decoder = this.digitalDecoders[system];
+          const calls = decoder.process(subBuf, tunedFreqHz);
+          digital[system] = { calls, packets: decoder.packets, status: decoder.getStatus() };
+        }
       }
       if (runRs41 && subBuf && subBuf.length) {
         sondeFrames = this.rs41Decoder.process(subBuf, effAudioRate).map((f) => ({ ...f, freqHz: tunedFreqHz }));
@@ -1562,6 +1580,7 @@ export class DspEngine {
         dmr,
         dmrCalls,
         dmrPackets,
+        digital,
         sondeFrames,
         vdl2Frames,
         vdl2Unread,

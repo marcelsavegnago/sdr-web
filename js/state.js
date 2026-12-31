@@ -1,6 +1,8 @@
 // Shared interface state
 import { MODE_CONFIG } from "./dsp.js";
 
+export const emptyDigital = () => ({ last: null, calls: [], totals: new Map(), data: new Map() });
+
 export const state = {
   device: null,
   deviceType: null, // "hackrf" | "rtlsdr" | "demo" | "replay" | null
@@ -46,6 +48,8 @@ export const state = {
   dmrCalls: [],
   dmrTotals: new Map(), // frequency and slot -> voice heard since the list was cleared
   dmrData: new Map(), // frequency -> { kind: packets } since the list was cleared
+  // The same of P25 and NXDN, by frequency: { last, calls, totals, data }
+  digital: { p25: emptyDigital(), nxdn: emptyDigital() },
   vdl2Messages: [],
   vdl2Channels: new Map(), // frequency -> frames received
   vdl2Unread: new Map(), // frequency -> transmissions noticed that could not be read
