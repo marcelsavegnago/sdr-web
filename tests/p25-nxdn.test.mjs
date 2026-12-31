@@ -111,6 +111,11 @@ test("P25: a network told only once, or with a reserved number, is not shown", (
   assert.deepEqual(mixed.network, P25_NETWORK);
 });
 
+test("P25: the control channel, whose messages have a check, tells the network at once", () => {
+  const frames = [...repeated(4, { kind: "end" }), ...control(1, P25_NETWORK), ...repeated(4, { kind: "end" })];
+  assert.deepEqual(receive(new P25Decoder(), generateP25Signal(0x293, frames)).status.network, P25_NETWORK);
+});
+
 test("P25: noise in place of the messages of a call is not taken for one", () => {
   const random = noise(3);
   const words = (count, size) => Array.from({ length: count }, () => Math.floor(Math.abs(random()) * 1e6) % 2 ** size);
