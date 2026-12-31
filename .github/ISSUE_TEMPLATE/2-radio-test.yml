@@ -4,8 +4,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        **O que mais falta testar:** qualquer RTL-SDR, navios (AIS), pagers (POCSAG), número da rede no rádio digital (DMR), radiossondas (RS41), mensagens de aviões (VDL2), satélites e radioamadores (FT8). Até agora, dessa lista, foram confirmados com um rádio de verdade ligado ao SDR Web o FT8, com uma estação, e o DMR, sem o número da rede; o VDL2 e o Meteor-M leram gravações de outros receptores.
-        **Most needed:** any RTL-SDR, ships (AIS), pagers (POCSAG), the network number in digital radio (DMR), radiosondes (RS41), aircraft messages (VDL2), satellites, and amateur radio (FT8). So far, from this list, FT8 (one station) and DMR (without the network number) have been confirmed with a real radio connected to SDR Web; VDL2 and Meteor-M read recordings from other receivers.
+        **O que mais falta testar:** qualquer RTL-SDR, navios (AIS), pagers (POCSAG), rede, cifra e pacotes de dados no rádio digital (DMR), radiossondas (RS41), mensagens de aviões (VDL2), satélites e radioamadores (FT8). Até agora, dessa lista, foram confirmados com um rádio de verdade ligado ao SDR Web o FT8, com uma estação, e o DMR, sem a rede, a cifra nem os dados; o VDL2 e o Meteor-M leram gravações de outros receptores.
+        **Most needed:** any RTL-SDR, ships (AIS), pagers (POCSAG), the network, cipher and data packets in digital radio (DMR), radiosondes (RS41), aircraft messages (VDL2), satellites, and amateur radio (FT8). So far, from this list, FT8 (one station) and DMR (without the network, cipher or data) have been confirmed with a real radio connected to SDR Web; VDL2 and Meteor-M read recordings from other receivers.
 
         Escreva em português, inglês ou espanhol. / Write in Portuguese, English, or Spanish.
 
