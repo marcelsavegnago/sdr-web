@@ -4,6 +4,10 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 56
+
+- **P25:** com sinal fraco, a rede e o local do canal de controle voltam a aparecer mais rápido. Na versão 55, podiam levar mais de 40 segundos.
+
 ## Versão 55
 
 - **P25 confirmado:** o código de acesso, a rede, o local, o canal de controle e o aviso da Fase 2 funcionaram com redes reais, em um HackRF. Falta confirmar as falas, a cifra e os dados. O NXDN ainda não foi testado com um rádio ligado ao SDR Web.

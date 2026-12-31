@@ -356,14 +356,14 @@ export class P25Decoder extends DigitalRadioDecoder {
     if (bytes[2] & SERVICE_PRIVACY) this.encryption ??= "unknown";
   }
 
-  /** Only what was told twice in a row, as the stations keep repeating it. */
-  _learn(fields) {
+  /** sure: from a message with a check of its own. The others have to be told twice in a row. */
+  _learn(fields, sure = false) {
     if (RESERVED_SYSTEMS.includes(fields.system) || RESERVED_WACNS.includes(fields.wacn)) return;
     const kind = "wacn" in fields ? "network" : "site";
     const text = JSON.stringify(fields);
     const again = this.announced[kind] === text;
     this.announced[kind] = text;
-    if (!again) return;
+    if (!again && !sure) return;
     const { network } = this;
     const same = network && (network.system === null || network.system === fields.system);
     this.network = { wacn: null, system: null, rfss: null, site: null, ...(same ? network : {}), ...fields };
@@ -374,8 +374,8 @@ export class P25Decoder extends DigitalRadioDecoder {
     for (const block of blocks) {
       if (!block || block[0] & 0x40 || block[1] !== STANDARD) continue;
       const opcode = block[0] & 63;
-      if (opcode === CONTROL.SITE) this._learn({ system: ((block[3] & 15) << 8) | block[4], rfss: block[5], site: block[6] });
-      else if (opcode === CONTROL.NETWORK) this._learn({ wacn: (block[3] << 12) | (block[4] << 4) | (block[5] >> 4), system: ((block[5] & 15) << 8) | block[6] });
+      if (opcode === CONTROL.SITE) this._learn({ system: ((block[3] & 15) << 8) | block[4], rfss: block[5], site: block[6] }, true);
+      else if (opcode === CONTROL.NETWORK) this._learn({ wacn: (block[3] << 12) | (block[4] << 4) | (block[5] >> 4), system: ((block[5] & 15) << 8) | block[6] }, true);
       else if (opcode === CONTROL.PHASE_2) this.phase2 = true;
       if (opcode === CONTROL.SITE || opcode === CONTROL.NETWORK) this.controlChannel = true;
     }
