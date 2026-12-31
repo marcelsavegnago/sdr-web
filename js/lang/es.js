@@ -891,4 +891,5 @@ export default {
   "Nenhum rádio conectado: a varredura está no Demo, com sinais simulados. Para sinais reais, conecte o HackRF ou o RTL-SDR.": "Ninguna radio conectada: el barrido está en el Demo, con señales simuladas. Para señales reales, conecta el HackRF o el RTL-SDR.",
   "Este rádio só recebe de {from} a {to} MHz.": "Esta radio solo recibe de {from} a {to} MHz.",
   "mhz,inicio_mhz,fim_mhz,db_acima_do_ruido,dbfs,modo,sinal,detalhe": "mhz,inicio_mhz,fin_mhz,db_sobre_el_ruido,dbfs,modo,senal,detalle",
+  "{n} de {total}": "{n} de {total}",
 };

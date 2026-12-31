@@ -336,6 +336,7 @@ const WIDE_MIN_HZ = 1_400_000;
 const AROUND_HZ = 40_000_000;
 const COMB_MIN = 5; // evenly spaced lines
 const HOUSE_CLOCKS_HZ = [1_000_000, 6_144_000]; // computers, USB and digital audio: their harmonics are everywhere
+const CLOCK_LINE_HZ = 20_000; // the lines of the radio itself may be this wide
 const GROUP_MIN = 6; // brief signals
 const GROUP_GAP_HZ = 1_000_000;
 const WIDE_EDGE_DB = 4; // broad signals start and end at once; uneven noise rises little by little
@@ -488,7 +489,8 @@ export function buildSignalList(steps, { clockHz = 0 } = {}) {
   for (const s of signals) {
     const isMultiple = (hz) => Math.abs(s.freqHz - hz * Math.round(s.freqHz / hz)) <= Math.max(1_500, s.freqHz * 10e-6);
     // Between transmissions of voice, aviation is a bare carrier, and it uses whole MHz too
-    const clock = isLine(s) && !inAviation(s.freqHz) && [clockHz, ...HOUSE_CLOCKS_HZ].some((hz) => hz && isMultiple(hz));
+    const own = clockHz > 0 && !s.brief && s.highHz - s.lowHz <= CLOCK_LINE_HZ && isMultiple(clockHz);
+    const clock = !inAviation(s.freqHz) && (own || (isLine(s) && HOUSE_CLOCKS_HZ.some(isMultiple)));
     out.push({ ...s, kind: clock ? "line" : "signal" });
   }
   return out.sort((a, b) => a.freqHz - b.freqHz);
