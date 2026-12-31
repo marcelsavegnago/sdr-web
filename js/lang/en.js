@@ -891,4 +891,5 @@ export default {
   "Nenhum rádio conectado: a varredura está no Demo, com sinais simulados. Para sinais reais, conecte o HackRF ou o RTL-SDR.": "No radio connected: the sweep is running in the Demo, with simulated signals. For real signals, connect the HackRF or the RTL-SDR.",
   "Este rádio só recebe de {from} a {to} MHz.": "This radio only receives from {from} to {to} MHz.",
   "mhz,inicio_mhz,fim_mhz,db_acima_do_ruido,dbfs,modo,sinal,detalhe": "mhz,start_mhz,end_mhz,db_above_noise,dbfs,mode,signal,detail",
+  "{n} de {total}": "{n} of {total}",
 };

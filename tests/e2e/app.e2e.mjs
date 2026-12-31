@@ -149,6 +149,7 @@ test("The sweep lists the Demo signals, gives the radio back and tunes what is c
   await page.check("#sweepChannels");
   assert.equal(await list.filter({ hasText: "Beacon CW Demo" }).count(), 0);
   assert.ok((await list.count()) > 0);
+  assert.equal(await text("sweepCount"), `${await list.count()} de ${found.length}`);
   await page.uncheck("#sweepChannels");
   const row = list.filter({ hasText: "Beacon CW Demo" });
   await row.click();

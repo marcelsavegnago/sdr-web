@@ -4,6 +4,11 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 52
+
+- **Varredura:** com um filtro ligado, o título da lista mostra quantos sinais estão à vista e o total. Antes, mostrava só o total.
+- Linhas em múltiplos do relógio do rádio (8 MHz no HackRF) vão para a provável interferência mesmo quando são um pouco mais largas.
+
 ## Versão 51
 
 - **Lista da varredura mais curta:** linhas fixas em MHz inteiros e em múltiplos de 6,144 MHz, comuns perto de computadores e aparelhos digitais, vão para a provável interferência. A faixa da aviação fica de fora dessa regra.

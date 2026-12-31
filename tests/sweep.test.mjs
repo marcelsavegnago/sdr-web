@@ -193,6 +193,10 @@ test("Fixed lines at whole MHz and multiples of 6.144 MHz are probable interfere
   ];
   const kinds = buildSignalList([{ signals, chunks: [] }]).map((s) => s.kind);
   assert.deepEqual(kinds, ["line", "line", "signal", "signal", "signal", "signal"]);
+  // The lines of the radio's own clock may be wider; at other whole MHz, that is a channel
+  const wide = (hz) => line(hz, { line: false, lowHz: hz - 4_000, highHz: hz + 4_000 });
+  const own = buildSignalList([{ signals: [wide(240_000_000), wide(241_000_000)], chunks: [] }], { clockHz: 8_000_000 });
+  assert.deepEqual(own.map((s) => s.kind), ["line", "signal"]);
 });
 
 test("The suggested mode follows the band and the width", () => {

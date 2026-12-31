@@ -177,13 +177,14 @@ export function createSweepPanel({ memoryStore, isRecording, isConnecting, conne
     if (!sweep.results.length) return;
     const noise = signals.filter(isNoise);
     const found = signals.length - noise.length;
-    $("sweepCount").textContent = String(found);
     $("sweepNoiseRow").classList.toggle("hidden", !noise.length);
     $("sweepNoiseLabel").textContent = t("Mostrar também {n} de provável interferência", { n: noise.length });
     $("btnSweepCsv").disabled = !signals.length;
 
     let shown = $("sweepShowNoise").checked ? signals.slice() : signals.filter((s) => !isNoise(s));
     if ($("sweepChannels").checked) shown = shown.filter((s) => s.kind !== "signal" || s.highHz - s.lowHz >= CHANNEL_HZ);
+    const visible = shown.filter((s) => !isNoise(s)).length;
+    $("sweepCount").textContent = visible === found ? String(found) : t("{n} de {total}", { n: visible, total: found });
     if ($("sweepSort").value === "level") shown.sort((a, b) => b.aboveDb - a.aboveDb);
     // Rebuilding would take the keyboard focus and the position in the list away
     const focused = list.contains(document.activeElement) ? document.activeElement.dataset.freqHz : null;
