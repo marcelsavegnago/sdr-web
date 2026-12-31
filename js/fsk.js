@@ -1,4 +1,4 @@
-// Shared pieces of the direct FSK decoders (POCSAG and AIS), which read the FM
+// Shared pieces of the direct FSK decoders (POCSAG, AIS and digital voice radios), which read the FM
 // discriminator output: a tone above the center gives positive samples, below, negative.
 
 /**
@@ -6,12 +6,12 @@
  * frequency error.
  */
 export class PatternFinder {
-  /** signs: +1 / -1 for each bit of the pattern. */
+  /** signs: +1 / -1 for each bit of the pattern, or the levels when there are more than two. */
   constructor(signs) {
     const n = signs.length;
     this.signs = Float64Array.from(signs);
     this.balance = this.signs.reduce((a, s) => a + s, 0) / n;
-    this._energy = n * (1 - this.balance ** 2);
+    this._energy = this.signs.reduce((a, s) => a + s * s, 0) - n * this.balance ** 2;
   }
 
   /** Samples between the centers of the first and the last bit. */

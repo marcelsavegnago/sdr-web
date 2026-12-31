@@ -10,6 +10,8 @@ import { AIS_CHANNELS, encodeAisPosition, encodeAisStatic, generateAisSignal } f
 import { encodeRs41Frame, generateRs41Signal } from "./rs41.js";
 import { VDL2_COMMON_HZ, encodeStationExchange, encodeVdl2Frame, generateVdl2Signal } from "./vdl2.js";
 import { generateFt8Phase, PERIOD_SEC } from "./ft8.js";
+import { generateNxdnSignal, nxdnCall, nxdnLocation } from "./nxdn.js";
+import { generateP25Signal, p25Call } from "./p25.js";
 import { encodeRepeater, generateDmrSignal, voiceBursts } from "./dmr.js";
 import { encodePocsag, generatePocsagSignal } from "./pocsag.js";
 import { encodeNexusFrame, encodePrologueFrame } from "./ism433.js";
@@ -142,6 +144,41 @@ function getDmrDemoSignal() {
     );
   }
   return _cachedDmrDemoSignal;
+}
+
+// Invented networks: a P25 repeater and an NXDN one, always on the air
+const P25_DEMO_NETWORK = { wacn: 0xabcde, system: 0x123, rfss: 1, site: 4 };
+const NXDN_DEMO_NETWORK = { system: 42, site: 3 };
+const repeated = (n, frame) => Array(n).fill(frame);
+let _cachedP25DemoSignal = null;
+function getP25DemoSignal() {
+  const free = (n) => Array.from({ length: n }, (_, i) => ({ kind: "endWithLink", network: P25_DEMO_NETWORK, wide: i % 2 === 1 }));
+  _cachedP25DemoSignal ??= generateP25Signal(0x5a1, [
+    ...free(40),
+    ...p25Call(8),
+    ...free(20),
+    { kind: "data", header: [0x20, 0x30, 0, 0, 0, 1, 2, 0, 0, 0] },
+    ...free(20),
+    ...p25Call(5, { call: "individual", encryption: "aes256" }),
+    ...free(10),
+  ]);
+  return _cachedP25DemoSignal;
+}
+let _cachedNxdnDemoSignal = null;
+function getNxdnDemoSignal() {
+  const free = { kind: "idle", channel: 1 };
+  const site = { kind: "data", channel: 1, message: [0x18, ...nxdnLocation(NXDN_DEMO_NETWORK), 0, 0, 0, 0, 0] };
+  _cachedNxdnDemoSignal ??= generateNxdnSignal(7, [
+    ...repeated(12, free),
+    site,
+    ...nxdnCall(9, { channel: 1 }),
+    ...repeated(12, free),
+    { kind: "data", channel: 1, message: [0x38, 0, 0x20, 0, 1, 0, 2, 0, 0] },
+    ...repeated(12, free),
+    ...nxdnCall(6, { channel: 1, call: "individual", encryption: "aes" }),
+    ...repeated(12, free),
+  ]);
+  return _cachedNxdnDemoSignal;
 }
 
 // Simulated ships off Santos. They go back and forth, faster than real ones.
@@ -363,6 +400,24 @@ const DEMO_SIGNALS = [
     burstPeriod: DMR_DEMO_SECONDS,
     burstDelay: 0,
     burst: getDmrDemoSignal,
+  },
+  {
+    id: "p25",
+    freqHz: 438_200_000,
+    kind: "fsk",
+    amp: 0.32,
+    devHz: 1_800,
+    burstDelay: 0,
+    burst: getP25DemoSignal,
+  },
+  {
+    id: "nxdn",
+    freqHz: 438_300_000,
+    kind: "fsk",
+    amp: 0.32,
+    devHz: 1_050,
+    burstDelay: 0,
+    burst: getNxdnDemoSignal,
   },
   // RS41 radiosonde, one frame per second
   {
@@ -747,17 +802,18 @@ export class DemoSDRDevice {
       } else if (sig.kind === "fsk") {
         let fmPhase = this._fmPhases.get(sig.id) || 0;
         const devRad = (twoPi * sig.devHz) / fs;
+        const period = sig.burstPeriod ?? sig.burst().length / FSK_RATE; // always on the air
         for (let i = 0; i < numSamples; i++) {
           const n = startIdx + i;
           const t = n / fs - sig.burstDelay;
           if (t < 0) continue;
-          const number = Math.floor(t / sig.burstPeriod);
+          const number = Math.floor(t / period);
           let burst = this._bursts.get(sig.id);
           if (burst?.number !== number) {
             burst = { number, signal: sig.burst(number, t) };
             this._bursts.set(sig.id, burst);
           }
-          const at = Math.floor((t - number * sig.burstPeriod) * FSK_RATE);
+          const at = Math.floor((t - number * period) * FSK_RATE);
           if (at >= burst.signal.length) continue;
           fmPhase = (fmPhase + devRad * burst.signal[at]) % twoPi;
           const ph = omega * n + fmPhase;

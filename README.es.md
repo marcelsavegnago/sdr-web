@@ -105,6 +105,7 @@ Todas las capturas siguientes se tomaron con la aplicación en ejecución en **M
 | **AIS** | Recibe los dos canales a la vez (GMSK de 9600 baudios), comprueba el CRC-16 y muestra barcos en el mapa con nombre, velocidad, rumbo, tipo y destino, además de estaciones costeras y boyas. Exporta en NMEA 0183. Probado solo con señal simulada. | 161,975 y 162,025 MHz NFM |
 | **POCSAG** | Lee buscapersonas a 512, 1200 y 2400 baudios, con corrección BCH de hasta dos bits por palabra: dirección, función y mensaje de texto o numérico. Probado solo con señal simulada. | 439,9875 MHz NFM (Demo y red de radioaficionados DAPNET) |
 | **DMR** | Identifica radio digital DMR (4FSK de 9600 bit/s) sin abrir la voz: código de color, repetidor o radio, número y tipo de la red (Tier III, Capacity Plus, Connect Plus, XPT) con el canal de reposo, si hay alguien hablando en cada canal, por cuánto tiempo y con qué cifrado, y cuántos paquetes de datos de cada tipo pasaron. No muestra los números de quien habla, ni texto o posición, y no descifra nada. Código de color y detección de voz confirmados con un HackRF en redes reales; red, cifrado y datos, solo con señal simulada y mensajes publicados. | 438,500 MHz NFM (Demo) |
+| **P25 / NXDN** | Identifica radio digital P25 Fase 1 y NXDN (4800 y 9600 bit/s) sin abrir la voz: código de acceso (NAC o RAN), número de la red y del sitio, si hay alguien hablando, por cuánto tiempo y con qué cifrado, y cuántos paquetes de datos pasaron. No muestra los números de quien habla, ni mensajes o posición, y no descifra nada. Leyó grabaciones públicas de redes reales; falta confirmarlo con una radio conectada a SDR Web. | 438,200 MHz (P25) y 438,300 MHz (NXDN) NFM (Demo) |
 | **RS41** | Recibe radiosondas Vaisala RS41, de globos meteorológicos (GFSK de 4800 baudios), corrige errores con Reed-Solomon, comprueba el CRC-16 de cada bloque y muestra número de serie, posición, altitud, velocidad de ascenso y trayecto en el mapa. Probado solo con señal simulada. | 400 a 406 MHz NFM (403,000 MHz en el Demo) |
 | **FT8** | Lee decenas de radioaficionados de todo el mundo en un solo canal de voz, hasta cerca de -20 dB, sin necesitar un reloj exacto: indicativo, señal, mensaje y distancia, con las estaciones en el mapa. En 60 grabaciones reales, leyó el 90 % de los mensajes que leyó WSJT-X. Hasta ahora, recibió una estación real con un HackRF. | 14,074 MHz USB (Demo), 7,074 MHz de noche y otras bandas |
 | **RDS** | Extrae la subportadora de 57 kHz de WFM y decodifica los datos de la emisora FM: PI, nombre de la estación (PS) y RadioText (RT). | 99,500 MHz WFM |
@@ -261,11 +262,16 @@ sdr-web/
 | [`js/pocsag.js`](js/pocsag.js) | Decodificador de buscapersonas POCSAG |
 | [`js/dmr.js`](js/dmr.js) | Identificador de DMR, sin voz |
 | [`js/dmr-names.js`](js/dmr-names.js) | Nombres de las redes DMR |
+| [`js/p25.js`](js/p25.js) | Identificador de P25 Fase 1, sin voz |
+| [`js/nxdn.js`](js/nxdn.js) | Identificador de NXDN, sin voz |
+| [`js/four-level.js`](js/four-level.js) | Lo que comparten DMR, P25 y NXDN: filtros, conteo de voz y señales de prueba |
+| [`js/digital-names.js`](js/digital-names.js) | Nombres de lo que encuentran los identificadores de radio digital |
+| [`js/ui-digital.js`](js/ui-digital.js) | Tarjetas de P25 y NXDN |
 | [`js/rs41.js`](js/rs41.js) | Decodificador y seguimiento de radiosondas RS41 |
-| [`js/reed-solomon.js`](js/reed-solomon.js) | Corrección de errores Reed-Solomon, usada por RS41, VDL2 y Meteor-M |
+| [`js/reed-solomon.js`](js/reed-solomon.js) | Corrección de errores Reed-Solomon, usada por RS41, VDL2, Meteor-M, DMR y P25 |
 | [`js/ft8.js`](js/ft8.js) | Receptor FT8 y seguimiento de las estaciones |
 | [`js/ft8-message.js`](js/ft8-message.js) | Mensajes, CRC y código corrector de errores de FT8 |
-| [`js/fsk.js`](js/fsk.js) | Búsqueda del inicio de las transmisiones, usada por AIS, POCSAG y DMR |
+| [`js/fsk.js`](js/fsk.js) | Búsqueda del inicio de las transmisiones, usada por AIS, POCSAG, DMR, P25 y NXDN |
 | [`js/map.js`](js/map.js) | Radar vectorial sin conexión y mapa oscuro con Leaflet |
 | [`vendor/leaflet/`](vendor/leaflet/) | Leaflet 1.9.4 sin modificaciones, con su propia [licencia BSD de 2 cláusulas](vendor/leaflet/LICENSE) |
 | [`js/radar-ref.js`](js/radar-ref.js) | Posición de referencia del radar |

@@ -3,6 +3,7 @@
 // voice, messages or positions nor keeps the numbers of who is talking. The formats of Motorola
 // and Hytera have no public standard: they were checked against messages published by listeners. Includes the encoder that makes the Demo and test signals. 100% RX-only.
 import { PatternFinder, SampleHistory, sampleAt } from "./fsk.js";
+import { LEVELS, PulseFilter, countOnes, filler, hexDibits, rootRaisedCosine, shapeDibits, toBits, toBytes, toDibits, toNumber } from "./four-level.js";
 import { ReedSolomon } from "./reed-solomon.js";
 
 const RATE = 48_000;
@@ -57,18 +58,7 @@ const FORMAT = { UDT: 0, RESPONSE: 1, UNCONFIRMED: 2, CONFIRMED: 3, DEFINED: 13,
 const SERVICE = { UDP_COMPRESSED: 3, IP: 4 };
 const IP_START = 24; // bytes with the ports, when the IP header has the usual size
 
-const LEVELS = [1, 3, -1, -3]; // of the dibits 00, 01, 10 and 11
-const toBits = (value, size) => Array.from({ length: size }, (_, i) => Math.floor(value / 2 ** (size - 1 - i)) % 2);
-const toNumber = (bits) => bits.reduce((n, b) => n * 2 + b, 0);
-const hexDibits = (hex) => [...hex].flatMap((ch) => [parseInt(ch, 16) >> 2, parseInt(ch, 16) & 3]);
-
 // --- Error correction ---
-
-function countOnes(word) {
-  let n = 0;
-  for (let w = word; w; w &= w - 1) n++;
-  return n;
-}
 
 const nearest = (codewords, word, maxErrors) => codewords.findIndex((c) => countOnes(c ^ word) <= maxErrors);
 
@@ -166,7 +156,6 @@ const crcMatches = (block, mask) => (blockCrc(block.slice(0, 80)) ^ mask) === to
 const LC_CODE = new ReedSolomon({ fieldPolynomial: 0x11d, firstRoot: 1, parityBytes: 3 });
 /** The three check bytes of a link control message, whose first byte has the highest power. */
 export const lcParity = (bytes) => LC_CODE.parity(Uint8Array.from(bytes).reverse()).reverse();
-const toBytes = (bits) => Uint8Array.from({ length: bits.length / 8 }, (_, i) => toNumber(bits.slice(8 * i, 8 * i + 8)));
 
 /** Short message spread over four announcement channels, or null. */
 export function decodeShortLc(fragments) {
@@ -271,34 +260,21 @@ function networkBits({ model, net, site }) {
 
 // --- Receiver ---
 
-/** Root raised cosine, roll-off 0.2: half of the pulse shape, at each end of the link. */
-const PULSE = (() => {
-  const half = 4 * SPS;
-  const a = 0.2;
-  const taps = Float32Array.from({ length: 2 * half + 1 }, (_, i) => {
-    const x = (i - half) / SPS;
-    if (x === 0) return 1 - a + (4 * a) / Math.PI;
-    if (Math.abs(Math.abs(4 * a * x) - 1) < 1e-9) {
-      const q = Math.PI / (4 * a);
-      return (a / Math.SQRT2) * ((1 + 2 / Math.PI) * Math.sin(q) + (1 - 2 / Math.PI) * Math.cos(q));
-    }
-    return (Math.sin(Math.PI * x * (1 - a)) + 4 * a * x * Math.cos(Math.PI * x * (1 + a))) / (Math.PI * x * (1 - (4 * a * x) ** 2));
-  });
-  return taps;
-})();
+const PULSE = rootRaisedCosine(SPS); // half of the pulse shape, at each end of the link
 
 const newSlot = () => ({ activity: "idle", activeAt: -Infinity, call: null, emergency: false, encryption: null, voiceAt: null, heardAt: -Infinity, fragments: [], packet: null });
 
 export class DmrDecoder {
   constructor() {
     this.finders = SYNC_WORDS.map(({ voice }) => new PatternFinder(hexDibits(voice).map((d) => Math.sign(LEVELS[d]))));
+    this.filter = new PulseFilter(PULSE);
     this.history = new SampleHistory((2 * BURST_SYMBOLS + 40) * SPS);
     this.reset();
   }
 
   reset() {
     this.history.reset();
-    this.tail = new Float32Array(PULSE.length - 1);
+    this.filter.reset();
     this.searchAt = 0;
     this.track = null; // { at, family, count, misses, mean, level } of the last burst
     this.freqHz = null;
@@ -339,7 +315,7 @@ export class DmrDecoder {
     }
     this.now = now;
     this.packets = [];
-    this.history.push(this._filter(samples));
+    this.history.push(this.filter.process(samples));
     while (this.track ? this._follow() : this._search());
     return this.calls.splice(0);
   }
@@ -365,21 +341,6 @@ export class DmrDecoder {
         known ? { activity, call, emergency, encryption } : { activity: "idle", call: null, emergency: false, encryption: null }
       ),
     };
-  }
-
-  _filter(samples) {
-    const n = PULSE.length - 1;
-    const all = new Float32Array(n + samples.length);
-    all.set(this.tail);
-    all.set(samples, n);
-    const out = new Float32Array(samples.length);
-    for (let i = 0; i < out.length; i++) {
-      let sum = 0;
-      for (let k = 0; k <= n; k++) sum += PULSE[k] * all[i + k];
-      out[i] = sum;
-    }
-    this.tail = all.slice(all.length - n);
-    return out;
   }
 
   /** Looks for a sync word anywhere. Returns true when one was found. */
@@ -753,18 +714,6 @@ function compressedPorts(bytes) {
 
 // --- Encoder, only for the simulated signal and the tests ---
 
-/** Bits that only fill the bursts: there is no voice nor message in the simulated signal. */
-function filler(size, seed) {
-  let x = (seed * 2654435761 + 1) >>> 0;
-  return Array.from({ length: size }, () => {
-    x ^= x << 13;
-    x ^= x >>> 17;
-    x ^= x << 5;
-    x >>>= 0;
-    return x & 1;
-  });
-}
-
 const IDLE_BLOCK = toBits(0xff, 8).concat(
   ..."83 DF 17 32 09 4E D1 E7 CD 8A 91".split(" ").map((byte) => toBits(parseInt(byte, 16), 8))
 );
@@ -871,12 +820,4 @@ export function voiceBursts(superframes, call = "group", encryption = null) {
 }
 
 /** Level of the transmitted frequency at 48 kHz: 1 is 1944 Hz above the center. The end meets the start. */
-export function generateDmrSignal(bits) {
-  const symbols = Array.from({ length: bits.length / 2 }, (_, i) => LEVELS[2 * bits[2 * i] + bits[2 * i + 1]] / 3);
-  const out = new Float32Array(symbols.length * SPS);
-  const half = (PULSE.length - 1) / 2;
-  symbols.forEach((symbol, i) => {
-    PULSE.forEach((tap, k) => (out[(i * SPS + SPS / 2 + k - half + out.length) % out.length] += symbol * tap));
-  });
-  return out;
-}
+export const generateDmrSignal = (bits) => shapeDibits(toDibits(bits), PULSE, SPS);

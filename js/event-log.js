@@ -1,4 +1,5 @@
 // Searchable log of what the station received, kept on disk by the browser.
+import { SYSTEMS, digitalNetworkNames } from "./digital-names.js";
 import { dmrNetworkNames } from "./dmr-names.js";
 import { formatNumber, t } from "./i18n.js";
 import { RecordingStore } from "./recording-store.js";
@@ -12,6 +13,8 @@ export const EVENT_TYPES = Object.freeze({
   ship: "Navio (AIS)",
   pager: "Pager",
   dmr: "Rádio digital (DMR)",
+  p25: "Rádio digital (P25)",
+  nxdn: "Rádio digital (NXDN)",
   sonde: "Radiossonda",
   satellite: "Satélite",
   ft8: "Radioamador (FT8)",
@@ -273,6 +276,12 @@ export class DecodeEvents {
       const { colorCode, freqHz } = d.dmr;
       const names = dmrNetworkNames(d.dmr);
       const ev = this._sighting(`m${colorCode}|${freqHz}`, { type: "dmr", text: t("Código de cor {n}", { n: colorCode }), detail: names }, ctx);
+      if (names.length > ev.detail.length) this.log.update(ev, { detail: names }, ctx.keep);
+    }
+    for (const [system, { status }] of Object.entries(d.digital || {})) {
+      if (!status.receiving) continue;
+      const names = digitalNetworkNames(system, status);
+      const ev = this._sighting(`${system}${status.code}|${status.freqHz}`, { type: system, text: SYSTEMS[system].codeText(status), detail: names }, ctx);
       if (names.length > ev.detail.length) this.log.update(ev, { detail: names }, ctx.keep);
     }
     for (const s of d.sondeFrames || []) {

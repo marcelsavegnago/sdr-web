@@ -129,17 +129,19 @@ test("Saved channels are validated", () => {
   assert.equal(sanitizeChannels(Array.from({ length: 9 }, (_, i) => ({ ...ok, freqHz: 119e6 + i * 25_000 }))).length, MAX_CHANNELS);
 });
 
-test("A watched DMR channel is recognized, and an analog one is not", async () => {
+test("Watched digital channels are recognized, and an analog one is not", async () => {
   const run = async (freqHz) => {
     const demo = new DemoSDRDevice();
     demo.sampleRate = 1_024_000;
-    await demo.setFrequency(438_700_000);
+    await demo.setFrequency(438_600_000);
     const engine = new DspEngine(48_000, 2048);
-    engine.configure({ centerFreqHz: 438_700_000, offsetHz: 0, mode: "NFM", bandwidthHz: 12_500, watch: [{ freqHz, mode: "NFM", bandwidthHz: 12_500 }] });
+    engine.configure({ centerFreqHz: 438_600_000, offsetHz: 0, mode: "NFM", bandwidthHz: 12_500, watch: [{ freqHz, mode: "NFM", bandwidthHz: 12_500 }] });
     return Array.from({ length: 60 }, () => engine.processBlock(demo._generateBlock(32_768).iq, 1_024_000).channels[0]);
   };
-  const dmr = await run(438_500_000);
-  assert.ok(dmr.slice(20).every((c) => c.open && c.dmr), "recognized within 0.64 s, and it stays so");
+  for (const [name, freqHz] of [["DMR", 438_500_000], ["P25", 438_200_000], ["NXDN", 438_300_000]]) {
+    const channel = await run(freqHz);
+    assert.ok(channel.slice(20).every((c) => c.open && c.digital === name), `${name}: recognized within 0.64 s, and it stays so`);
+  }
   const analog = await run(438_950_000);
-  assert.ok(analog.some((c) => c.open) && analog.every((c) => !c.dmr));
+  assert.ok(analog.some((c) => c.open) && analog.every((c) => !c.digital));
 });

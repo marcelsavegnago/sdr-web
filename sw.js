@@ -1,5 +1,5 @@
 // Service Worker for SDR Web PWA — network-first with cache fallback
-const CACHE_NAME = "sdr-web-v53";
+const CACHE_NAME = "sdr-web-v54";
 const ASSETS = [
   "./",
   "./index.html",
@@ -28,6 +28,11 @@ const ASSETS = [
   "./js/pocsag.js",
   "./js/dmr.js",
   "./js/dmr-names.js",
+  "./js/digital-names.js",
+  "./js/four-level.js",
+  "./js/p25.js",
+  "./js/nxdn.js",
+  "./js/ui-digital.js",
   "./js/rs41.js",
   "./js/ft8.js",
   "./js/ft8-message.js",

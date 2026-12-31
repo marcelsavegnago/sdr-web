@@ -14,6 +14,7 @@ These parts have never been confirmed with a real device or signal:
 | **Ships (AIS)** | A HackRF or RTL-SDR near the sea or a river with commercial traffic |
 | **Pagers (POCSAG)** | A pager network in range, such as DAPNET, the amateur radio network on 439.9875 MHz |
 | **Digital radio (DMR)** | A DMR network in range that announces itself: Tier III, Capacity Plus, Connect Plus or XPT. The color code and voice activity are confirmed: the network, the cipher and the data packets are still missing. Do not attach the capture, which is someone else's communication |
+| **Digital radio (P25 and NXDN)** | A P25 Phase 1 or NXDN network in range. Both have only read recordings from other receivers. Tell whether the code, the network and the voice activity showed up, without saying whose network it is or attaching the capture, which is someone else's communication |
 | **Aircraft messages (VDL2)** | A HackRF or RTL-SDR with an antenna for the airband, near an airport or a busy route, on 136.975 MHz |
 | **Weather balloons (RS41)** | A HackRF or RTL-SDR with an antenna for 400 MHz, in range of a weather station that launches Vaisala RS41 radiosondes |
 | **Satellites** | A HackRF or RTL-SDR with an antenna for 137 MHz (Meteor-M images) or 437 MHz and a view of the sky, during a pass shown in the Satellites card |
