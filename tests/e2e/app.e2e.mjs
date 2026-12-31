@@ -190,6 +190,55 @@ test("Tuning by hand or changing the rate ends the sweep with the radio where th
   await page.waitForFunction(() => !window.__sdrApp.sweep.active);
 });
 
+test("The hunt explains what it finds in the Demo and gives the radio back", async () => {
+  await page.click("#btnQuickHunt");
+  await waitText("errorText", /a caça está no Demo/);
+  const card = (kind) => page.locator(`.hunt-card[data-kind="${kind}"][data-certainty="confirmed"]`);
+  await card("fm").filter({ hasText: "SDR WEB" }).waitFor({ timeout: 40_000 });
+  await page.click("#btnRecordTop");
+  await waitText("errorText", /Pare a caça/);
+  await card("aircraft").filter({ hasText: "TAM3510" }).waitFor({ timeout: 40_000 });
+  await page.click("#btnHuntToggle");
+  await page.waitForFunction(() => !window.__sdrApp.hunter.active);
+  const { state } = await page.evaluate(() => ({ state: { ...window.__sdrApp.state, device: null } }));
+  assert.deepEqual([state.centerFreqHz, state.mode, state.sampleRate], [99_500_000, "WFM", 1_024_000]);
+  assert.deepEqual(await radioNow(), { sampleRate: 1_024_000, frequency: 99_500_000, shownHz: 99_500_000, shownRate: 1_024_000, active: false });
+  await waitText("huntStatus", /Caça parada\. As descobertas/);
+  // Tuning by hand while it sweeps, and disconnecting
+  await page.click("#btnHuntToggle");
+  await page.waitForFunction(() => window.__sdrApp.hunter.sweep.results.length > 1);
+  await page.evaluate(() => window.__sdrApp.tuneToFrequency(146_520_000));
+  assert.deepEqual(await radioNow(), { sampleRate: 1_024_000, frequency: 146_520_000, shownHz: 146_520_000, shownRate: 1_024_000, active: false });
+  await card("fm").locator("button.hit-item").click();
+  await page.waitForFunction(() => window.__sdrApp.state.centerFreqHz === 99_500_000 && window.__sdrApp.state.mode === "WFM");
+  await page.click("#btnHuntToggle");
+  await page.waitForFunction(() => window.__sdrApp.hunter.sweep.results.length > 1);
+  await page.click("#btnDisconnect");
+  await waitText("statusText", /Desconectado/);
+  await page.waitForFunction(() => !window.__sdrApp.hunter.active && window.__sdrApp.state.centerFreqHz === 99_500_000);
+});
+
+test("A satellite takes the radio from the hunt, which goes on after the pass", async () => {
+  await page.click("#btnDemo");
+  await page.click("#btnQuickHunt");
+  await page.waitForFunction(() => window.__sdrApp.hunter.sweep.results.length > 1);
+  const during = await page.evaluate(async () => {
+    const { satellites, state, hunter } = window.__sdrApp;
+    const now = Date.now();
+    const channel = { id: "x", label: "x", freqHz: 437_550_000, mode: "NFM", bandwidthHz: 16_000 };
+    await satellites.follower.start({ sat: { id: "x", name: "X" }, channel, pass: { start: now - 1, end: now + 60_000, peak: now, maxElevation: 40 }, freqAt: () => channel.freqHz }, now);
+    return [state.centerFreqHz, state.sampleRate, hunter.active];
+  });
+  assert.deepEqual(during, [437_550_000, 1_024_000, false]);
+  const after = await page.evaluate(async () => {
+    const { satellites, hunter } = window.__sdrApp;
+    await satellites.follower.stop();
+    const { freqHz, mode, sampleRate } = hunter.saved;
+    return [hunter.running, freqHz, mode, sampleRate];
+  });
+  assert.deepEqual(after, [true, 99_500_000, "WFM", 1_024_000]);
+});
+
 test("One-click ADS-B shows the Demo aircraft on the radar", async () => {
   await page.click("#btnDemo");
   await page.click("#btnQuickAdsb");

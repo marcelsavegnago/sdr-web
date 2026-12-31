@@ -6,7 +6,7 @@ import { memoryText } from "./memories.js";
 import { RTLSDR_MAX_FREQ_HZ, RTLSDR_MIN_FREQ_HZ } from "./rtlsdr.js";
 import { validateScanRange } from "./scanner.js";
 import { state } from "./state.js";
-import { SETTLE_SEC, SWEEP_RATES, SweepController, buildSignalList, planSweep, suggestMode } from "./sweep.js";
+import { SETTLE_SEC, SWEEP_RATES, SweepController, bandOf, buildSignalList, planSweep, suggestMode } from "./sweep.js";
 
 const STORAGE_KEY = "sdr-web-sweep-v1";
 const SAVED = ["sweepStartMhz", "sweepEndMhz", "sweepDwell", "sweepThreshold", "sweepSort"];
@@ -14,23 +14,23 @@ const RENDER_MS = 1500;
 const MAX_ROWS = 300;
 const HOP_SEC = SETTLE_SEC + 0.05;
 const CLIP_PCT = 0.5;
-const LIMITS = { hackrf: [HACKRF_MIN_FREQ_HZ, HACKRF_MAX_FREQ_HZ], rtlsdr: [RTLSDR_MIN_FREQ_HZ, RTLSDR_MAX_FREQ_HZ] };
-const CLOCK_HZ = { hackrf: 8_000_000, rtlsdr: 28_800_000 };
+export const LIMITS = { hackrf: [HACKRF_MIN_FREQ_HZ, HACKRF_MAX_FREQ_HZ], rtlsdr: [RTLSDR_MIN_FREQ_HZ, RTLSDR_MAX_FREQ_HZ] };
+export const CLOCK_HZ = { hackrf: 8_000_000, rtlsdr: 28_800_000 };
 
-/** What the band is used for in Brazil. It says nothing about who is transmitting. */
-function bandUse(hz) {
-  const mhz = hz / 1e6;
-  const within = (...ranges) => ranges.some(([a, b]) => mhz >= a && mhz <= b);
-  if (within([87.5, 108])) return t("rádio FM");
-  if (within([118, 137])) return t("aviação");
-  if (within([137, 138])) return t("satélites");
-  if (within([156, 162.05])) return t("marítimo");
-  if (within([433.05, 434.79], [902, 907.5], [915, 928], [2400, 2483.5])) return t("uso livre");
-  if (within([50, 54], [144, 148], [430, 440])) return t("radioamador");
-  if (within([470, 698])) return t("TV digital");
-  if (within([703, 803], [824, 894], [1805, 1880], [2110, 2170])) return t("telefonia celular");
-  if (within([1089, 1091])) return "ADS-B";
-  return "";
+/** What the band is used for in Brazil, translated. */
+export function bandUse(hz) {
+  const texts = {
+    "rádio FM": t("rádio FM"),
+    "aviação": t("aviação"),
+    "satélites": t("satélites"),
+    "marítimo": t("marítimo"),
+    "uso livre": t("uso livre"),
+    "radioamador": t("radioamador"),
+    "TV digital": t("TV digital"),
+    "telefonia celular": t("telefonia celular"),
+  };
+  const use = bandOf(hz);
+  return texts[use] ?? use;
 }
 
 const mhz = (hz, digits = 3) => (hz / 1e6).toFixed(digits);
@@ -41,7 +41,7 @@ const isNoise = (s) => s.kind === "line" || s.kind === "comb";
  * radio: { begin(), tune(centerHz), end() }. onEnd(text, detail) describes a finished sweep.
  * tuneTo(freqHz, mode, bandwidthHz) listens to something from the list.
  */
-export function createSweepPanel({ memoryStore, isRecording, isConnecting, connectDevice, radio, onEnd, tuneTo, showError, hideError }) {
+export function createSweepPanel({ memoryStore, isRecording, isConnecting, connectDevice, beforeStart = () => {}, radio, onEnd, tuneTo, showError, hideError }) {
   const btn = $("btnSweepToggle");
   const status = $("sweepStatus");
   const progress = $("sweepProgress");
@@ -253,6 +253,7 @@ export function createSweepPanel({ memoryStore, isRecording, isConnecting, conne
     if (!steps.length) {
       return showError(t("Este rádio só recebe de {from} a {to} MHz.", { from: formatNumber(minHz / 1e6), to: formatNumber(maxHz / 1e6) }));
     }
+    await beforeStart();
     // Each stretch is heard in two halves
     const options = { dwellMs: Number($("sweepDwell").value) / 2, thresholdDb: Number(threshold.value) };
     run = {

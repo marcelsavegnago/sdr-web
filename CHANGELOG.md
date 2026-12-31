@@ -4,6 +4,14 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 58
+
+- **Caçador:** um modo para quem não sabe que frequência procurar. Clique em **Caçar sinais** e deixe o rádio trabalhando: ele escuta os lugares mais prováveis, varre de 30 a 1000 MHz, para nos sinais promissores e tenta identificá-los, em voltas seguidas.
+- As descobertas aparecem em cartões com uma explicação curta: aviões, navios, rádios FM, radioamadores, sensores, rádio digital, celular, TV e outros. Cada cartão diz se a identificação é **confirmada**, porque um decodificador leu o sinal, ou só **provável**.
+- Clique em uma descoberta para parar a caça e sintonizá-la. Ao parar, o rádio volta ao canal em que estava.
+- Enquanto caça, o rádio fica sem som. De redes de terceiros aparecem só dados técnicos, sem voz nem mensagens. As descobertas somem ao fechar a página, mas o que for decodificado fica no Registro.
+- A caça foi testada com sinais simulados, e a identificação de FM e DMR, com gravações reais. Falta usá-la ao vivo com um rádio.
+
 ## Versão 57
 
 - **DMR:** com sinal fraco, um trecho de ruído podia aparecer como uma fala de 0,1 segundo e entrar no total. Agora a fala só conta quando há mais de um sinal dela.

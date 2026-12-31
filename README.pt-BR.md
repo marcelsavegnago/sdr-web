@@ -252,6 +252,7 @@ sdr-web/
 | [`js/wav.js`](js/wav.js) | Codificação e gravação WAV PCM de 16 bits com metadados `LIST/INFO` |
 | [`js/memories.js`](js/memories.js) | Banco persistente de memórias, predefinições e importação e exportação JSON/CSV |
 | [`js/scanner.js`](js/scanner.js) | Scanner de memórias e de faixa, confirmação por SNR, pausas temporárias e histórico de sinais |
+| [`js/hunter.js`](js/hunter.js) | Caçador: lugares a visitar, escolha dos sinais e descobertas |
 | [`js/sweep.js`](js/sweep.js) | Varredura de faixa: análise do espectro de cada trecho, lista de sinais e provável interferência |
 | [`js/decoders.js`](js/decoders.js) | Decodificadores de CW Morse, APRS/AX.25 e RDS de FM |
 | [`js/aprs-position.js`](js/aprs-position.js) | Formatos de posição do APRS |
