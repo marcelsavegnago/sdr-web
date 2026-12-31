@@ -124,6 +124,7 @@ As abas:
 | --- | --- |
 | **Rádio** | Modo, ganho, squelch, filtros de som, volume e diagnóstico |
 | **Memórias** | Canais salvos |
+| **Caçador** | Deixar o rádio procurar e identificar sinais sozinho |
 | **Scanner** | Procurar sinais automaticamente e varrer uma faixa inteira |
 | **Decodif.** | Textos, sensores e imagens decodificados |
 | **REC** | Gravações de áudio e de sinal bruto |
@@ -293,6 +294,8 @@ O botão **Mapa Dark** troca o radar simples, que funciona sem internet, por um 
 
 ## 9. Memórias e scanner
 
+**Não sabe o que procurar?** Use o [Caçador](#deixar-o-rádio-procurar-sozinho-caçador), no fim desta seção.
+
 **Salvar um canal:** sintonize, abra **Memórias** e clique em **+ Salvar atual**. Marque **Incluir no Scanner automático** se quiser que ele entre na varredura. Para levar os canais a outro computador, use **JSON ↓** ou **CSV ↓** e, no outro, **Importar ↑**.
 
 O aplicativo já vem com alguns canais. Os de aviação são de Ribeirão Preto: troque pelos do seu aeroporto.
@@ -328,6 +331,24 @@ Se procura voz ou dados, marque **Só sinais com largura de canal**: some a maio
 Uma varredura é uma amostra: quem não transmitiu naquele instante não aparece. Para sinais que vão e vêm, escolha a escuta **Demorada** ou repita em outro horário. Se aparecer o aviso de **sinal forte demais**, diminua o ganho na aba **Rádio** e repita.
 
 Durante a varredura não há som nem decodificação, e quem ouve pelo acesso remoto também fica sem som. No fim, ou se você sintonizar outra coisa, o rádio volta ao normal.
+
+### Deixar o rádio procurar sozinho: Caçador
+
+1. Conecte o rádio e clique em **Caçar sinais**, acima do espectro. Sem rádio, a caça roda no Demo, com sinais simulados.
+2. Deixe a página aberta. O rádio escuta os lugares mais prováveis, varre de 30 a 1000 MHz e para alguns segundos em cada sinal promissor. Depois recomeça.
+3. Veja os cartões na aba **Caçador**. Cada um explica o que é aquele tipo de sinal e lista o que foi encontrado.
+4. Clique em um item para parar a caça e sintonizá-lo. **Parar caça** devolve o rádio ao canal em que ele estava.
+
+A cada volta, o Caçador dá preferência aos sinais que ainda não visitou. No HackRF, a primeira volta deve levar cerca de 6 minutos, e no RTL-SDR, mais de 10.
+
+Como ler os cartões:
+
+- **Confirmado:** um decodificador leu o sinal.
+- **Provável:** é um palpite pela faixa e pelo formato do sinal, com base no uso das faixas no Brasil.
+- **Ainda sem identificação:** apareceu, mas nenhum decodificador o reconheceu. Pode ser outro serviço ou interferência.
+- **Vezes** é em quantas escutas ou varreduras o sinal apareceu.
+
+Durante a caça não há som, gravação nem canais vigiados de forma contínua, e transmissões rápidas podem escapar. Não aparecem o texto dos pagers nem a voz dos rádios digitais. As descobertas somem ao fechar a página, mas o que for decodificado fica no **Registro**. Se os avisos de sinal forte aparecerem, diminua o ganho na aba **Rádio**. No HackRF, só para procurar aviões, o Caçador usa ganho alto e depois volta ao seu.
 
 ## 10. Vigiar vários canais
 

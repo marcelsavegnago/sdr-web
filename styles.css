@@ -547,7 +547,7 @@ html, body {
 
 .sidebar-tabs {
   display: grid;
-  grid-template-columns: repeat(4, minmax(max-content, 1fr));
+  grid-template-columns: repeat(3, minmax(max-content, 1fr));
   background: var(--bg-2);
   border-bottom: 1px solid var(--border);
   flex-shrink: 0;
@@ -1848,6 +1848,88 @@ button.hit-item:focus-visible {
   border-color: var(--ok);
 }
 
+.btn-quick-hunt {
+  background: rgba(56, 189, 248, 0.14);
+  border: 1px solid rgba(56, 189, 248, 0.55);
+  color: #bae6fd;
+  font-size: 11px;
+  font-weight: 700;
+  padding: 5px 10px;
+  white-space: nowrap;
+}
+
+.btn-quick-hunt:hover {
+  background: rgba(56, 189, 248, 0.25);
+}
+
+.btn-quick-hunt.active {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: #082f49;
+}
+
+.hunt-cards {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.hunt-card {
+  padding: 10px;
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--muted);
+  border-radius: 6px;
+  background: var(--bg-2);
+}
+
+.hunt-card[data-certainty="confirmed"] {
+  border-left-color: var(--ok);
+}
+
+.hunt-card[data-certainty="probable"] {
+  border-left-color: #f59e0b;
+}
+
+.hunt-top {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 8px;
+  font-size: 13px;
+}
+
+.hunt-top span {
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.hunt-card p {
+  margin: 4px 0 8px;
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--muted);
+}
+
+.hunt-items {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  max-height: 260px;
+  overflow-y: auto;
+}
+
+.hunt-card > .btn {
+  margin-top: 8px;
+}
+
+.hunt-items .hit-item {
+  flex-shrink: 0;
+}
+
+#huntUnknownList {
+  margin-top: 8px;
+}
+
 .btn-quick-adsb.active {
   background: var(--ok);
   border-color: var(--ok);
@@ -1865,7 +1947,6 @@ button.hit-item:focus-visible {
   .view-toolbar {
     order: 3;
     width: 100%;
-    flex-wrap: nowrap;
   }
   .view-toolbar .view-mode-switch {
     flex: 1 1 auto;
@@ -1876,6 +1957,7 @@ button.hit-item:focus-visible {
     padding: 7px 3px;
     white-space: nowrap;
   }
+  .btn-quick-hunt,
   .btn-quick-adsb {
     flex: 0 0 auto;
     min-height: 32px;

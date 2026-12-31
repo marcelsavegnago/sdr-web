@@ -27,6 +27,21 @@ const inFm = (hz) => hz >= FM[0] && hz <= FM[1];
 
 export const SWEEP_RATES = Object.freeze({ hackrf: 8_000_000, rtlsdr: 2_400_000, demo: 2_400_000 });
 
+/** What the band is used for in Brazil, or "". It says nothing about who is transmitting. */
+export function bandOf(hz) {
+  const within = (...ranges) => ranges.some(([a, b]) => hz >= a * 1e6 && hz <= b * 1e6);
+  if (within([87.5, 108])) return "rádio FM";
+  if (within([118, 137])) return "aviação";
+  if (within([137, 138])) return "satélites";
+  if (within([156, 162.05])) return "marítimo";
+  if (within([433.05, 434.79], [902, 907.5], [915, 928], [2400, 2483.5])) return "uso livre";
+  if (within([50, 54], [144, 148], [430, 440])) return "radioamador";
+  if (within([470, 698])) return "TV digital";
+  if (within([703, 803], [824, 894], [1805, 1880], [2110, 2170])) return "telefonia celular";
+  if (within([1089, 1091])) return "ADS-B";
+  return "";
+}
+
 /**
  * Steps { centerHz, lowHz, highHz } that cover the range. The radio does not see the exact
  * center of what it receives, so each stretch is heard twice, from two centers.

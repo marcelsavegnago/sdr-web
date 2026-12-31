@@ -114,6 +114,7 @@
               <button type="button" class="view-btn" aria-pressed="false" data-view-mode="split" title="Dividir Espectro + Mapa Radar">Dividido</button>
             </div>
             <button type="button" class="btn btn-quick-adsb" id="btnQuickAdsb" data-local-only title="Configurar 1090 MHz, 2 MSPS, ganhos altos e abrir Mapa Radar" aria-pressed="false">✈ Radar ADS-B</button>
+            <button type="button" class="btn btn-quick-hunt" id="btnQuickHunt" data-local-only title="Procurar sinais sozinho e explicar o que encontrar" aria-pressed="false">Caçar sinais</button>
           </div>
 
           <div class="zoom-controls">
@@ -195,6 +196,7 @@
         <button type="button" class="sidebar-close" id="btnCloseSidebar">Fechar painel ×</button>
         <div class="sidebar-tabs" role="tablist">
           <button type="button" class="tab-btn active" data-tab="radio" id="tabbtn-radio" role="tab" aria-controls="tab-radio" aria-selected="true">Rádio</button>
+          <button type="button" class="tab-btn" data-tab="hunter" id="tabbtn-hunter" data-local-only role="tab" aria-controls="tab-hunter" aria-selected="false">Caçador</button>
           <button type="button" class="tab-btn" data-tab="memories" id="tabbtn-memories" role="tab" aria-controls="tab-memories" aria-selected="false">
             Memórias <span class="tab-count" id="memCount">0</span>
           </button>
@@ -462,6 +464,28 @@
               <div class="import-feedback hidden" id="memFeedback" role="status"></div>
               <div class="mem-list" id="memList"></div>
             </div>
+          </section>
+
+          <!-- TAB: HUNTER -->
+          <section class="tab-panel" id="tab-hunter" role="tabpanel" aria-labelledby="tabbtn-hunter">
+            <div class="ctrl-group">
+              <p class="ism-note">O rádio procura sozinho, tenta identificar o que encontra e explica cada descoberta. Você não precisa saber nenhuma frequência.</p>
+              <div class="btn-row">
+                <button type="button" class="btn btn-primary" id="btnHuntToggle">▶ Caçar sinais</button>
+                <button type="button" class="btn btn-ghost hidden" id="btnHuntClear">Limpar</button>
+              </div>
+              <div class="scan-now" id="huntStatus" role="status"></div>
+              <progress class="sweep-progress hidden" id="huntProgress" max="1" value="0" aria-label="Progresso da varredura"></progress>
+              <p class="ism-note iq-loss hidden" id="huntClip">Sinal forte demais: podem aparecer sinais falsos. Diminua o ganho na aba Rádio.</p>
+              <p class="ism-note">Enquanto caça, o rádio muda de frequência o tempo todo e fica sem som. Clique em uma descoberta para parar e sintonizá-la.</p>
+            </div>
+            <div class="hunt-cards" id="huntCards"></div>
+            <details class="help-details hidden" id="huntUnknown">
+              <summary id="huntUnknownTitle"></summary>
+              <p class="ism-note">Apareceram, mas nenhum decodificador os reconheceu. Podem ser outros serviços ou interferência de aparelhos perto da antena.</p>
+              <div class="hunt-items" id="huntUnknownList"></div>
+            </details>
+            <p class="ism-note hidden" id="huntHidden"></p>
           </section>
 
           <!-- TAB 3: SCANNER -->
