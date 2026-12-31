@@ -7,7 +7,7 @@ import { DmrDecoder } from "../js/dmr.js";
 import { DspEngine } from "../js/dsp.js";
 import { DecodeEvents, EventLog } from "../js/event-log.js";
 import { NxdnDecoder, decodeMessage, encodeMessage, generateNxdnSignal, nxdnCall, readLocation } from "../js/nxdn.js";
-import { P25Decoder, decodeControlBlock, decodeNid, encodeControlBlock, encodeNid, generateP25Signal, p25Call } from "../js/p25.js";
+import { P25Decoder, decodeCallMessage, decodeControlBlock, decodeNid, encodeControlBlock, encodeNid, generateP25Signal, p25Call } from "../js/p25.js";
 
 /** The same noise in every run. */
 function noise(seed = 1) {
@@ -95,8 +95,28 @@ test("P25: the network may be told only during the calls", () => {
 });
 
 test("P25: both parts of the number of the network may come at the end of the calls", () => {
-  const { status } = receive(new P25Decoder(), generateP25Signal(0x293, [0, 1, 0, 1].map((i) => ({ kind: "endWithLink", network: P25_NETWORK, wide: i === 1 }))));
+  const { status } = receive(new P25Decoder(), generateP25Signal(0x293, [0, 1, 0, 1, 0, 1, 0].map((i) => ({ kind: "endWithLink", network: P25_NETWORK, wide: i === 1 }))));
   assert.deepEqual(status.network, P25_NETWORK);
+});
+
+test("P25: a network told only once, or with a reserved number, is not shown", () => {
+  const other = { wacn: 0x99000, system: 0x111, rfss: 9, site: 9 };
+  const wide = (network) => ({ kind: "endWithLink", network, wide: true });
+  const lone = receive(new P25Decoder(), generateP25Signal(0x293, [wide(other), ...repeated(6, { kind: "end" })])).status;
+  assert.equal(lone.code, 0x293);
+  assert.equal(lone.network, null);
+  const reserved = receive(new P25Decoder(), generateP25Signal(0x293, repeated(6, wide({ ...other, system: 0 })))).status;
+  assert.equal(reserved.network, null);
+  const mixed = receive(new P25Decoder(), generateP25Signal(0x293, [...control(4, P25_NETWORK), wide(other), ...control(3, P25_NETWORK)])).status;
+  assert.deepEqual(mixed.network, P25_NETWORK);
+});
+
+test("P25: noise in place of the messages of a call is not taken for one", () => {
+  const random = noise(3);
+  const words = (count, size) => Array.from({ length: count }, () => Math.floor(Math.abs(random()) * 1e6) % 2 ** size);
+  for (let i = 0; i < 300; i++) assert.equal(decodeCallMessage("link", words(24, 10)), null);
+  for (let i = 0; i < 300; i++) assert.equal(decodeCallMessage("cipher", words(24, 10)), null);
+  for (let i = 0; i < 100; i++) assert.equal(decodeCallMessage("end", words(12, 24)), null);
 });
 
 test("NXDN: both speeds, the network, calls with their marks and data", () => {
@@ -184,6 +204,8 @@ test("The Demo networks are read through the whole receiver, and logged once", a
       const { decoded } = engine.processBlock(demo._generateBlock(32_768).iq, 1_024_000);
       calls += decoded.digital[system].calls.length;
       events.decoded(decoded, { freqHz });
+      // While P25 is there, the others are not looked for: they could only be mistaken
+      if (decoded.digital.p25.status.receiving) assert.deepEqual([decoded.digital.nxdn, decoded.dmr], [undefined, null]);
     }
     assert.ok(calls >= 1, system);
     const logged = log.items.filter((e) => e.type === system);

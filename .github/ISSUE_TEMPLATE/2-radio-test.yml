@@ -4,8 +4,8 @@ body:
   - type: markdown
     attributes:
       value: |
-        **O que mais falta testar:** qualquer RTL-SDR, navios (AIS), pagers (POCSAG), rede, cifra e pacotes de dados no rádio digital (DMR), rádio digital P25 e NXDN, radiossondas (RS41), mensagens de aviões (VDL2), satélites e radioamadores (FT8). Até agora, dessa lista, foram confirmados com um rádio de verdade ligado ao SDR Web o FT8, com uma estação, e o DMR, sem a rede, a cifra nem os dados; o VDL2, o Meteor-M, o P25 e o NXDN leram gravações de outros receptores.
-        **Most needed:** any RTL-SDR, ships (AIS), pagers (POCSAG), the network, cipher and data packets in digital radio (DMR), P25 and NXDN digital radio, radiosondes (RS41), aircraft messages (VDL2), satellites, and amateur radio (FT8). So far, from this list, FT8 (one station) and DMR (without the network, cipher or data) have been confirmed with a real radio connected to SDR Web; VDL2, Meteor-M, P25, and NXDN read recordings from other receivers.
+        **O que mais falta testar:** qualquer RTL-SDR, navios (AIS), pagers (POCSAG), rede, cifra e pacotes de dados no rádio digital (DMR), falas, cifra e dados no P25, rádio digital NXDN, radiossondas (RS41), mensagens de aviões (VDL2), satélites e radioamadores (FT8). Até agora, dessa lista, foram confirmados com um rádio de verdade ligado ao SDR Web o FT8, com uma estação, o DMR, sem a rede, a cifra nem os dados, e o P25, sem as falas, a cifra nem os dados; o VDL2, o Meteor-M e o NXDN leram gravações de outros receptores.
+        **Most needed:** any RTL-SDR, ships (AIS), pagers (POCSAG), the network, cipher and data packets in digital radio (DMR), voice activity, cipher and data in P25, NXDN digital radio, radiosondes (RS41), aircraft messages (VDL2), satellites, and amateur radio (FT8). So far, from this list, FT8 (one station), DMR (without the network, cipher or data) and P25 (without voice activity, cipher or data) have been confirmed with a real radio connected to SDR Web; VDL2, Meteor-M, and NXDN read recordings from other receivers.
 
         Escreva em português, inglês ou espanhol. / Write in Portuguese, English, or Spanish.
 

@@ -4,6 +4,12 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 55
+
+- **P25 confirmado:** o código de acesso, a rede, o local, o canal de controle e o aviso da Fase 2 funcionaram com redes reais, em um HackRF. Falta confirmar as falas, a cifra e os dados. O NXDN ainda não foi testado com um rádio ligado ao SDR Web.
+- **P25:** o número da rede e o do local só aparecem depois de repetidos. Antes, uma leitura errada podia mostrar uma rede que não existe. Os avisos de cifra e de emergência também ficaram mais rigorosos com sinal ruim.
+- Enquanto há um sinal P25, os cartões **NXDN** e **DMR** não tentam mais ler o mesmo canal: o do NXDN chegou a acender por engano.
+
 ## Versão 54
 
 - **P25 e NXDN:** o SDR Web reconhece mais dois sistemas de rádio digital, além do DMR, com um cartão para cada um. Eles mostram o código de acesso (NAC no P25, RAN no NXDN), o número da rede e do local, se há alguém falando, por quanto tempo, se a fala é cifrada e quantos pacotes de dados passaram.
