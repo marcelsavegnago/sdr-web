@@ -110,6 +110,8 @@ const ACARS_DEMO_BURSTS = [
 
 // POCSAG, 1200 baud: one text and one numeric message
 const FSK_RATE = 48_000;
+// A short notice without text, from radio 1 to group 1
+const DMR_DEMO_STATUS = [0x8e, 0xa0, 0, 0, 1, 0, 0, 1, 0, 1];
 const DMR_DEMO_NETWORK = { model: "small", net: 42, site: 3 };
 const POCSAG_DEMO_SIGNAL = generatePocsagSignal(
   encodePocsag([
@@ -132,7 +134,10 @@ function getDmrDemoSignal() {
         colorCode: 5,
         network: DMR_DEMO_NETWORK,
         controlChannel: true,
-        slots: [Array(bursts).fill(aloha), [...idle(20), ...voiceBursts(8), ...idle(40), ...voiceBursts(5, "individual"), ...idle(58)]],
+        slots: [
+          Array(bursts).fill(aloha),
+          [...idle(20), ...voiceBursts(8), ...idle(20), { kind: "dataHeader", bytes: DMR_DEMO_STATUS }, ...idle(19), ...voiceBursts(5, "individual", "arc4"), ...idle(57)],
+        ],
       })
     );
   }

@@ -45,6 +45,7 @@ export const state = {
   dmr: null, // what was last identified, kept when the signal goes away
   dmrCalls: [],
   dmrTotals: new Map(), // frequency and slot -> voice heard since the list was cleared
+  dmrData: new Map(), // frequency -> { kind: packets } since the list was cleared
   vdl2Messages: [],
   vdl2Channels: new Map(), // frequency -> frames received
   vdl2Unread: new Map(), // frequency -> transmissions noticed that could not be read

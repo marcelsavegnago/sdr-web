@@ -4,6 +4,14 @@ O número da sua versão aparece na aba **Ajuda** do SDR Web. Para atualizar, re
 
 <!-- A mais nova fica em cima. O título precisa ser "## Versão N": a publicação automática usa esse texto. -->
 
+## Versão 53
+
+- **DMR, tipo de rede:** o cartão reconhece Capacity Plus, Linked Capacity Plus e Connect Plus (Motorola), XPT (Hytera) e Tier III, quando a rede se anuncia. No Capacity Plus, mostra o canal de repouso, onde os rádios esperam chamadas; no XPT, a repetidora livre.
+- **DMR, cifra:** avisa quando a fala é cifrada e mostra o tipo (ARC4, DES, AES-128 ou AES-256) se a transmissão informar. O SDR Web não decifra nada.
+- **DMR, dados:** conta os pacotes por tipo: mensagens de texto, localização (LRRP e GPS), registro de rádios, avisos curtos e outros. O texto e a posição não são abertos.
+- Quem sintoniza no meio de uma fala também vê se ela é em grupo ou individual, e se é cifrada.
+- Motorola e Hytera não publicam esses formatos. Eles foram conferidos com mensagens reais divulgadas por radioescutas, mas ainda falta confirmar com um rádio ligado ao SDR Web.
+
 ## Versão 52
 
 - **Varredura:** com um filtro ligado, o título da lista mostra quantos sinais estão à vista e o total. Antes, mostrava só o total.

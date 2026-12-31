@@ -384,12 +384,15 @@ test("The Demo DMR repeater shows its network and who is on the air, without the
   await openTab("decoders");
   await page.evaluate(() => window.__sdrApp.tuneToMemory({ id: "x", name: "DMR", freqHz: 438_500_000, mode: "NFM", bandwidthHz: 12_500 }));
   await waitText("dmrBadge", /RECEBENDO/);
-  await waitText("dmrNetwork", /Rede 42, local 3/);
+  await waitText("dmrNetwork", /Rede 42, local 3 · Tier III/);
   assert.equal(await text("dmrColor"), "5");
   await waitText("dmrSlots", /Canal 1: controle da rede\s*Canal 2: alguém falando \(em grupo\)/);
   await waitText("dmrCalls", /fala de \d,\d s/);
+  await waitText("dmrCalls", /individual, cifrada, ARC4/);
+  await waitText("dmrData", /Pacotes de dados em 438\.5000 MHz: avisos curtos: \d+/);
   await page.click("#btnDecClear");
   assert.equal(await page.isVisible("#dmrCalls"), false);
+  assert.equal(await page.isVisible("#dmrData"), false);
 
   await waitText("dmrTotals", /Falas em 438\.5000 MHz: Canal 2: \d+ \(\d+ (s|min \d+ s)\)/);
   await openTab("radio");
@@ -403,7 +406,7 @@ test("The Demo DMR repeater shows its network and who is on the air, without the
   assert.equal(await text("dmrColor"), "5");
   await page.setInputFiles("#iqFileInput", new URL("../captures/adsb-weak.sigmf", import.meta.url).pathname);
   await waitText("dmrColor", /^—$/);
-  assert.equal(await page.evaluate(() => window.__sdrApp.state.dmrCalls.length + window.__sdrApp.state.dmrTotals.size), 0);
+  assert.equal(await page.evaluate(() => window.__sdrApp.state.dmrCalls.length + window.__sdrApp.state.dmrTotals.size + window.__sdrApp.state.dmrData.size), 0);
 });
 
 test("The Demo radiosonde reaches its panel and the map", async () => {

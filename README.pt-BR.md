@@ -104,7 +104,7 @@ Todas as capturas abaixo foram feitas com o aplicativo em execução no **Modo D
 | **APRS** | Demodula AFSK de 1200 baud (Bell 202), valida HDLC e CRC-16, interpreta pacotes AX.25 e exibe as estações no mapa (posições sem compressão, comprimidas e Mic-E). | 144,390 MHz NFM (Demo), 145,570 MHz no Brasil |
 | **AIS** | Recebe os dois canais ao mesmo tempo (GMSK de 9600 baud), verifica o CRC-16 e mostra navios no mapa com nome, velocidade, rumo, tipo e destino, além de estações costeiras e boias. Exporta em NMEA 0183. Testado só com sinal simulado. | 161,975 e 162,025 MHz NFM |
 | **POCSAG** | Lê pagers a 512, 1200 e 2400 baud, com correção BCH de até dois bits por palavra: endereço, função e mensagem de texto ou de números. Testado só com sinal simulado. | 439,9875 MHz NFM (Demo e rede de radioamadores DAPNET) |
-| **DMR** | Identifica rádio digital DMR (4FSK de 9600 bit/s) sem abrir a voz: código de cor, repetidora ou rádio, número da rede e do local (Tier III) e se há alguém falando em cada canal, com a duração. Não mostra os números de quem fala. Confirmado com um HackRF em redes reais; o número da rede, só com sinal simulado. | 438,500 MHz NFM (Demo) |
+| **DMR** | Identifica rádio digital DMR (4FSK de 9600 bit/s) sem abrir a voz: código de cor, repetidora ou rádio, número e tipo da rede (Tier III, Capacity Plus, Connect Plus, XPT) com o canal de repouso, se há alguém falando em cada canal, por quanto tempo e com qual cifra, e quantos pacotes de dados de cada tipo passaram. Não mostra os números de quem fala, nem texto ou posição, e não decifra nada. Código de cor e detecção de fala confirmados com um HackRF em redes reais; rede, cifra e dados, só com sinal simulado e mensagens publicadas. | 438,500 MHz NFM (Demo) |
 | **RS41** | Recebe radiossondas Vaisala RS41, de balões meteorológicos (GFSK de 4800 baud), corrige erros com Reed-Solomon, verifica o CRC-16 de cada bloco e mostra número de série, posição, altitude, velocidade de subida e trajeto no mapa. Testado só com sinal simulado. | 400 a 406 MHz NFM (403,000 MHz no Demo) |
 | **FT8** | Lê dezenas de radioamadores do mundo todo em um só canal de voz, até perto de -20 dB, sem precisar de relógio exato: indicativo, sinal, mensagem e distância, com as estações no mapa. Em 60 gravações reais, leu 90% das mensagens que o WSJT-X leu. Até agora, recebeu uma estação real com um HackRF. | 14,074 MHz USB (Demo), 7,074 MHz à noite e outras faixas |
 | **RDS** | Extrai a subportadora de 57 kHz do WFM e decodifica os dados da emissora FM: PI, nome da estação (PS) e RadioText (RT). | 99,500 MHz WFM |
@@ -260,6 +260,7 @@ sdr-web/
 | [`js/ais.js`](js/ais.js) | Receptor AIS, interpretador de mensagens e acompanhamento de navios |
 | [`js/pocsag.js`](js/pocsag.js) | Decodificador de pagers POCSAG |
 | [`js/dmr.js`](js/dmr.js) | Identificador de DMR, sem voz |
+| [`js/dmr-names.js`](js/dmr-names.js) | Nomes das redes DMR |
 | [`js/rs41.js`](js/rs41.js) | Decodificador e acompanhamento de radiossondas RS41 |
 | [`js/reed-solomon.js`](js/reed-solomon.js) | Correção de erros Reed-Solomon, usada por RS41, VDL2 e Meteor-M |
 | [`js/ft8.js`](js/ft8.js) | Receptor FT8 e acompanhamento das estações |

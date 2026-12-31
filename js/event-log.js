@@ -1,4 +1,5 @@
 // Searchable log of what the station received, kept on disk by the browser.
+import { dmrNetworkNames } from "./dmr-names.js";
 import { formatNumber, t } from "./i18n.js";
 import { RecordingStore } from "./recording-store.js";
 
@@ -269,8 +270,8 @@ export class DecodeEvents {
       this._add({ type: "pager", text: t("Endereço {address}", { address: m.address }), detail: `${kind} · ${m.baud} baud` }, ctx);
     }
     if (d.dmr?.receiving) {
-      const { colorCode, network, maker, freqHz } = d.dmr;
-      const names = [network ? t("Rede {net}, local {site}", { net: network.net, site: network.site }) : "", maker ?? ""].filter(Boolean).join(" · ");
+      const { colorCode, freqHz } = d.dmr;
+      const names = dmrNetworkNames(d.dmr);
       const ev = this._sighting(`m${colorCode}|${freqHz}`, { type: "dmr", text: t("Código de cor {n}", { n: colorCode }), detail: names }, ctx);
       if (names.length > ev.detail.length) this.log.update(ev, { detail: names }, ctx.keep);
     }

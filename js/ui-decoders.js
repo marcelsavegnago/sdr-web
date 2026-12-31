@@ -1,6 +1,7 @@
 // Decoders tab: CW, APRS, POCSAG, DMR and RDS panels, routing of decoded data and export
 import { formatNumber, formatTime, onLanguageChange, t } from "./i18n.js";
 import { AIS_CHANNELS } from "./ais.js";
+import { dmrNetworkNames } from "./dmr-names.js";
 import { FT8_DIALS_HZ } from "./ft8.js";
 import { $, setActive, escapeHtml, triggerDownload } from "./dom.js";
 import { state } from "./state.js";
@@ -53,6 +54,7 @@ export function createDecodersPanel({
   const dmrSlots = $("dmrSlots");
   const dmrCalls = $("dmrCalls");
   const dmrTotals = $("dmrTotals");
+  const dmrData = $("dmrData");
   let dmrOrigin = "radio";
   const vdl2CountBadge = $("vdl2CountBadge");
   const vdl2Channels = $("vdl2Channels");
@@ -93,6 +95,7 @@ export function createDecodersPanel({
       state.dmr = null;
       state.dmrCalls = [];
       state.dmrTotals.clear();
+      state.dmrData.clear();
       renderDmrUi();
     }
     if (which === "all" || which === "vdl2") {
@@ -226,15 +229,34 @@ export function createDecodersPanel({
     direct: () => t("Rádio, sem repetidora"),
   };
 
-  function dmrNetworkText({ network, maker }) {
-    const parts = [];
-    if (network) parts.push(t("Rede {net}, local {site}", { net: network.net, site: network.site }));
-    if (maker) parts.push(maker);
-    return parts.join(" · ") || t("não informada");
+  const dmrNetworkText = (d) => dmrNetworkNames(d) || t("não informada");
+
+  const DMR_CIPHERS = { arc4: "ARC4", des: "DES", aes128: "AES-128", aes256: "AES-256" };
+  const DMR_DATA_KINDS = {
+    text: () => t("mensagens de texto"),
+    lrrp: () => t("pedidos e respostas de localização (LRRP)"),
+    location: () => t("localização (GPS)"),
+    registration: () => t("registro de rádios (ARS)"),
+    status: () => t("avisos curtos"),
+    other: () => t("outros ou não identificados"),
+  };
+
+  const dmrEncryptionText = (encryption) =>
+    !encryption ? "" : DMR_CIPHERS[encryption] ? t("cifrada, {cipher}", { cipher: DMR_CIPHERS[encryption] }) : t("cifrada, tipo não informado");
+
+  const dmrCallText = ({ call, emergency, encryption }) =>
+    [call === "group" ? t("em grupo") : call === "individual" ? t("individual") : "", emergency ? t("emergência") : "", dmrEncryptionText(encryption)]
+      .filter(Boolean)
+      .join(", ");
+
+  /** Where the radios of the network wait for a call. */
+  function dmrRestText({ system, restChannel }) {
+    if (!restChannel) return "";
+    return system === "xpt" ? t("Repetidora livre da rede: {n}", { n: restChannel }) : t("Canal de repouso da rede: {n}", { n: restChannel });
   }
 
-  const dmrCallText = ({ call, emergency }) =>
-    [call === "group" ? t("em grupo") : call === "individual" ? t("individual") : "", emergency ? t("emergência") : ""].filter(Boolean).join(", ");
+  const dmrDataList = (freqHz) =>
+    Object.entries(state.dmrData.get(freqHz) ?? {}).map(([kind, count]) => `${DMR_DATA_KINDS[kind]()}: ${count}`).join(" · ");
 
   function dmrSlotText(slot) {
     if (slot.activity === "voice") {
@@ -262,6 +284,7 @@ export function createDecodersPanel({
     else if (!d.receiving) lines.push(t("Sem sinal agora. Os dados acima são da última vez, em {freq} MHz.", { freq: (d.freqHz / 1e6).toFixed(4) }));
     else if (d.source === "mobile") lines.push(t("Agora: {state}", { state: dmrSlotText(d.slots[0]) }));
     else d.slots.forEach((slot, i) => lines.push(t("Canal {n}: {state}", { n: i + 1, state: dmrSlotText(slot) })));
+    if (d?.receiving && dmrRestText(d)) lines.push(dmrRestText(d));
     dmrSlots.replaceChildren(...lines.map((line) => Object.assign(document.createElement("div"), { textContent: line })));
 
     const totals = d ? [1, 2, null].map((slot) => [slot, state.dmrTotals.get(dmrTotalKey(d.freqHz, slot))]).filter(([, total]) => total) : [];
@@ -270,6 +293,10 @@ export function createDecodersPanel({
       freq: d ? (d.freqHz / 1e6).toFixed(4) : "",
       list: totals.map(([slot, { count, seconds }]) => `${slot ? `${t("Canal {n}", { n: slot })}: ` : ""}${count} (${dmrDuration(seconds)})`).join(" · "),
     });
+
+    const packets = d ? dmrDataList(d.freqHz) : "";
+    dmrData.classList.toggle("hidden", !packets);
+    dmrData.textContent = t("Pacotes de dados em {freq} MHz: {list}", { freq: d ? (d.freqHz / 1e6).toFixed(4) : "", list: packets });
 
     dmrCalls.classList.toggle("hidden", state.dmrCalls.length === 0);
     dmrCalls.replaceChildren(
@@ -289,7 +316,7 @@ export function createDecodersPanel({
   }
 
   /** status: null while DMR is not being looked for. */
-  function handleDmr(status, calls = []) {
+  function handleDmr(status, calls = [], packets = []) {
     // What the Demo or a capture showed must not be mixed with the real thing
     const origin = state.deviceType === "demo" || state.deviceType === "replay" ? state.deviceType : "radio";
     if (origin !== dmrOrigin) {
@@ -297,17 +324,22 @@ export function createDecodersPanel({
       state.dmr = null;
       state.dmrCalls = [];
       state.dmrTotals.clear();
+      state.dmrData.clear();
       renderDmrUi();
     }
     let next = state.dmr;
     if (status && status.colorCode !== null) next = status;
     else if (next?.receiving) next = { ...next, receiving: false };
-    if (!calls.length && JSON.stringify(next) === JSON.stringify(state.dmr)) return;
+    if (!calls.length && !packets.length && JSON.stringify(next) === JSON.stringify(state.dmr)) return;
     state.dmr = next;
     for (const c of calls) {
       const key = dmrTotalKey(c.freqHz, c.slot);
       const total = state.dmrTotals.get(key) ?? { count: 0, seconds: 0 };
       state.dmrTotals.set(key, { count: total.count + 1, seconds: total.seconds + c.seconds });
+    }
+    for (const { freqHz, kind } of packets) {
+      const counts = state.dmrData.get(freqHz) ?? {};
+      state.dmrData.set(freqHz, { ...counts, [kind]: (counts[kind] ?? 0) + 1 });
     }
     state.dmrCalls.unshift(...calls.slice().reverse());
     if (state.dmrCalls.length > 100) state.dmrCalls.length = 100;
@@ -427,7 +459,7 @@ export function createDecodersPanel({
       renderPocsagFeed();
       updateDecoderBadgeCount();
     }
-    handleDmr(decoded.dmr, decoded.dmrCalls);
+    handleDmr(decoded.dmr, decoded.dmrCalls, decoded.dmrPackets);
     const vdl2Listening = Boolean(decoded.vdl2Unread);
     const vdl2Changed = vdl2Listening !== state.vdl2Listening || decoded.vdl2Unread?.length > 0;
     state.vdl2Listening = vdl2Listening;
@@ -532,7 +564,7 @@ export function createDecodersPanel({
       vdl2: state.vdl2Messages,
       ais: { vessels: vesselTracker.getVessels(), nmea: nmeaLines },
       pocsag: state.pocsagMessages,
-      dmr: { channel: state.dmr, calls: state.dmrCalls },
+      dmr: { channel: state.dmr, calls: state.dmrCalls, packets: Object.fromEntries(state.dmrData) },
       sondes: sondeTracker.getSondes(),
       ft8: { stations: ft8Tracker.getStations(), messages: state.ft8Messages },
     };
@@ -574,7 +606,8 @@ export function createDecodersPanel({
       "",
       "--- DMR ---",
       state.dmr ? `${(state.dmr.freqHz / 1e6).toFixed(4)}MHz CC${state.dmr.colorCode} ${state.dmr.source} ${dmrNetworkText(state.dmr)}` : t("(vazio)"),
-      ...state.dmrCalls.map((c) => `[${new Date(c.timestamp).toISOString()}] ${(c.freqHz / 1e6).toFixed(4)}MHz CC${c.colorCode} TS${c.slot ?? "-"} ${c.call ?? "-"} ${c.seconds.toFixed(1)}s`),
+      ...state.dmrCalls.map((c) => `[${new Date(c.timestamp).toISOString()}] ${(c.freqHz / 1e6).toFixed(4)}MHz CC${c.colorCode} TS${c.slot ?? "-"} ${c.call ?? "-"} ${c.seconds.toFixed(1)}s${c.encryption ? ` ENC=${c.encryption}` : ""}`),
+      ...[...state.dmrData.keys()].map((hz) => `${(hz / 1e6).toFixed(4)}MHz ${dmrDataList(hz)}`),
       "",
       `--- RS41 (${t("{n} sondas", { n: sondeTracker.size })}) ---`,
       ...sondeTracker.getSondes().map((s) => `[${new Date(s.lastSeen).toISOString()}] ${s.serial} ${(s.freqHz / 1e6).toFixed(3)}MHz alt=${s.altitudeM?.toFixed(0) ?? "-"}m climb=${s.climbMs?.toFixed(1) ?? "-"}m/s spd=${s.speedMs?.toFixed(1) ?? "-"}m/s hdg=${s.courseDeg?.toFixed(0) ?? "-"} pos=${s.lat?.toFixed(5) ?? "-"},${s.lon?.toFixed(5) ?? "-"}`),

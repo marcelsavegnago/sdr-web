@@ -1445,6 +1445,7 @@ export class DspEngine {
     let pocsagMessages = [];
     let dmr = null; // null while DMR is not being looked for
     let dmrCalls = [];
+    let dmrPackets = [];
     let sondeFrames = [];
     let vdl2Frames = [];
     let vdl2Unread = null; // null while VDL2 is not being looked for
@@ -1494,6 +1495,7 @@ export class DspEngine {
       }
       if (runDmr && subBuf && subBuf.length) {
         dmrCalls = this.dmrDecoder.process(subBuf, tunedFreqHz);
+        dmrPackets = this.dmrDecoder.packets;
         dmr = this.dmrDecoder.getStatus();
       }
       if (runRs41 && subBuf && subBuf.length) {
@@ -1559,6 +1561,7 @@ export class DspEngine {
         pocsagMessages,
         dmr,
         dmrCalls,
+        dmrPackets,
         sondeFrames,
         vdl2Frames,
         vdl2Unread,

@@ -1,6 +1,7 @@
 // DMR identifier (ETSI TS 102 361): tells the color code, the network and whether each time
-// slot is in use. On purpose, it neither decodes voice or messages nor keeps the numbers of
-// who is talking. Includes the encoder that makes the Demo and test signals. 100% RX-only.
+// slot is in use, encrypted or carrying data, and of which kind. On purpose, it neither decodes
+// voice, messages or positions nor keeps the numbers of who is talking. The formats of Motorola
+// and Hytera have no public standard: they were checked against messages published by listeners. Includes the encoder that makes the Demo and test signals. 100% RX-only.
 import { PatternFinder, SampleHistory, sampleAt } from "./fsk.js";
 import { ReedSolomon } from "./reed-solomon.js";
 
@@ -24,15 +25,37 @@ const SYNC_WORDS = [
   { source: "direct", voice: "7DFFD5F55D5F", slot: 2 },
 ];
 
-const TYPE = { VOICE_HEADER: 1, TERMINATOR: 2, CSBK: 3, IDLE: 9 };
+const TYPE = { PRIVACY: 0, VOICE_HEADER: 1, TERMINATOR: 2, CSBK: 3, DATA_HEADER: 6, DATA_HALF: 7, DATA_THREE_QUARTERS: 8, IDLE: 9 };
 const ACTIVITY_OF_TYPE = ["voice", "voice", "idle", "control", "control", "control", "data", "data", "data", "idle", "data", "data"];
 const LC_MASK = { [TYPE.VOICE_HEADER]: 0x96, [TYPE.TERMINATOR]: 0x99 };
+const PRIVACY_MASK = 0x6969;
+const DATA_HEADER_MASK = 0xcccc;
 const CSBK_MASK = 0xa5a5;
 const CSBK_ALOHA = 0x19;
 const SLC_ACTIVITY = 1;
 const SLC_CONTROL_CHANNEL = 2;
 const SLC_PAYLOAD_CHANNEL = 3;
-const MAKERS = new Map([[0x10, "Motorola"], [0x08, "Hytera"], [0x68, "Hytera"]]);
+const SLC_XPT = 8;
+const SLC_CONNECT_PLUS = [9, 10]; // voice and control channel
+const SLC_CAPACITY_PLUS = 15;
+
+const FEATURES = { STANDARD: 0, CONNECT_PLUS: 0x06, MOTOROLA: 0x10, HYTERA: 0x68 };
+const MAKERS = new Map([[0x06, "Motorola"], [0x10, "Motorola"], [0x08, "Hytera"], [0x68, "Hytera"]]);
+const CSBK_CAPACITY_PLUS = 0x3e; // status of the channels of the site
+const CSBK_CAPACITY_PLUS_SITES = 0x3b; // rest channels of the neighbors: only when sites are linked
+const CSBK_XPT = 0x0a; // status of the repeaters of the site
+
+const CIPHERS = new Map([[0x01, "arc4"], [0x21, "arc4"], [0x22, "des"], [0x04, "aes128"], [0x24, "aes128"], [0x05, "aes256"], [0x25, "aes256"]]);
+const SERVICE_EMERGENCY = 0x80;
+const SERVICE_PRIVACY = 0x40;
+
+/** What a packet carries, by its UDP port: 4001 to 4007 of Motorola, 5016 and 5017 of the standard. */
+const PORTS = new Map([[4001, "lrrp"], [4005, "registration"], [4007, "text"], [5016, "text"], [5017, "location"]]);
+const PORT_INDEXES = [null, 5016, 5017]; // in the compressed header
+const UDT_KINDS = new Map([[3, "text"], [4, "text"], [5, "location"], [7, "text"], [10, "text"]]);
+const FORMAT = { UDT: 0, RESPONSE: 1, UNCONFIRMED: 2, CONFIRMED: 3, DEFINED: 13, RAW: 14, PROPRIETARY: 15 };
+const SERVICE = { UDP_COMPRESSED: 3, IP: 4 };
+const IP_START = 24; // bytes with the ports, when the IP header has the usual size
 
 const LEVELS = [1, 3, -1, -3]; // of the dibits 00, 01, 10 and 11
 const toBits = (value, size) => Array.from({ length: size }, (_, i) => Math.floor(value / 2 ** (size - 1 - i)) % 2);
@@ -71,6 +94,7 @@ const TACTS = Array.from({ length: 16 }, (_, data) =>
 /** Hamming codes, by the parity bits of each data bit. */
 const HAMMING_13_9 = [15, 14, 7, 10, 5, 11, 12, 6, 3];
 const HAMMING_15_11 = [9, 13, 15, 14, 7, 10, 5, 11, 12, 6, 3];
+const HAMMING_16_11 = [19, 26, 31, 28, 14, 21, 11, 22, 25, 13, 7];
 const HAMMING_17_12 = [27, 31, 29, 28, 14, 7, 17, 26, 13, 20, 10, 5];
 
 const hammingParity = (bits, rows) => rows.reduce((p, row, i) => (bits[i] ? p ^ row : p), 0);
@@ -124,7 +148,7 @@ export function encodeBlock(info) {
   return sent;
 }
 
-function csbkCrc(bits) {
+function blockCrc(bits) {
   let crc = 0;
   for (const b of bits) crc = ((crc << 1) ^ (((crc >> 15) & 1) ^ b ? 0x1021 : 0)) & 0xffff;
   return crc ^ 0xffff;
@@ -135,6 +159,9 @@ function shortCrc(bits) {
   for (const b of bits) crc = ((crc << 1) ^ (((crc >> 7) & 1) ^ b ? 0x07 : 0)) & 0xff;
   return crc;
 }
+
+/** Whether the last 16 of the 96 bits agree with the others. */
+const crcMatches = (block, mask) => (blockCrc(block.slice(0, 80)) ^ mask) === toNumber(block.slice(80));
 
 const LC_CODE = new ReedSolomon({ fieldPolynomial: 0x11d, firstRoot: 1, parityBytes: 3 });
 /** The three check bytes of a link control message, whose first byte has the highest power. */
@@ -157,6 +184,68 @@ export function encodeShortLc(lc) {
   rows.push(rows[0].map((b, col) => b ^ rows[1][col] ^ rows[2][col]));
   const sent = Array.from({ length: 68 }, (_, i) => rows[i % 4][i >> 2]);
   return [0, 17, 34, 51].map((at) => sent.slice(at, at + 17));
+}
+
+/** Link control spread over four voice bursts: its nine bytes, or null. */
+export function decodeEmbeddedLc(fragments) {
+  const sent = fragments.flat();
+  const rows = Array.from({ length: 8 }, (_, row) => Array.from({ length: 16 }, (_, col) => sent[col * 8 + row]));
+  if (!rows.slice(0, 7).every((row) => correctHamming(row, HAMMING_16_11))) return null;
+  if (rows[0].filter((_, col) => rows.reduce((p, row) => p ^ row[col], 0)).length > 1) return null;
+  const bytes = toBytes(rows.slice(0, 7).flatMap((row, i) => row.slice(0, i < 2 ? 11 : 10)));
+  const checksum = toNumber(rows.slice(2, 7).map((row) => row[10]));
+  return bytes.reduce((a, b) => a + b, 0) % 31 === checksum ? bytes : null;
+}
+
+export function encodeEmbeddedLc(bytes) {
+  const bits = Array.from(bytes, (b) => toBits(b, 8)).flat();
+  const checksum = toBits(bytes.reduce((a, b) => a + b, 0) % 31, 5);
+  const rows = [bits.slice(0, 11), bits.slice(11, 22)];
+  for (let i = 0; i < 5; i++) rows.push([...bits.slice(22 + 10 * i, 32 + 10 * i), checksum[i]]);
+  const coded = rows.map((row) => withParity(row, HAMMING_16_11, 5));
+  coded.push(coded[0].map((_, col) => coded.reduce((p, row) => p ^ row[col], 0)));
+  const sent = Array.from({ length: 128 }, (_, i) => coded[i % 8][i >> 3]);
+  return [0, 32, 64, 96].map((at) => sent.slice(at, at + 32));
+}
+
+// Rate 3/4 trellis code: the state is the previous group of three bits
+const TRELLIS = [
+  [0, 8, 4, 12, 2, 10, 6, 14], [4, 12, 2, 10, 6, 14, 0, 8], [1, 9, 5, 13, 3, 11, 7, 15], [5, 13, 3, 11, 7, 15, 1, 9],
+  [3, 11, 7, 15, 1, 9, 5, 13], [7, 15, 1, 9, 5, 13, 3, 11], [2, 10, 6, 14, 0, 8, 4, 12], [6, 14, 0, 8, 4, 12, 2, 10],
+];
+const POINTS = [[1, -1], [-1, -1], [3, -3], [-3, -3], [-3, -1], [3, -1], [-1, -3], [1, -3], [-3, 3], [3, 3], [-1, 1], [1, 1], [1, 3], [-1, 3], [3, 1], [-3, 1]];
+const POINT_BITS = POINTS.map(([a, b]) => (LEVELS.indexOf(a) << 2) | LEVELS.indexOf(b));
+const TRELLIS_ORDER = [0, 1, 2, 3].flatMap((group) => Array.from({ length: group ? 12 : 13 }, (_, i) => group + 4 * i)); // of the 49 points
+
+/** The 144 bits inside the 196 of a rate 3/4 burst: the most likely ones, right or wrong. */
+export function decodeTrellis(sent) {
+  const points = new Array(49);
+  TRELLIS_ORDER.forEach((at, i) => (points[at] = toNumber(sent.slice(4 * i, 4 * i + 4))));
+  let costs = [0, ...Array(7).fill(Infinity)];
+  const from = [];
+  for (const point of points) {
+    const next = Array(8).fill(Infinity);
+    const previous = Array(8).fill(0);
+    for (let state = 0; state < 8; state++) {
+      for (let input = 0; input < 8; input++) {
+        const cost = costs[state] + countOnes(POINT_BITS[TRELLIS[state][input]] ^ point);
+        if (cost >= next[input]) continue;
+        next[input] = cost;
+        previous[input] = state;
+      }
+    }
+    costs = next;
+    from.push(previous);
+  }
+  const groups = [];
+  for (let i = 48, state = 0; i > 0; i--) groups.unshift((state = from[i][state]));
+  return groups.flatMap((g) => toBits(g, 3));
+}
+
+export function encodeTrellis(bits) {
+  const groups = [...Array.from({ length: 48 }, (_, i) => toNumber(bits.slice(3 * i, 3 * i + 3))), 0];
+  const points = groups.map((g, i) => POINT_BITS[TRELLIS[i ? groups[i - 1] : 0][g]]);
+  return TRELLIS_ORDER.flatMap((at) => toBits(points[at], 4));
 }
 
 // --- Networks of the public standard for trunked systems (Tier III) ---
@@ -198,7 +287,7 @@ const PULSE = (() => {
   return taps;
 })();
 
-const newSlot = () => ({ activity: "idle", activeAt: -Infinity, call: null, emergency: false, voiceAt: null, heardAt: -Infinity });
+const newSlot = () => ({ activity: "idle", activeAt: -Infinity, call: null, emergency: false, encryption: null, voiceAt: null, heardAt: -Infinity, fragments: [], packet: null });
 
 export class DmrDecoder {
   constructor() {
@@ -214,6 +303,7 @@ export class DmrDecoder {
     this.track = null; // { at, family, count, misses, mean, level } of the last burst
     this.freqHz = null;
     this.calls = [];
+    this.packets = []; // the data heard in the last call of process: { slot, kind, freqHz, timestamp }
     this._forget();
   }
 
@@ -221,18 +311,26 @@ export class DmrDecoder {
     this.source = null;
     this.colorCode = null;
     this.colorVotes = 0;
-    this.network = null;
-    this.controlChannel = false;
-    this.maker = null;
+    this._forgetNetwork();
     this.bursts = 0;
     this.slots = [newSlot(), newSlot()];
     this.slotVotes = 0; // above zero: the even bursts are of slot 1
     this.fragments = [];
   }
 
+  _forgetNetwork() {
+    this.network = null;
+    this.system = null; // "tier3", "capacityPlus", "linkedCapacityPlus", "connectPlus" or "xpt"
+    this.restChannel = null; // Capacity Plus: the channel where the radios wait. XPT: the free repeater
+    this.controlChannel = false;
+    this.maker = null;
+    this.lastConnectPlus = null;
+  }
+
   /**
    * FM discriminator output at 48 kHz. Returns the transmissions of voice that ended:
-   * { slot, seconds, call, emergency, freqHz, timestamp }. getStatus() has the rest.
+   * { slot, seconds, call, emergency, encryption, freqHz, timestamp }. getStatus() and
+   * `packets` have the rest.
    */
   process(samples, freqHz = null, now = Date.now()) {
     if (freqHz !== this.freqHz) {
@@ -240,6 +338,7 @@ export class DmrDecoder {
       this.freqHz = freqHz;
     }
     this.now = now;
+    this.packets = [];
     this.history.push(this._filter(samples));
     while (this.track ? this._follow() : this._search());
     return this.calls.splice(0);
@@ -258,9 +357,13 @@ export class DmrDecoder {
       source: known ? this.source : null,
       colorCode: known ? this.colorCode : null,
       network: this.network,
+      system: this.system,
+      restChannel: this.restChannel,
       controlChannel: this.controlChannel,
       maker: this.maker,
-      slots: this.slots.map(({ activity, call, emergency }) => (known ? { activity, call, emergency } : { activity: "idle", call: null, emergency: false })),
+      slots: this.slots.map(({ activity, call, emergency, encryption }) =>
+        known ? { activity, call, emergency, encryption } : { activity: "idle", call: null, emergency: false, encryption: null }
+      ),
     };
   }
 
@@ -387,6 +490,7 @@ export class DmrDecoder {
       this._vote(header >> 3);
       if (header >> 3 !== this.colorCode) return false;
       slot.heardAt = track.at;
+      this._embedded(slot, header & 3, [...bits.slice(at + 8, at + 40)]);
       return true;
     }
     if (track.score > 0) {
@@ -406,9 +510,7 @@ export class DmrDecoder {
     else if (--this.colorVotes < 0) {
       this.colorCode = colorCode;
       this.colorVotes = 1;
-      this.network = null;
-      this.maker = null;
-      this.controlChannel = false;
+      this._forgetNetwork();
     }
   }
 
@@ -416,6 +518,18 @@ export class DmrDecoder {
     if (slot.voiceAt === null) slot.voiceAt = at;
     slot.activity = "voice";
     slot.heardAt = at;
+    slot.fragments = [];
+  }
+
+  /** Who arrives in the middle of a call finds its description spread over the voice bursts. */
+  _embedded(slot, part, fragment) {
+    // 1 = first, 3 = middle, 2 = last, 0 = alone
+    if (part === 1) slot.fragments = [fragment];
+    else if (part && slot.fragments.length) slot.fragments.push(fragment);
+    if (part !== 2) return;
+    const lc = slot.fragments.length === 4 ? decodeEmbeddedLc(slot.fragments) : null;
+    slot.fragments = [];
+    if (lc) this._linkControl(slot, lc);
   }
 
   _data(slot, index, type, bits, at) {
@@ -429,33 +543,116 @@ export class DmrDecoder {
       slot.activeAt = at;
     } else if (slot.activity === "voice") slot.activity = "idle";
 
-    if (type !== TYPE.VOICE_HEADER && type !== TYPE.CSBK) return;
     const middle = 2 * SYNC_AT;
-    const block = decodeBlock([...bits.slice(24, middle - 10), ...bits.slice(middle + 58)]);
+    const info = [...bits.slice(24, middle - 10), ...bits.slice(middle + 58)];
+    if (type >= TYPE.DATA_HALF && type !== TYPE.IDLE && slot.packet) return this._packetBlock(slot, index, type, info);
+    this._endPacket(slot, index); // cut short
+    if (![TYPE.PRIVACY, TYPE.VOICE_HEADER, TYPE.TERMINATOR, TYPE.CSBK, TYPE.DATA_HEADER].includes(type)) return;
+    const block = decodeBlock(info);
     if (!block) return;
     if (type === TYPE.CSBK) this._control(block);
-    else this._voiceHeader(slot, block);
+    else if (type === TYPE.PRIVACY) this._privacy(slot, block);
+    else if (type === TYPE.DATA_HEADER) this._packetHeader(slot, index, block);
+    else this._fullLinkControl(slot, type, block);
   }
 
-  /** Only whether the call is for a group or for one person: the numbers are not read. */
-  _voiceHeader(slot, block) {
+  _fullLinkControl(slot, type, block) {
     const bytes = toBytes(block);
-    for (let i = 9; i < 12; i++) bytes[i] ^= LC_MASK[TYPE.VOICE_HEADER];
-    const parity = lcParity(bytes.slice(0, 9));
-    if (!parity.every((p, i) => p === bytes[9 + i])) return;
-    const opcode = bytes[0] & 0x3f;
-    if (opcode === 0) slot.call = "group";
-    else if (opcode === 3) slot.call = "individual";
+    for (let i = 9; i < 12; i++) bytes[i] ^= LC_MASK[type];
+    if (lcParity(bytes.slice(0, 9)).every((p, i) => p === bytes[9 + i])) this._linkControl(slot, bytes);
+  }
+
+  /** Whether the call is for a group or for one person, and its marks: the numbers are not read. */
+  _linkControl(slot, [first, feature, service]) {
+    const opcode = first & 0x3f;
+    const channelGrant = feature === FEATURES.MOTOROLA && (opcode === 4 || opcode === 7); // Capacity Plus
+    if (opcode === 0 || (channelGrant && opcode === 4)) slot.call = "group";
+    else if (opcode === 3 || channelGrant) slot.call = "individual";
+    else return;
+    if (![FEATURES.STANDARD, FEATURES.MOTOROLA, FEATURES.HYTERA].includes(feature)) return;
+    if (service & SERVICE_EMERGENCY) slot.emergency = true;
+    if (service & SERVICE_PRIVACY) slot.encryption ??= "unknown";
+  }
+
+  /** Only the name of the cipher: nothing that would help to open it is kept. */
+  _privacy(slot, block) {
+    if (!crcMatches(block, PRIVACY_MASK)) return;
+    const [algorithm, feature] = toBytes(block);
+    slot.encryption = (feature === FEATURES.MOTOROLA && CIPHERS.get(algorithm)) || "unknown";
+  }
+
+  /** The kind of a data packet, from its header or, when it is an IP packet, from its UDP port. */
+  _packetHeader(slot, index, block) {
+    if (!crcMatches(block, DATA_HEADER_MASK)) return;
+    const header = toBytes(block);
+    const format = header[0] & 15;
+    const service = header[1] >> 4;
+    if (format === FORMAT.RESPONSE || format === FORMAT.PROPRIETARY) return; // the second one of a packet
+    if (format === FORMAT.UNCONFIRMED || format === FORMAT.CONFIRMED) {
+      slot.packet = { confirmed: format === FORMAT.CONFIRMED, service, blocks: 0, bytes: [] };
+      if (service !== SERVICE.IP && service !== SERVICE.UDP_COMPRESSED) this._endPacket(slot, index);
+      return;
+    }
+    let kind = "other";
+    if (format === FORMAT.UDT) kind = (header[9] >> 7 ? null : UDT_KINDS.get(header[1] & 15)) ?? "other";
+    else if (format === FORMAT.DEFINED && header[8] >> 2 >= 2 && header[8] >> 2 <= 24) kind = "text";
+    else if (format === FORMAT.RAW && !(header[0] & 0x30) && !(header[1] & 15)) kind = "status";
+    this._countPacket(index, kind);
+  }
+
+  /** Reads the start of the packet up to the ports, and throws it away. */
+  _packetBlock(slot, index, type, info) {
+    const { packet } = slot;
+    let block = null;
+    if (type === TYPE.DATA_HALF) block = decodeBlock(info);
+    else if (type === TYPE.DATA_THREE_QUARTERS) block = decodeTrellis(info);
+    if (!block) return this._endPacket(slot, index);
+    const bytes = [...toBytes(block)];
+    if (packet.confirmed && bytes[0] >> 1 !== packet.blocks) {
+      if (packet.blocks === 0) slot.packet = null; // parts sent again: the packet was already counted
+      return this._endPacket(slot, index);
+    }
+    packet.blocks++;
+    packet.bytes.push(...bytes.slice(packet.confirmed ? 2 : 0));
+    if (packet.service === SERVICE.UDP_COMPRESSED) this._endPacket(slot, index, compressedPorts(packet.bytes));
+    else if (packet.bytes.length >= Math.max(IP_START, 4 * (packet.bytes[0] & 15) + 4)) this._endPacket(slot, index, udpPorts(packet.bytes));
+  }
+
+  _endPacket(slot, index, [source, destination] = []) {
+    if (!slot.packet) return;
+    slot.packet = null;
+    this._countPacket(index, PORTS.get(destination) ?? PORTS.get(source) ?? "other");
+  }
+
+  _countPacket(index, kind) {
+    if (this.known) this.packets.push({ slot: this.source === "mobile" ? null : index + 1, kind, freqHz: this.freqHz, timestamp: this.now });
   }
 
   _control(block) {
-    if ((csbkCrc(block.slice(0, 80)) ^ CSBK_MASK) !== toNumber(block.slice(80))) return;
-    const feature = toNumber(block.slice(8, 16));
+    if (!crcMatches(block, CSBK_MASK)) return;
+    const [first, feature, third] = toBytes(block);
+    const opcode = first & 0x3f;
     this.maker = MAKERS.get(feature) ?? this.maker;
-    if (feature === 0 && toNumber(block.slice(2, 8)) === CSBK_ALOHA) {
+    if (feature === FEATURES.STANDARD && opcode === CSBK_ALOHA) {
       this.network = readNetwork(block.slice(40, 54));
+      this.system = "tier3";
       this.controlChannel = true;
-    }
+    } else if (feature === FEATURES.MOTOROLA && (opcode === CSBK_CAPACITY_PLUS || opcode === CSBK_CAPACITY_PLUS_SITES)) {
+      this._capacityPlus(third & 15, opcode === CSBK_CAPACITY_PLUS_SITES);
+    } else if (feature === FEATURES.HYTERA && opcode === CSBK_XPT) this._xpt(third >> 4);
+    else if (feature === FEATURES.CONNECT_PLUS) this.system = "connectPlus";
+  }
+
+  _capacityPlus(restChannel, linked = false) {
+    if (linked || this.system !== "linkedCapacityPlus") this.system = linked ? "linkedCapacityPlus" : "capacityPlus";
+    this.restChannel = restChannel || null;
+    this.maker = MAKERS.get(FEATURES.MOTOROLA);
+  }
+
+  _xpt(freeRepeater) {
+    this.system = "xpt";
+    this.restChannel = freeRepeater > 0 && freeRepeater < 15 ? freeRepeater : null; // 15: a single repeater
+    this.maker = MAKERS.get(FEATURES.HYTERA);
   }
 
   _announcement(cach, count) {
@@ -485,6 +682,7 @@ export class DmrDecoder {
     const opcode = toNumber(lc.slice(0, 4));
     if (opcode === SLC_CONTROL_CHANNEL || opcode === SLC_PAYLOAD_CHANNEL) {
       this.network = readNetwork(lc.slice(4, 18));
+      this.system = "tier3";
       this.controlChannel = opcode === SLC_CONTROL_CHANNEL;
     } else if (opcode === SLC_ACTIVITY) {
       this.slots.forEach((slot, i) => {
@@ -493,6 +691,18 @@ export class DmrDecoder {
         slot.call = activity & 1 ? "individual" : "group";
         slot.emergency = activity >= 12;
       });
+    } else if (opcode === SLC_CAPACITY_PLUS && toNumber(lc.slice(4, 12)) === FEATURES.MOTOROLA) this._capacityPlus(toNumber(lc.slice(16, 20)));
+    else if (opcode === SLC_XPT && toNumber(lc.slice(4, 12)) === FEATURES.HYTERA) this._xpt(toNumber(lc.slice(12, 16)));
+    else if (SLC_CONNECT_PLUS.includes(opcode)) {
+      // Nothing in it says whose it is: it has to repeat
+      const text = lc.join("");
+      if (text === this.lastConnectPlus && (this.system ?? "connectPlus") === "connectPlus") {
+        this.system = "connectPlus";
+        this.network = { net: toNumber(lc.slice(4, 16)), site: null };
+        this.controlChannel = opcode === SLC_CONNECT_PLUS[1];
+        this.maker = MAKERS.get(FEATURES.CONNECT_PLUS);
+      }
+      this.lastConnectPlus = text;
     }
   }
 
@@ -513,6 +723,7 @@ export class DmrDecoder {
         seconds: (slot.heardAt - slot.voiceAt) / RATE + 0.06,
         call: slot.call,
         emergency: slot.emergency,
+        encryption: slot.encryption,
         colorCode: this.colorCode,
         freqHz: this.freqHz,
         timestamp: this.now,
@@ -521,7 +732,23 @@ export class DmrDecoder {
     slot.voiceAt = null;
     slot.call = null;
     slot.emergency = false;
+    slot.encryption = null;
+    slot.fragments = [];
   }
+}
+
+function udpPorts(bytes) {
+  const at = 4 * (bytes[0] & 15);
+  const isUdp = bytes[0] >> 4 === 4 && bytes[9] === 17;
+  return isUdp ? [(bytes[at] << 8) | bytes[at + 1], (bytes[at + 2] << 8) | bytes[at + 3]] : [];
+}
+
+/** An index stands for each usual port; the others come after the indexes. */
+function compressedPorts(bytes) {
+  const [source, destination] = [bytes[3], bytes[4]];
+  if ((source | destination) & 0x80) return [];
+  const written = [(bytes[5] << 8) | bytes[6], (bytes[7] << 8) | bytes[8]];
+  return [source, destination].map((index) => (index ? PORT_INDEXES[index] : written.shift()));
 }
 
 // --- Encoder, only for the simulated signal and the tests ---
@@ -543,38 +770,58 @@ const IDLE_BLOCK = toBits(0xff, 8).concat(
 );
 export const idleBlock = () => IDLE_BLOCK.slice();
 
-function voiceHeaderBlock(call, mask) {
-  const bytes = Uint8Array.from([call === "individual" ? 3 : 0, 0, 0, 0, 0, 1, 0, 0, 2]);
+const linkControlOf = (call, encryption) =>
+  Uint8Array.from([call === "individual" ? 3 : 0, 0, encryption ? SERVICE_PRIVACY : 0, 0, 0, 1, 0, 0, 2]);
+
+function voiceHeaderBlock(call, encryption, mask) {
+  const bytes = linkControlOf(call, encryption);
   return [...bytes, ...Array.from(lcParity(bytes), (p) => p ^ mask)].flatMap((b) => toBits(b, 8));
 }
 
 function alohaBlock(network) {
   const bits = [1, 0, ...toBits(CSBK_ALOHA, 6), ...toBits(0, 8 + 24), ...networkBits(network), 0, 1, ...toBits(0, 24)];
-  return [...bits, ...toBits(csbkCrc(bits) ^ CSBK_MASK, 16)];
+  return [...bits, ...toBits(blockCrc(bits) ^ CSBK_MASK, 16)];
+}
+
+const checkedBlock = (bytes, mask) => {
+  const bits = [...bytes].flatMap((b) => toBits(b, 8));
+  return [...bits, ...toBits(blockCrc(bits) ^ mask, 16)];
+};
+
+/** Announces the cipher; the fields that a radio would need to open the call are empty. */
+function privacyBlock(encryption) {
+  const algorithm = [...CIPHERS].find(([code, name]) => code >= 0x20 && name === encryption)?.[0] ?? 0x3f;
+  return checkedBlock([algorithm, FEATURES.MOTOROLA, 0, 0, 0, 0, 0, 0, 0, 0], PRIVACY_MASK);
 }
 
 const SOURCES = { repeater: 0, mobile: 1, direct1: 2, direct2: 3 };
 
 /**
  * One burst without its announcement channel, 264 bits.
- * kind: "idle", "header", "terminator", "aloha", "data" or "voice" (part: 0 to 5, 0 has the sync).
+ * kind: "idle", "header", "privacy", "terminator", "aloha", "voice" (part: 0 to 5, 0 has the sync) or,
+ * with `bytes`, "control" and "dataHeader" (10), "data" (12) and "dataThreeQuarters" (18).
  */
-export function encodeBurst({ kind, colorCode, source = "repeater", part = 0, call = "group", network, seed = 1 }) {
+export function encodeBurst({ kind, colorCode, source = "repeater", part = 0, call = "group", encryption = null, bytes = null, network, seed = 1 }) {
   const voiceSync = hexDibits(SYNC_WORDS[SOURCES[source]].voice).flatMap((d) => toBits(d, 2));
   if (kind === "voice") {
     const speech = filler(216, seed);
-    const header = toBits(EMBEDDED[colorCode << 3], 16);
-    const middle = part === 0 ? voiceSync : [...header.slice(0, 8), ...toBits(0, 32), ...header.slice(8)];
+    const header = toBits(EMBEDDED[(colorCode << 3) | [0, 1, 3, 3, 2, 0][part]], 16);
+    const embedded = encodeEmbeddedLc(linkControlOf(call, encryption))[part - 1] ?? toBits(0, 32);
+    const middle = part === 0 ? voiceSync : [...header.slice(0, 8), ...embedded, ...header.slice(8)];
     return [...speech.slice(0, 108), ...middle, ...speech.slice(108)];
   }
   const [type, block] = {
     idle: () => [TYPE.IDLE, IDLE_BLOCK],
-    header: () => [TYPE.VOICE_HEADER, voiceHeaderBlock(call, LC_MASK[TYPE.VOICE_HEADER])],
-    terminator: () => [TYPE.TERMINATOR, voiceHeaderBlock(call, LC_MASK[TYPE.TERMINATOR])],
+    header: () => [TYPE.VOICE_HEADER, voiceHeaderBlock(call, encryption, LC_MASK[TYPE.VOICE_HEADER])],
+    terminator: () => [TYPE.TERMINATOR, voiceHeaderBlock(call, encryption, LC_MASK[TYPE.TERMINATOR])],
     aloha: () => [TYPE.CSBK, alohaBlock(network)],
-    data: () => [7, filler(96, seed)],
+    privacy: () => [TYPE.PRIVACY, privacyBlock(encryption)],
+    control: () => [TYPE.CSBK, checkedBlock(bytes, CSBK_MASK)],
+    dataHeader: () => [TYPE.DATA_HEADER, checkedBlock(bytes, DATA_HEADER_MASK)],
+    data: () => [TYPE.DATA_HALF, bytes ? bytes.flatMap((b) => toBits(b, 8)) : filler(96, seed)],
+    dataThreeQuarters: () => [TYPE.DATA_THREE_QUARTERS, bytes.flatMap((b) => toBits(b, 8))],
   }[kind]();
-  const sent = [...encodeBlock(block)];
+  const sent = [...(kind === "dataThreeQuarters" ? encodeTrellis(block) : encodeBlock(block))];
   const slotType = toBits(SLOT_TYPES[(colorCode << 4) | type], 20);
   const dataSync = voiceSync.map((b, i) => (i % 2 ? b : b ^ 1));
   return [...sent.slice(0, 98), ...slotType.slice(0, 10), ...dataSync, ...slotType.slice(10), ...sent.slice(98)];
@@ -592,9 +839,10 @@ function announcementBits(slot, position, fragment) {
 
 /**
  * Bits of a repeater, slot 1 and slot 2 in turns. slots: for each one, the bursts to be sent
- * ({ kind, ... }); the shorter list is completed with idle ones.
+ * ({ kind, ... }); the shorter list is completed with idle ones. announcement: 28 bits to be sent
+ * in the place of the usual short message.
  */
-export function encodeRepeater({ colorCode, slots, network = null, controlChannel = false }) {
+export function encodeRepeater({ colorCode, slots, network = null, controlChannel = false, announcement = null }) {
   const pairs = Math.ceil(Math.max(slots[0].length, slots[1].length) / 2) * 2;
   const bits = [];
   let shortLc = null;
@@ -607,7 +855,7 @@ export function encodeRepeater({ colorCode, slots, network = null, controlChanne
       const lc = network
         ? [...toBits(controlChannel ? SLC_CONTROL_CHANNEL : SLC_PAYLOAD_CHANNEL, 4), ...networkBits(network), 0, ...toBits((n / 4) % 512, 9)]
         : [...toBits(SLC_ACTIVITY, 4), ...states.flatMap((s) => toBits(s, 4)), ...toBits(0, 16)];
-      shortLc = encodeShortLc(lc);
+      shortLc = encodeShortLc(announcement ?? lc);
     }
     const burst = slots[n % 2][n >> 1] ?? { kind: "idle" };
     bits.push(...announcementBits((n % 2) + 1, n % 4, shortLc[n % 4]), ...encodeBurst({ colorCode, network, seed: n + 1, ...burst }));
@@ -616,9 +864,10 @@ export function encodeRepeater({ colorCode, slots, network = null, controlChanne
 }
 
 /** The bursts of one transmission: the header, `superframes` of 360 ms of voice and the end. */
-export function voiceBursts(superframes, call = "group") {
-  const voice = Array.from({ length: 6 * superframes }, (_, i) => ({ kind: "voice", part: i % 6, call }));
-  return [{ kind: "header", call }, ...voice, { kind: "terminator", call }];
+export function voiceBursts(superframes, call = "group", encryption = null) {
+  const voice = Array.from({ length: 6 * superframes }, (_, i) => ({ kind: "voice", part: i % 6, call, encryption }));
+  const privacy = encryption ? [{ kind: "privacy", encryption }] : [];
+  return [{ kind: "header", call, encryption }, ...privacy, ...voice, { kind: "terminator", call, encryption }];
 }
 
 /** Level of the transmitted frequency at 48 kHz: 1 is 1944 Hz above the center. The end meets the start. */
